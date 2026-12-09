@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+if [ "${1:-}" = "--close" ]; then
+  q="${2:-}"
+  cur=$(wmctrl -d 2>/dev/null | awk '$2=="*"{print $1; exit}')
+  closed=""
+  while read -r wid ws _host title; do
+    [ "$ws" != "${cur:-0}" ] && continue
+    printf '%s' "$title" | grep -qiE '^(xfce4-panel|Desktop|DatetimeConky|Desktop Waifu|Cloudflare One Client)' && continue
+    if [ "$q" = "all" ] || [ -z "$q" ] || printf '%s' "$title" | grep -qi -- "$q"; then
+      wmctrl -i -c "$wid" 2>/dev/null && closed="${closed:+${closed}, }${title}"
+    fi
+  done < <(wmctrl -l 2>/dev/null)
+  printf '%s' "${closed:+Closed: $closed}"
+  [ -z "$closed" ] && printf 'No matching window'
+  exit 0
+fi
+
 wid=$(xdotool getactivewindow 2>/dev/null || true)
 act=$([ -n "$wid" ] && xdotool getwindowname "$wid" 2>/dev/null || true)
 pid=$([ -n "$wid" ] && xdotool getwindowpid "$wid" 2>/dev/null || true)

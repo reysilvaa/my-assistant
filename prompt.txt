@@ -37,6 +37,7 @@ Available actions:
 - `back` / `forward` / `reload` / `scroll-down` / `scroll-up` / `new-tab [url]`
 
 ## LINUX SYSTEM COMMANDS
+- Close desktop window(s) safely: `/home/rey/Projects/Self/anime-assist/godot/scripts/observe.sh --close <app_or_title_keyword>` (or `all` for all user windows; system panels & your own avatar are protected).
 - For GitHub API: `curl -fsSL -H 'User-Agent: assist' https://api.github.com/users/<user>/repos | jq -r '.[].name'`
 - For GUI apps, end with `&` (e.g. `code &`).
 - For system checks (disk, RAM, CPU, battery, files, git), run concise commands that print short output.
