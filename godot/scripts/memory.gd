@@ -1,0 +1,95 @@
+class_name MemoryStore
+extends RefCounted
+
+const PATH := "/home/rey/Projects/Self/anime-assist/memory.json"
+
+var facts: Array[String] = []
+var history: Array[Dictionary] = []
+var user_mood := ""
+var bot_mood := "happy"
+var affection := 60
+var ignored_count := 0
+
+func load_disk() -> void:
+	if not FileAccess.file_exists(PATH):
+		return
+	var f := FileAccess.open(PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	facts.clear()
+	for x in parsed.get("facts", []):
+		facts.append(str(x))
+	history.clear()
+	for h in parsed.get("history", []):
+		if typeof(h) == TYPE_DICTIONARY and h.has("role") and h.has("content"):
+			history.append({"role": str(h["role"]), "content": str(h["content"])})
+	user_mood = str(parsed.get("user_mood", ""))
+	bot_mood = str(parsed.get("bot_mood", "happy"))
+	affection = clampi(int(parsed.get("affection", 60)), 0, 100)
+
+func save_disk() -> void:
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({
+		"facts": facts,
+		"history": history,
+		"user_mood": user_mood,
+		"bot_mood": bot_mood,
+		"affection": affection,
+	}, "  "))
+	f.close()
+
+func update_bot_state(aff_delta: int, new_mood := "") -> void:
+	affection = clampi(affection + aff_delta, 0, 100)
+	if new_mood != "":
+		bot_mood = new_mood
+	save_disk()
+
+func set_user_mood(mood: String) -> void:
+	var clean := mood.strip_edges().left(80)
+	if clean != "" and clean != user_mood:
+		user_mood = clean
+		save_disk()
+
+func add_fact(fact: String) -> void:
+	var clean := fact.strip_edges()
+	if clean == "":
+		return
+	var low := clean.to_lower()
+	for i in facts.size():
+		var cur := facts[i].to_lower()
+		if cur == low or cur.contains(low):
+			return
+		if low.contains(cur):
+			facts[i] = clean
+			save_disk()
+			return
+	facts.append(clean)
+	if facts.size() > 30:
+		facts = facts.slice(facts.size() - 30)
+	save_disk()
+
+func append_turn(user_msg: String, assistant_msg: String) -> void:
+	var clean_user := user_msg
+	var u_idx := clean_user.find("\nUser: ")
+	if clean_user.begins_with("[LIVE_CTX:") and u_idx != -1:
+		clean_user = clean_user.substr(u_idx + 7).strip_edges()
+	history.append({"role": "user", "content": clean_user})
+	history.append({"role": "assistant", "content": assistant_msg})
+	if history.size() > 24:
+		history = history.slice(history.size() - 24)
+	save_disk()
+
+func facts_prompt() -> String:
+	var out := ""
+	if not facts.is_empty():
+		out += "\n[Memori tentang user: " + "; ".join(facts) + "]"
+	if user_mood != "":
+		out += "\n[Perasaan user saat ini: " + user_mood + "]"
+	out += "\n[Mood kamu saat ini: %s | Kedekatan: %d/100 | Diabaikan berturut-turut: %dx]" % [bot_mood, affection, ignored_count]
+	return out

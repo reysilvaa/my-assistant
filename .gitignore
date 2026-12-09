@@ -1,0 +1,7 @@
+.env
+log.txt
+memory.json
+godot/.godot/
+.lean-ctx-*
+__pycache__/
+*.pyc

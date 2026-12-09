@@ -1,0 +1,173 @@
+class_name LLMClient
+extends RefCounted
+
+const API_URL := "https://api.rdhx.tech/v1/chat/completions"
+const ENV_PATH := "/home/rey/Projects/Self/anime-assist/.env"
+const PROMPT_PATH := "/home/rey/Projects/Self/anime-assist/prompt.txt"
+const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
+
+var http: HTTPRequest
+var memory: MemoryStore
+var models := ["mercury-3", "minimax-m2.7"]
+var model_idx := 0
+var pending_prompt := ""
+var on_reply: Callable
+
+func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
+	http = req_node
+	memory = mem
+	on_reply = callback
+	http.request_completed.connect(_on_http_done)
+
+func ask(prompt: String) -> void:
+	pending_prompt = prompt
+	model_idx = 0
+	_send()
+
+func _load_system_prompt() -> String:
+	if FileAccess.file_exists(PROMPT_PATH):
+		var f := FileAccess.open(PROMPT_PATH, FileAccess.READ)
+		if f:
+			var s := f.get_as_text().strip_edges()
+			f.close()
+			if s != "":
+				return s
+	return FALLBACK_PROMPT
+
+func _send() -> void:
+	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt()}]
+	for h in memory.history:
+		msgs.append(h)
+	msgs.append({"role": "user", "content": pending_prompt})
+
+	var body := JSON.stringify({"model": models[model_idx], "messages": msgs})
+	var key := _load_api_key()
+	var headers := PackedStringArray([
+		"Authorization: Bearer " + key,
+		"Content-Type: application/json"
+	])
+	http.request(API_URL, headers, HTTPClient.METHOD_POST, body)
+
+func _load_api_key() -> String:
+	var key := OS.get_environment("HOWTOCODE_API_KEY")
+	if key != "":
+		return key
+	if FileAccess.file_exists(ENV_PATH):
+		var f := FileAccess.open(ENV_PATH, FileAccess.READ)
+		if f:
+			for line in f.get_as_text().split("\n"):
+				var s := line.strip_edges()
+				if s.begins_with("HOWTOCODE_API_KEY="):
+					f.close()
+					return s.substr(18).strip_edges().trim_prefix("\"").trim_suffix("\"")
+			f.close()
+	return ""
+
+const LOG_PATH := "/home/rey/Projects/Self/anime-assist/log.txt"
+
+static func write_log(tag: String, msg: String) -> void:
+	var f := FileAccess.open(LOG_PATH, FileAccess.READ_WRITE)
+	if f == null or f.get_length() > 524288:
+		if f:
+			f.close()
+		f = FileAccess.open(LOG_PATH, FileAccess.WRITE)
+	if f:
+		f.seek_end()
+		f.store_line("[%s] [%s] %s" % [Time.get_datetime_string_from_system(), tag, msg])
+		f.close()
+
+func _strip_think(s: String) -> String:
+	var rx := RegEx.new()
+	rx.compile("(?s)<think>.*?</think>")
+	var out := rx.sub(s, "", true)
+	var open_idx := out.find("<think>")
+	if open_idx != -1:
+		out = out.substr(0, open_idx)
+	return out.strip_edges()
+
+func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var text := ""
+	var raw_body := body.get_string_from_utf8()
+	if code == 200:
+		var json = JSON.parse_string(raw_body)
+		if typeof(json) == TYPE_DICTIONARY and json.has("choices") and json["choices"].size() > 0:
+			text = str(json["choices"][0]["message"]["content"]).strip_edges()
+
+	write_log("LLM_RAW", "model=%s http=%d text=%s" % [models[model_idx], code, text.replace("\n", "\\n")])
+
+	if text == "" and model_idx + 1 < models.size():
+		model_idx += 1
+		_send()
+		return
+
+	if text == "":
+		on_reply.call({"ok": false, "display": "Gagal menghubungi API.", "tts": "", "cmd": ""})
+		return
+
+	text = _strip_think(text)
+	var footer_idx := text.find("\n- Free AI access by RDHX Bansos")
+	if footer_idx != -1:
+		text = text.substr(0, footer_idx).strip_edges()
+
+	if not pending_prompt.begins_with("[SYSTEM:"):
+		memory.append_turn(pending_prompt, text)
+
+	var run_cmd := ""
+	var mood := "happy"
+	var main_text := text
+
+	# Fallback: extract fenced ```bash ... ``` block if LLM forgot | CMD:
+	var fence_rx := RegEx.new()
+	fence_rx.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
+	var fence_m := fence_rx.search(main_text)
+	if fence_m:
+		var fenced := fence_m.get_string(1).strip_edges()
+		main_text = fence_rx.sub(main_text, "", true).strip_edges()
+		if main_text.find("CMD:") == -1 and fenced != "":
+			run_cmd = fenced
+
+	var cmd_idx := main_text.find("CMD:")
+	if cmd_idx != -1:
+		run_cmd = main_text.substr(cmd_idx + 4).strip_edges()
+		main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var mem_idx := main_text.find("MEM:")
+	if mem_idx != -1:
+		var fact := main_text.substr(mem_idx + 4).strip_edges().split("\n")[0].split("|")[0].strip_edges()
+		memory.add_fact(fact)
+		main_text = main_text.substr(0, mem_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var feel_idx := main_text.find("FEEL:")
+	if feel_idx != -1:
+		var feel := main_text.substr(feel_idx + 5).strip_edges().split("\n")[0].split("|")[0].strip_edges()
+		memory.set_user_mood(feel)
+		main_text = main_text.substr(0, feel_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var mood_idx := main_text.find("MOOD:")
+	if mood_idx != -1:
+		var m := main_text.substr(mood_idx + 5).strip_edges().to_lower().split("\n")[0].split("|")[0].strip_edges()
+		if m in ["happy", "sad", "angry", "surprised", "relaxed"]:
+			mood = m
+		main_text = main_text.substr(0, mood_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var display := main_text
+	var tts := main_text
+	var segs := main_text.split("|")
+	if segs.size() >= 2:
+		display = segs[0].strip_edges()
+		tts = segs[segs.size() - 1].strip_edges()
+	else:
+		# Fallback if LLM forgot '|' between Indonesian and Japanese
+		var jp_rx := RegEx.new()
+		jp_rx.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
+		var m := jp_rx.search(main_text)
+		if m and m.get_start() > 4:
+			display = main_text.substr(0, m.get_start()).strip_edges()
+			tts = main_text.substr(m.get_start()).strip_edges()
+
+	var is_system_turn := pending_prompt.begins_with("[SYSTEM:")
+	if is_system_turn:
+		run_cmd = "" # Never allow indirect prompt injection from web snippets or window titles to execute commands
+
+	write_log("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
+	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})
