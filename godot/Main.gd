@@ -26,12 +26,12 @@ var recent_comments: Array[String] = []
 var angle_idx := 0
 
 const COMMENT_ANGLES := [
-	"empati hangat & inisiatif ringan (peka sama perasaan/lagu/jam begadang user; tawarkan hal kecil kayak ganti lagu, istirahat, atau dengerin curhat tanpa menggurui)",
-	"godaan usil/playful ringan soal kecepatan ketikan atau gerak kursornya",
-	"inisiatif perhatian soal jam/begadang, istirahat, minum air, atau kondisi laptop",
-	"reaksi peka soal lagu/tab browser atau perpindahan aplikasinya di Flow",
-	"1 pertanyaan tulus yang bikin user merasa ditemani (bukan 'ada yang bisa dibantu?')",
-	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini",
+	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
+	"godaan usil/playful ringan soal kecepatan ketikan atau gerak kursornya (tanpa bertanya)",
+	"celetukan perhatian singkat soal minum air, peregangan, atau kondisi laptop (tanpa bertanya)",
+	"reaksi spontan soal lagu/tab browser atau perpindahan aplikasinya di Flow (tanpa bertanya)",
+	"komentar akrab 1 kalimat yang bikin user merasa ditemani (pernyataan, bukan pertanyaan)",
+	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
 func _ready() -> void:
@@ -229,7 +229,7 @@ func _needs_explanation(cmd: String) -> bool:
 	return true
 
 func _on_cmd_result(cmd: String, out: String) -> void:
-	var prompt := "[SYSTEM: Hasil dari perintah '%s' adalah: %s. Jelaskan singkat apa yang kamu temukan/kerjakan ke user dan tanyakan apakah ada yang perlu dibantu lagi, tanpa CMD.]" % [cmd, out]
+	var prompt := "[SYSTEM: Hasil dari perintah '%s' adalah: %s. Laporkan singkat dalam 1 kalimat santai, JANGAN bertanya balik dan JANGAN tanya apakah ada yang bisa dibantu lagi, tanpa CMD.]" % [cmd, out]
 	if busy or player.playing:
 		pending_followup = prompt
 	else:
