@@ -69,7 +69,7 @@ fi
 echo "==> [5/6] Set script permissions"
 chmod +x "$ROOT_DIR/launch-assist" "$ROOT_DIR/toggle-mic" \
   "$ROOT_DIR/godot/scripts/observe.sh" "$ROOT_DIR/godot/scripts/browse.sh" \
-  "$ROOT_DIR/godot/scripts/browse.py"
+  "$ROOT_DIR/godot/scripts/browse.py" "$ROOT_DIR/godot/scripts/vad_listen.py"
 
 echo "==> [6/6] Setup .env"
 if [ ! -f "$ROOT_DIR/.env" ]; then

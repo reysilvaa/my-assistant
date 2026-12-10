@@ -3,7 +3,7 @@ extends RefCounted
 
 var timer := 0.0
 var last_context := ""
-var interval := 15.0
+var interval := 25.0
 var last_mouse := Vector2.ZERO
 var cursor_dist := 0.0
 var cursor_vec := Vector2.ZERO
@@ -33,7 +33,7 @@ func _record_flow(base_ctx: String) -> String:
 
 func track_cursor(delta: float) -> void:
 	sample_t += delta
-	if sample_t < 0.12:
+	if sample_t < 0.25:
 		return
 	sample_t = 0.0
 	var cur := Vector2(DisplayServer.mouse_get_position())

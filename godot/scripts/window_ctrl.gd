@@ -10,6 +10,7 @@ const MIN_SCALE := 0.32
 const MAX_SCALE := 1.2
 var cur_scale := 1.0
 var walk_accum := 0.0
+var settings_open := false
 
 func walk_step(dir: float, delta: float, speed := 135.0, margin := 24) -> bool:
 	if dragging or dir == 0.0:
@@ -43,7 +44,7 @@ func set_scale(new_scale: float) -> void:
 	var pos := DisplayServer.window_get_position()
 	DisplayServer.window_set_size(new_sz)
 	DisplayServer.window_set_position(pos + (old_sz - new_sz))
-	update_passthrough(Vector2(new_sz))
+	update_passthrough(Vector2(new_sz), settings_open)
 
 func toggle_mini() -> bool:
 	if cur_scale > 0.65:
@@ -60,12 +61,17 @@ func position_bottom_right() -> void:
 	DisplayServer.window_set_position(Vector2i(scr.x - win.x - 24, scr.y - win.y - 48))
 
 # Keep bubble & outer margins 100% click-through; only top-right buttons, slim torso, and bottom bar catch clicks.
-func update_passthrough(win_size: Vector2) -> void:
+# When settings panel is open, disable passthrough so dropdowns & sliders are fully clickable.
+func update_passthrough(win_size: Vector2, is_settings_open := false) -> void:
+	settings_open = is_settings_open
+	if settings_open:
+		DisplayServer.window_set_mouse_passthrough(PackedVector2Array())
+		return
 	var w := win_size.x
 	var h := win_size.y
 	var tiny := w < 175.0
 	var bw := 28.0 if tiny else 40.0
-	var bh := 118.0 if tiny else 162.0
+	var bh := 142.0 if tiny else 192.0
 	var bar_h := 36.0 if tiny else 56.0
 	var poly := PackedVector2Array([
 		Vector2(w - bw, 4), Vector2(w - 4, 4),

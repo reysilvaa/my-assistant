@@ -32,148 +32,104 @@ var micro_expr := ""
 var micro_t := 0.0
 var micro_dur := 0.0
 var next_micro := 6.5
-var action_name := "look_closer"
+var action_name := "idle"
 var action_t := 0.0
-var action_dur := 4.0
+var action_dur := 10.0
 var walk_dir := 0.0
-var wander_phase := 0
-var wander_t := 0.0
 var music_playing := false
+var cover_mode := false
+var tease_mode := false
+var swap_state := ""
+var swap_t := 0.0
+var pending_model_path := ""
+var _parent: Node3D
+var _cam: Camera3D
 var rng := RandomNumberGenerator.new()
 
 # Per-finger curl shapes: [Index, Middle, Ring, Little, Thumb]
 const HAND_SHAPES := {
-	"relaxed":  [0.35, 0.48, 0.62, 0.78, 0.35],
+	"relaxed":  [0.32, 0.44, 0.56, 0.68, 0.30],
 	"open":     [0.10, 0.14, 0.20, 0.28, 0.16],
-	"fist":     [1.15, 1.25, 1.32, 1.38, 0.85],
-	"point":    [0.06, 1.15, 1.25, 1.32, 0.75],
-	"peace":    [0.06, 0.08, 1.25, 1.32, 0.80],
-	"scratch":  [0.72, 0.82, 0.88, 0.94, 0.45],
-	"soft_cup": [0.38, 0.44, 0.48, 0.54, 0.32],
+	"soft_cup": [0.36, 0.42, 0.48, 0.54, 0.30],
 }
 
 func _pick_action(talking: bool) -> void:
 	action_t = 0.0
-	var hour: int = int(Time.get_time_dict_from_system().get("hour", 12))
-	var late_night: bool = hour >= 22 or hour <= 5
 	var pool: Array[String] = []
 
-	if active_mood == "angry":
-		pool = ["arms_crossed", "hands_hips", "point_idea"] if talking else ["arms_crossed", "hands_hips"]
+	if cover_mode and not tease_mode:
+		pool = ["shy_cover"]
+	elif active_mood == "tease" or tease_mode:
+		pool = ["tease_kiss", "tease_lean", "tease_show", "tease_armpit", "tease_crotch", "idle"]
+	elif active_mood == "aggressive":
+		pool = ["aggro_pin", "tease_kiss", "tease_lean"]
+	elif active_mood == "angry":
+		pool = ["idle_pout", "idle"]
+	elif active_mood == "shy":
+		pool = ["shy_cover", "shy_cover", "idle_shy"]
 	elif active_mood == "sad":
-		pool = ["chest_empathy", "shy_fidget", "chin_think"]
-	elif active_mood == "surprised":
-		pool = ["point_idea", "scratch_head", "wave_greet", "explain_hands"]
+		pool = ["idle_shy", "idle"]
 	elif talking:
-		pool = ["explain_hands", "wave_greet", "point_idea", "peace_pose", "chin_think", "hands_hips", "scratch_cheek", "chest_empathy"]
+		pool = ["talk_nod", "talk_nod", "talk_gentle", "hands_front", "wave_greet"]
+	elif music_playing:
+		pool = ["music_sway", "music_sway", "idle"]
 	else:
-		if music_playing and active_mood not in ["angry", "sad"]:
-			pool = [
-				"dance_groove", "dance_groove", "dance_wave", "dance_wave",
-				"dance_bounce", "dance_bounce", "happy_spin", "hop_jump", "walk_patrol",
-			]
-		else:
-			pool = [
-				"look_closer", "chin_think", "scratch_cheek", "scratch_head",
-				"shy_fidget", "hands_hips", "wave_greet", "peace_pose",
-				"walk_patrol", "walk_patrol", "hop_jump", "happy_spin",
-				"sit_chill", "sit_chill", "wander_away",
-			]
-			if late_night or active_mood == "relaxed":
-				pool.append_array(["yawn", "stretch", "sit_chill"])
-			elif active_mood == "happy":
-				pool.append_array(["hop_jump", "happy_spin", "walk_patrol"])
+		pool = ["idle", "idle", "idle", "idle", "idle", "hands_front", "head_tilt", "idle_sway"]
 
 	var next_act := pool[rng.randi() % pool.size()]
-	if next_act == action_name and pool.size() > 1:
-		next_act = pool[(pool.find(next_act) + 1) % pool.size()]
+	if next_act == action_name and next_act != "idle" and pool.size() > 1:
+		next_act = "idle"
 	action_name = next_act
-	wander_phase = 0
-	wander_t = 0.0
-	if action_name == "walk_patrol":
-		var scr := DisplayServer.screen_get_size(0)
-		var win := DisplayServer.window_get_size()
-		var pos := DisplayServer.window_get_position()
-		var center_ratio := (float(pos.x) + win.x * 0.5) / maxf(float(scr.x), 1.0)
-		if center_ratio > 0.65:
-			walk_dir = -1.0
-		elif center_ratio < 0.35:
-			walk_dir = 1.0
-		else:
-			walk_dir = -1.0 if rng.randi() % 2 == 0 else 1.0
-	elif action_name == "wander_away":
-		var scr := DisplayServer.screen_get_size(0)
-		var win := DisplayServer.window_get_size()
-		var pos := DisplayServer.window_get_position()
-		walk_dir = 1.0 if (pos.x + win.x * 0.5) >= scr.x * 0.5 else -1.0
-	else:
-		walk_dir = 0.0
+	walk_dir = 0.0
 
 	match action_name:
-		"yawn": action_dur = 3.2
-		"stretch": action_dur = 3.6
-		"scratch_head", "scratch_cheek": action_dur = 2.8
-		"wave_greet", "peace_pose": action_dur = 2.6
-		"happy_spin": action_dur = 2.2
-		"dance_groove", "dance_wave", "dance_bounce": action_dur = rng.randf_range(5.0, 8.0)
-		"walk_patrol": action_dur = rng.randf_range(6.0, 12.0)
-		"hop_jump": action_dur = rng.randf_range(2.6, 3.5)
-		"sit_chill": action_dur = rng.randf_range(7.0, 11.0)
-		"wander_away": action_dur = 30.0 # driven by wander_phase
-		_: action_dur = rng.randf_range(2.6, 4.2) if talking else rng.randf_range(4.0, 6.5)
+		"idle": action_dur = rng.randf_range(8.0, 14.0)
+		"wave_greet": action_dur = 2.2
+		"music_sway": action_dur = rng.randf_range(6.0, 10.0)
+		"talk_gentle", "talk_nod": action_dur = rng.randf_range(3.5, 5.5)
+		_: action_dur = rng.randf_range(4.5, 7.5)
 
 func is_moving() -> bool:
-	return action_name in ["walk_patrol", "hop_jump", "happy_spin", "wander_away"] or action_name.begins_with("dance_")
+	return swap_state != "" or action_name in ["wave_greet", "music_sway", "talk_gentle", "tease_kiss", "tease_lean", "aggro_pin"]
 
 func set_music_playing(playing: bool) -> void:
 	if playing == music_playing:
 		return
 	music_playing = playing
 	if music_playing and active_mood not in ["angry", "sad"] and react_timer <= 0.0:
-		if action_name not in ["wander_away", "walk_patrol"] and not action_name.begins_with("dance_"):
-			_pick_action(false)
-	elif not music_playing and action_name.begins_with("dance_"):
+		action_name = "music_sway"
+		action_t = 0.0
+		action_dur = rng.randf_range(6.0, 10.0)
+	elif not music_playing and action_name == "music_sway":
 		_pick_action(false)
 
 func needs_window_walk() -> bool:
-	return action_name == "walk_patrol" or (action_name == "wander_away" and wander_phase == 1)
+	return false
 
 func stop_walking() -> void:
-	if needs_window_walk():
-		action_name = "look_closer"
-		action_t = 0.0
-		action_dur = 3.0
-		walk_dir = 0.0
-		wander_phase = 0
+	walk_dir = 0.0
 
 func notify_at_edge() -> void:
-	if action_name == "wander_away" and wander_phase == 1:
-		wander_phase = 2
-		wander_t = 0.0
+	pass
 
 func recall_from_wander() -> bool:
-	if action_name == "wander_away" and wander_phase in [1, 2, 3]:
-		wander_phase = 4
-		wander_t = 0.0
-		return true
 	return false
 
 func trigger_tap_react() -> String:
 	var picks := [
-		["hop_jump", "happy", "Hehe, kaget tau!", "wink_l"],
-		["peace_pose", "happy", "Peace~ aku di sini kok!", "wink_r"],
-		["happy_spin", "happy", "Wih, diajak main ya~", "cheeky"],
 		["wave_greet", "happy", "Halo! Ada apa nih?", "wink_l"],
-		["shy_fidget", "surprised", "Eh, geli tau dicolek!", "cheeky"],
+		["head_tilt", "happy", "Hehe, aku di sini kok~", "wink_r"],
+		["hands_front", "happy", "Wih, diajak ngobrol ya~", "cheeky"],
+		["head_tilt", "surprised", "Eh, geli tau dicolek!", "wink_l"],
 	]
 	var c: Array = picks[rng.randi() % picks.size()]
 	set_mood(c[1])
-	react_timer = 2.2
+	react_timer = 2.0
 	action_name = c[0]
 	action_t = 0.0
 	action_dur = 2.4
 	walk_dir = 0.0
-	_trigger_micro(c[3], 1.1)
+	_trigger_micro(c[3], 1.0)
 	return c[2]
 
 func _trigger_micro(kind: String, dur: float) -> void:
@@ -181,16 +137,43 @@ func _trigger_micro(kind: String, dur: float) -> void:
 	micro_t = 0.0
 	micro_dur = dur
 
+func start_outfit_swap(res_path: String) -> void:
+	if swap_state != "" or _parent == null or _cam == null:
+		return
+	pending_model_path = res_path
+	swap_state = "leaving"
+	swap_t = 0.0
+
+static var _vrm_ext_registered := false
+
 func load_model(parent: Node3D, cam: Camera3D, res_path: String) -> bool:
-	var packed := ResourceLoader.load(res_path) as PackedScene
+	_parent = parent
+	_cam = cam
+	if root != null:
+		root.queue_free()
+		root = null
+	skeleton = null
+	head_bone = -1
+	bone_ids.clear()
+	bone_rest.clear()
+	bone_inv_rest.clear()
+	finger_groups = {"L": {}, "R": {}}
+	for k in blend_targets.keys():
+		blend_targets[k] = []
+		last_blend[k] = 0.0
+
+	var packed: PackedScene = null
+	if ResourceLoader.exists(res_path):
+		packed = ResourceLoader.load(res_path) as PackedScene
 	if packed:
 		root = packed.instantiate()
 	else:
 		var gltf := GLTFDocument.new()
 		var state := GLTFState.new()
-		if res_path.ends_with(".vrm"):
+		if res_path.ends_with(".vrm") and not _vrm_ext_registered:
 			var ext_script = load("res://addons/vrm/vrm_extension.gd")
 			GLTFDocument.register_gltf_document_extension(ext_script.new(), true)
+			_vrm_ext_registered = true
 		if gltf.append_from_file(ProjectSettings.globalize_path(res_path), state) != OK:
 			return false
 		root = gltf.generate_scene(state)
@@ -215,19 +198,46 @@ func frame_camera(cam: Camera3D) -> void:
 			first = false
 	if not first and aabb.size.y > 0.001:
 		model_height = aabb.size.y
-		base_x = root.position.x
-		base_y = root.position.y
+		if swap_state == "":
+			base_x = root.position.x
+			base_y = root.position.y
 		var center := aabb.get_center()
 		var dist := aabb.size.y * 1.95
 		var focus_y := aabb.position.y + aabb.size.y * 0.72
+		var cx := center.x - root.position.x + base_x
+		var cy := focus_y - root.position.y + base_y
+		var cz := center.z - root.position.z
 		cam.fov = 30.0
 		cam.near = max(0.01, dist * 0.02)
 		cam.far = max(100.0, dist * 20.0)
-		cam.position = Vector3(center.x, focus_y, center.z + dist)
-		cam.look_at(Vector3(center.x, focus_y, center.z))
+		cam.position = Vector3(cx, cy, cz + dist)
+		cam.look_at(Vector3(cx, cy, cz))
+
+func set_cover_mode(enabled: bool) -> void:
+	if cover_mode == enabled:
+		return
+	cover_mode = enabled
+	if cover_mode:
+		_pick_action(false)
+
+func set_tease_mode(enabled: bool) -> void:
+	tease_mode = enabled
+	if tease_mode and not cover_mode:
+		_pick_action(false)
+
+func trigger_pose(pose_name: String, dur := 3.5) -> void:
+	action_name = pose_name
+	action_t = 0.0
+	action_dur = dur
 
 func set_mood(mood: String) -> void:
-	if blend_targets.has(mood):
+	if mood in ["shy", "blush"]:
+		active_mood = "shy"
+	elif mood in ["tease", "flirt"]:
+		active_mood = "tease"
+	elif mood in ["aggressive", "aggro", "dominant"]:
+		active_mood = "aggressive"
+	elif blend_targets.has(mood):
 		active_mood = mood
 
 func trigger_reaction(duration := 1.5, mood := "happy") -> void:
@@ -240,328 +250,196 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	if react_timer > 0.0:
 		react_timer = max(0.0, react_timer - delta)
 	var talking := is_playing or react_timer > 0.0
-	if talking and (action_name in ["walk_patrol", "sit_chill", "wander_away"] or action_name.begins_with("dance_")):
+	if talking and action_name in ["idle", "idle_sway", "music_sway"]:
 		_pick_action(true)
 	action_t += delta
-	if action_name != "wander_away" and action_t >= action_dur:
+	if action_t >= action_dur:
 		_pick_action(talking)
-	var p_norm := clampf(action_t / max(action_dur, 0.1), 0.0, 1.0)
-	var mood_speed := 0.65 if active_mood in ["sad", "relaxed"] else (1.15 if active_mood in ["happy", "surprised"] else 0.9)
 
-	# Determine locomotion phase for walk / jump / spin / sit / wander_away
 	var target_x := base_x
-	var target_y := base_y + sin(t * 2.0 * mood_speed) * model_height * 0.004
-	var target_yaw := sin(t * 0.7 * mood_speed) * (0.045 if talking else 0.025)
-	var legs := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # [l_hip, r_hip, l_knee, r_knee, l_foot, r_foot]
-	var walk_cycle := false
-	var walk_phase := t * 7.8
-
-	if action_name == "walk_patrol":
-		walk_cycle = true
-		target_yaw = walk_dir * 0.92
-		target_y = base_y + absf(sin(walk_phase)) * model_height * 0.028
-	elif action_name == "hop_jump":
-		var hop_u := fmod(action_t * 1.15, 1.0)
-		if hop_u < 0.22:
-			var sq := sin((hop_u / 0.22) * PI)
-			target_y = base_y - sq * model_height * 0.055
-			legs = [-0.42 * sq, -0.42 * sq, 0.78 * sq, 0.78 * sq, -0.28 * sq, -0.28 * sq]
-		else:
-			var air := sin(((hop_u - 0.22) / 0.78) * PI)
-			target_y = base_y + air * model_height * 0.145
-			legs = [-0.25 * air, -0.35 * air, 0.55 * air, 0.65 * air, 0.35 * air, 0.35 * air]
-	elif action_name == "happy_spin":
-		target_yaw = p_norm * TAU
-		target_y = base_y + sin(p_norm * PI) * model_height * 0.05
-	elif action_name == "dance_groove":
-		var beat := t * 6.8
-		var b_abs := absf(sin(beat))
-		target_y = base_y - (1.0 - b_abs) * model_height * 0.04
-		target_yaw = sin(beat * 0.5) * 0.24
-		legs = [-0.22 * (1.0 - b_abs), -0.22 * (1.0 - b_abs), 0.44 * (1.0 - b_abs), 0.44 * (1.0 - b_abs), -0.14 * (1.0 - b_abs), -0.14 * (1.0 - b_abs)]
-	elif action_name == "dance_wave":
-		var beat := t * 5.6
-		var sw := sin(beat)
-		target_x = base_x + sw * model_height * 0.06
-		target_y = base_y + absf(cos(beat)) * model_height * 0.025
-		target_yaw = sw * 0.28
-		legs = [-maxf(0.0, sw) * 0.24, -maxf(0.0, -sw) * 0.24, maxf(0.0, sw) * 0.42, maxf(0.0, -sw) * 0.42, 0.0, 0.0]
-	elif action_name == "dance_bounce":
-		var beat := t * 7.6
-		var pop := maxf(0.0, sin(beat))
-		var dip := maxf(0.0, -sin(beat))
-		target_y = base_y + pop * model_height * 0.065 - dip * model_height * 0.045
-		target_yaw = sin(beat * 0.5) * 0.18
-		legs = [-0.30 * dip, -0.30 * dip, 0.58 * dip + 0.15 * pop, 0.58 * dip + 0.15 * pop, -0.15 * dip, -0.15 * dip]
-	elif action_name == "sit_chill":
-		var swing := sin(t * 2.1) * 0.14
-		target_y = base_y - model_height * 0.22
-		target_yaw = sin(t * 0.45) * 0.08
-		legs = [-1.25, -1.25, 1.35 + swing, 1.35 - swing, 0.25, 0.25]
-	elif action_name == "wander_away":
-		wander_t += delta
-		var off_x := walk_dir * model_height * 1.45
-		match wander_phase:
-			0: # Wave goodbye briefly
-				target_x = base_x
-				target_yaw = walk_dir * 0.18
-				if wander_t >= 0.9:
-					wander_phase = 1
-					wander_t = 0.0
-			1: # Walk OS window all the way to the chosen monitor edge
-				walk_cycle = true
-				target_x = base_x
-				target_yaw = walk_dir * 1.05
-				target_y = base_y + absf(sin(walk_phase)) * model_height * 0.025
-				if wander_t >= 12.0:
-					wander_phase = 2
-					wander_t = 0.0
-			2: # Walk out of frame in the same edge direction
-				var u := clampf(wander_t / 0.95, 0.0, 1.0)
-				walk_cycle = true
-				target_x = lerpf(base_x, base_x + off_x, u)
-				target_yaw = walk_dir * 1.15
-				target_y = base_y + absf(sin(walk_phase)) * model_height * 0.025
-				if u >= 1.0:
-					wander_phase = 3
-					wander_t = 0.0
-			3: # Stay off-screen briefly
-				target_x = base_x + off_x
-				target_yaw = -walk_dir * 1.15
-				if wander_t >= 5.0:
-					wander_phase = 4
-					wander_t = 0.0
-			4: # Walk back in from the same edge
-				var u := clampf(wander_t / 0.95, 0.0, 1.0)
-				walk_cycle = true
-				target_x = lerpf(base_x + off_x, base_x, u)
-				target_yaw = -walk_dir * 1.15
-				target_y = base_y + absf(sin(walk_phase)) * model_height * 0.025
-				if u >= 1.0:
-					wander_phase = 5
-					wander_t = 0.0
-			_: # Returned: cheerful wave
-				target_x = base_x
-				target_yaw = 0.0
-				if wander_t >= 1.0:
-					_pick_action(false)
-
-	if walk_cycle:
-		var sw := sin(walk_phase)
-		legs = [
-			-sw * 0.46, sw * 0.46,
-			maxf(0.08, -sw * 0.58 + 0.20), maxf(0.08, sw * 0.58 + 0.20),
-			sw * 0.15, -sw * 0.15,
-		]
+	var target_y := base_y + sin(t * 1.45) * model_height * 0.002
+	var target_z := 0.0
+	var target_yaw := sin(t * 0.45) * (0.025 if talking else 0.012)
+	if action_name == "tease_kiss":
+		target_z = model_height * 0.42
+	elif action_name == "tease_lean":
+		target_z = model_height * 0.35
+	elif action_name == "tease_show":
+		target_z = model_height * 0.15
+	elif action_name == "tease_armpit":
+		target_z = model_height * 0.25
+	elif action_name == "aggro_pin":
+		target_z = model_height * 0.48
+	if swap_state == "leaving":
+		swap_t += delta
+		target_x = base_x + model_height * 1.3
+		target_y = base_y + absf(sin(t * 9.0)) * model_height * 0.012
+		target_yaw = 1.4
+		if swap_t >= 0.75:
+			var next_path := pending_model_path
+			pending_model_path = ""
+			if load_model(_parent, _cam, next_path) and root:
+				root.position.x = base_x + model_height * 1.3
+				root.rotation.y = -1.4
+			swap_state = "entering"
+			swap_t = 0.0
+	elif swap_state == "entering":
+		swap_t += delta
+		target_x = base_x
+		target_y = base_y + absf(sin(t * 9.0)) * model_height * 0.012
+		target_yaw = 0.0
+		if swap_t >= 0.75:
+			swap_state = ""
+			swap_t = 0.0
+	elif action_name == "music_sway":
+		target_y = base_y + absf(sin(t * 3.4)) * model_height * 0.006
+		target_yaw = sin(t * 1.7) * 0.055
 
 	if root:
-		root.position.x = lerpf(root.position.x, target_x, min(1.0, delta * 8.0))
-		root.position.y = lerpf(root.position.y, target_y, min(1.0, delta * 9.0))
-		if action_name == "happy_spin":
-			root.rotation.y = target_yaw
-		else:
-			root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 6.0))
-
-	var yawn_mouth := 0.0
-	var force_blink := 0.0
+		root.position.x = lerpf(root.position.x, target_x, min(1.0, delta * 5.0))
+		root.position.y = lerpf(root.position.y, target_y, min(1.0, delta * 5.0))
+		root.position.z = lerpf(root.position.z, target_z, min(1.0, delta * 5.0))
+		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 4.0))
 
 	if skeleton:
-		var dt_core: float = min(1.0, delta * 5.2)
-		var dt_arm: float = min(1.0, delta * 4.0)
-		var dt_head: float = min(1.0, delta * 6.2)
+		var dt_core: float = min(1.0, delta * 3.0)
+		var dt_arm: float = min(1.0, delta * 2.6)
+		var dt_head: float = min(1.0, delta * 4.2)
 		var g_mouse := Vector2(DisplayServer.mouse_get_position())
 		var win_pos := Vector2(DisplayServer.window_get_position())
 		var vs := viewport.get_visible_rect().size
 		var scr := Vector2(DisplayServer.screen_get_size(0))
 		var head_pos := win_pos + Vector2(vs.x * 0.5, vs.y * 0.32)
-		var nx := clampf((g_mouse.x - head_pos.x) / max(scr.x * 0.65, 1.0), -1.0, 1.0)
-		var ny := clampf((g_mouse.y - head_pos.y) / max(scr.y * 0.65, 1.0), -1.0, 1.0)
+		var nx := clampf((g_mouse.x - head_pos.x) / max(scr.x * 0.75, 1.0), -1.0, 1.0)
+		var ny := clampf((g_mouse.y - head_pos.y) / max(scr.y * 0.75, 1.0), -1.0, 1.0)
 
-		var breath := sin(t * 2.0 * mood_speed) * 0.022 + sin(t * 0.9 * mood_speed + 1.1) * 0.012
-		var hip_roll := sin(t * 1.15 * mood_speed) * 0.035 + sin(t * 2.3 * mood_speed) * 0.012
-		var hip_yaw := sin(t * 0.85 * mood_speed + 0.7) * 0.045
+		# Calm natural breathing & very subtle weight shift
+		var breath := sin(t * 1.45) * 0.014
+		var hip_roll := sin(t * 0.55) * 0.012
+		var hip_yaw := sin(t * 0.42 + 0.7) * 0.015
 		var c_pitch := 0.0
-		var c_roll := sin(t * 1.15 * mood_speed + 0.5) * 0.03
+		var c_roll := sin(t * 0.55 + 0.5) * 0.010
 		var h_pitch := 0.0
 		var h_yaw_off := 0.0
-		var h_tilt := sin(t * 0.95 + 0.9) * 0.045
+		var h_tilt := sin(t * 0.6 + 0.9) * 0.022
 		if micro_expr == "wink_l":
-			h_tilt += 0.12
+			h_tilt += 0.07
 		elif micro_expr == "wink_r":
-			h_tilt -= 0.12
+			h_tilt -= 0.07
 		elif micro_expr == "cheeky":
-			h_tilt += 0.15
-			h_pitch -= 0.05
+			h_tilt += 0.08
+			h_pitch -= 0.03
 
-		# Default relaxed arms: [down, fwd, twist, elbow, wrist, hand_shape]
-		var la := [1.06, 0.14, 0.15, 0.35, 0.10, "relaxed"]
-		var ra := [1.06, 0.14, 0.15, 0.35, 0.10, "relaxed"]
-		var w1 := sin(t * 3.2 * mood_speed)
-		var w2 := cos(t * 2.5 * mood_speed)
+		# Default relaxed arms neatly at sides: [down, fwd, twist, elbow, wrist, hand_shape]
+		var la := [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"]
+		var ra := [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"]
+		var legs_pose := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+		var w1 := sin(t * 1.4)
+		var w2 := cos(t * 1.1)
 
 		match action_name:
-			"yawn":
-				var env := sin(p_norm * PI)
-				yawn_mouth = env * 0.72
-				force_blink = env * 0.88
-				c_pitch = -0.08 * env
-				h_pitch = -0.14 * env
-				h_tilt = 0.08 * env
-				la = [1.04, 0.18, 0.10, 0.45, 0.12, "relaxed"]
-				ra = [0.76, 0.72, 1.08, 1.62, 0.22, "soft_cup"]
-			"stretch":
-				var env := sin(p_norm * PI)
-				force_blink = env * 0.75
-				c_pitch = -0.12 * env
-				h_pitch = -0.10 * env
-				la = [-0.22 * env + 0.85 * (1.0 - env), 0.12, 0.70, 0.35, -0.15, "fist"]
-				ra = [-0.22 * env + 0.85 * (1.0 - env), 0.12, 0.70, 0.35, -0.15, "fist"]
-			"scratch_head":
-				var rub := sin(t * 7.5) * 0.14
-				h_tilt = 0.16
-				h_pitch = 0.06
-				c_roll = 0.05
-				la = [1.04, 0.12, 0.10, 0.35, 0.10, "relaxed"]
-				ra = [0.18, 0.42, 1.25, 1.72 + rub * 0.5, 0.25 + rub, "scratch"]
-			"scratch_cheek":
-				var rub := sin(t * 6.5) * 0.10
-				h_tilt = -0.14
-				la = [1.04, 0.16, 0.12, 0.40, 0.10, "relaxed"]
-				ra = [0.78, 0.68, 1.15, 1.66 + rub * 0.4, 0.20 + rub, "point"]
-			"arms_crossed":
-				c_pitch = 0.04
-				h_yaw_off = -0.18
-				h_tilt = -0.08
-				la = [0.92, 0.62, 0.28, 1.52, 0.12, "fist"]
-				ra = [0.92, 0.62, 0.28, 1.52, 0.12, "fist"]
-			"hands_hips":
-				c_pitch = -0.04
-				h_tilt = 0.10
-				la = [0.86, 0.06, -0.35, 1.38, -0.22, "fist"]
-				ra = [0.86, 0.06, -0.35, 1.38, -0.22, "fist"]
-			"chin_think":
-				c_pitch = 0.05
-				h_tilt = 0.14
-				la = [0.94, 0.58, 0.22, 1.42, 0.10, "relaxed"]
-				ra = [0.80, 0.70, 1.12, 1.66, 0.22, "soft_cup"]
+			"idle":
+				pass
+			"idle_sway":
+				hip_roll = sin(t * 0.85) * 0.022
+				c_roll = -hip_roll * 0.6
+			"head_tilt":
+				h_tilt = 0.11
+				c_pitch = 0.02
+			"hands_front":
+				c_pitch = 0.02
+				la = [1.08, 0.28, 0.16, 0.62, 0.08, "relaxed"]
+				ra = [1.08, 0.28, 0.16, 0.62, 0.08, "relaxed"]
+			"talk_nod":
+				h_pitch = sin(t * 3.0) * 0.035
+				la = [1.14, 0.12, 0.08, 0.34, 0.05, "relaxed"]
+				ra = [1.14, 0.12, 0.08, 0.34, 0.05, "relaxed"]
+			"talk_gentle":
+				var g1 := sin(t * 2.2) * 0.05
+				h_tilt = g1
+				la = [1.10, 0.16, 0.10, 0.38, 0.05, "relaxed"]
+				ra = [0.96 + g1, 0.30, 0.35, 0.72 + g1 * 1.5, -0.06, "open"]
 			"wave_greet":
-				var wav := sin(t * 6.0) * 0.22
-				h_tilt = 0.12
-				c_roll = -0.05
-				la = [0.95, 0.12, 0.10, 0.42, 0.10, "relaxed"]
-				ra = [0.10, 0.35, 1.20, 1.22 + wav * 0.6, -0.15 + wav, "open"]
-			"peace_pose":
-				h_tilt = 0.14
-				c_roll = -0.05
-				la = [0.88, 0.08, -0.30, 1.32, -0.20, "fist"]
-				ra = [0.58, 0.62, 1.18, 1.55, -0.12, "peace"]
-			"explain_hands":
-				h_tilt = w1 * 0.07
-				la = [0.76 + w2 * 0.06, 0.44 + w1 * 0.10, 0.75, 0.72 + w1 * 0.16, -0.18 + w2 * 0.12, "open"]
-				ra = [0.76 + w1 * 0.06, 0.44 + w2 * 0.10, 0.75, 0.72 + w2 * 0.16, -0.18 + w1 * 0.12, "relaxed"]
-			"point_idea":
-				c_pitch = 0.04
+				var wav := sin(t * 4.5) * 0.14
 				h_tilt = 0.08
-				la = [0.96, 0.20, 0.15, 0.48, 0.10, "relaxed"]
-				ra = [0.58, 0.76, 0.92, 0.65 + w1 * 0.08, -0.18, "point"]
-			"chest_empathy":
-				c_pitch = 0.06
-				h_tilt = -0.10
-				h_pitch = 0.06
-				la = [1.00, 0.30, 0.25, 0.78, 0.15, "relaxed"]
-				ra = [0.92, 0.58, 0.58, 1.48, 0.22, "soft_cup"]
-			"shy_fidget":
-				c_pitch = 0.05
-				h_tilt = -0.12
-				la = [0.98, 0.46, 0.32, 1.15 + w1 * 0.06, 0.18, "relaxed"]
-				ra = [0.98, 0.46, 0.32, 1.15 - w1 * 0.06, 0.18, "relaxed"]
-			"look_closer":
-				c_pitch = 0.08
-				la = [1.08, -0.22, -0.18, 0.85, 0.12, "relaxed"]
-				ra = [1.08, -0.22, -0.18, 0.85, 0.12, "relaxed"]
-			"walk_patrol":
-				var sw := sin(walk_phase)
-				c_pitch = 0.05
-				c_roll = sw * 0.05
-				h_tilt = -sw * 0.04
-				la = [1.04, 0.12 + sw * 0.42, 0.10, 0.42 + maxf(0.0, sw) * 0.25, 0.08, "relaxed"]
-				ra = [1.04, 0.12 - sw * 0.42, 0.10, 0.42 + maxf(0.0, -sw) * 0.25, 0.08, "relaxed"]
-			"hop_jump":
-				var hop_u := fmod(action_t * 1.15, 1.0)
-				var air := sin(((hop_u - 0.22) / 0.78) * PI) if hop_u >= 0.22 else 0.0
-				c_pitch = -0.08 * air
-				h_tilt = sin(t * 3.5) * 0.10
-				la = [lerpf(1.02, 0.22, air), 0.25 + air * 0.25, 0.65 * air, lerpf(0.45, 0.85, air), -0.12, "open"]
-				ra = [lerpf(1.02, 0.22, air), 0.25 + air * 0.25, 0.65 * air, lerpf(0.45, 0.85, air), -0.12, "open"]
-			"happy_spin":
-				c_pitch = -0.05
-				h_tilt = 0.14
-				la = [0.42, 0.18, 0.45, 0.55, -0.10, "open"]
-				ra = [0.42, 0.18, 0.45, 0.55, -0.10, "open"]
-			"dance_groove":
-				var b1 := sin(t * 6.8)
-				var b2 := cos(t * 3.4)
-				c_pitch = 0.04 + absf(b1) * 0.05
-				c_roll = b2 * 0.12
-				h_tilt = -b2 * 0.14
-				h_pitch = b1 * 0.08
-				la = [0.68 + b1 * 0.24, 0.52 + b2 * 0.18, 0.85, 1.15 - b1 * 0.35, -0.12 + b1 * 0.15, "fist"]
-				ra = [0.68 - b1 * 0.24, 0.52 - b2 * 0.18, 0.85, 1.15 + b1 * 0.35, -0.12 - b1 * 0.15, "fist"]
-			"dance_wave":
-				var sw := sin(t * 5.6)
-				var cw := cos(t * 5.6)
+				la = [1.14, 0.08, 0.05, 0.26, 0.04, "relaxed"]
+				ra = [0.35, 0.32, 0.95, 1.10 + wav * 0.4, -0.08 + wav * 0.6, "open"]
+			"music_sway":
+				var sw := sin(t * 1.7)
+				hip_roll = sw * 0.032
+				c_roll = sw * 0.035
+				h_tilt = sw * 0.075
+				h_pitch = absf(sin(t * 3.4)) * 0.035
+				la = [1.12, 0.12, 0.08, 0.32, 0.05, "relaxed"]
+				ra = [1.12, 0.12, 0.08, 0.32, 0.05, "relaxed"]
+			"idle_pout":
+				h_yaw_off = -0.14
+				h_tilt = -0.06
 				c_pitch = 0.03
-				c_roll = sw * 0.14
-				h_tilt = sw * 0.16
-				la = [0.45 + sw * 0.38, 0.38 + cw * 0.22, 0.72, 0.88 + cw * 0.32, -0.15 + sw * 0.22, "open"]
-				ra = [0.45 - sw * 0.38, 0.38 - cw * 0.22, 0.72, 0.88 - cw * 0.32, -0.15 - sw * 0.22, "open"]
-			"dance_bounce":
-				var b1 := sin(t * 7.6)
-				var alt := sin(t * 3.8)
-				c_pitch = -0.04 * maxf(0.0, b1)
-				c_roll = alt * 0.10
-				h_tilt = alt * 0.18
-				h_pitch = -0.06 * maxf(0.0, b1)
-				la = [0.24 + maxf(0.0, -alt) * 0.58, 0.36, 0.95, 0.95 + b1 * 0.28, -0.14, "peace" if alt > 0.0 else "open"]
-				ra = [0.24 + maxf(0.0, alt) * 0.58, 0.36, 0.95, 0.95 - b1 * 0.28, -0.14, "open" if alt > 0.0 else "peace"]
-			"sit_chill":
+			"idle_shy":
 				c_pitch = 0.04
-				h_tilt = sin(t * 0.9) * 0.08
-				la = [1.02, 0.34, 0.20, 0.95, 0.15, "relaxed"]
-				ra = [1.02, 0.34, 0.20, 0.95, 0.15, "relaxed"]
-			"wander_away":
-				if wander_phase == 0 or wander_phase >= 5:
-					var wav := sin(t * 7.0) * 0.24
-					h_tilt = 0.12
-					la = [0.98, 0.12, 0.10, 0.40, 0.10, "relaxed"]
-					ra = [0.12, 0.35, 1.20, 1.20 + wav * 0.6, -0.15 + wav, "open"]
-				else:
-					var sw := sin(walk_phase)
-					c_pitch = 0.05
-					c_roll = sw * 0.05
-					la = [1.04, 0.12 + sw * 0.42, 0.10, 0.42, 0.08, "relaxed"]
-					ra = [1.04, 0.12 - sw * 0.42, 0.10, 0.42, 0.08, "relaxed"]
+				h_pitch = 0.05
+				h_tilt = -0.07
+				la = [1.10, 0.24, 0.14, 0.54, 0.08, "relaxed"]
+				ra = [1.10, 0.24, 0.14, 0.54, 0.08, "relaxed"]
+			"shy_cover":
+				c_pitch = 0.08
+				h_pitch = 0.10
+				h_tilt = -0.10
+				h_yaw_off = 0.10
+				la = [0.75, 0.70, 0.20, 1.55, 0.25, "open"]
+				ra = [1.25, 0.45, -0.15, 0.95, 0.10, "open"]
+			"tease_kiss":
+				c_pitch = 0.10
+				h_pitch = -0.05
+				h_tilt = 0.06
+				la = [1.05, 0.35, 0.15, 0.85, 0.10, "soft_cup"]
+				ra = [1.05, 0.35, 0.15, 0.85, 0.10, "soft_cup"]
+			"tease_lean":
+				c_pitch = 0.12
+				h_pitch = -0.08
+				h_tilt = -0.08
+				la = [1.10, 0.25, 0.12, 0.55, 0.08, "open"]
+				ra = [1.10, 0.25, 0.12, 0.55, 0.08, "open"]
+			"tease_show":
+				c_pitch = -0.05
+				h_pitch = 0.04
+				h_tilt = 0.08
+				la = [1.20, -0.25, 0.45, 0.40, -0.15, "open"]
+				ra = [1.20, -0.25, 0.45, 0.40, -0.15, "open"]
+			"tease_armpit":
+				c_pitch = -0.04
+				h_pitch = 0.03
+				h_tilt = 0.06
+				la = [-0.85, 0.25, 0.45, 1.65, 0.0, "open"]
+				ra = [-0.85, 0.25, 0.45, 1.65, 0.0, "open"]
+			"tease_crotch":
+				c_pitch = -0.10
+				h_pitch = 0.08
+				h_tilt = -0.06
+				la = [1.15, -0.15, 0.35, 0.50, -0.10, "open"]
+				ra = [1.15, -0.15, 0.35, 0.50, -0.10, "open"]
+				legs_pose = [0.15, 0.0, 0.28, 0.0, 0.0, 0.0]
+			"aggro_pin":
+				c_pitch = 0.14
+				h_pitch = -0.10
+				h_tilt = 0.05
+				la = [0.65, 0.85, 0.25, 0.35, 0.15, "open"]
+				ra = [0.65, 0.85, 0.25, 0.35, 0.15, "open"]
 
-		# Layered follow-through: Hips lead -> Spine/UpperChest counter-sway -> Arms & Head follow
-		if action_name.begins_with("dance_"):
-			hip_roll = sin(t * 6.0) * 0.11
-			hip_yaw = cos(t * 3.0) * 0.14
-		elif walk_cycle:
-			hip_roll = sin(walk_phase) * 0.07
-			hip_yaw = -sin(walk_phase) * 0.09
 		_look_bone("Hips", hip_yaw, 0.0, hip_roll, dt_core)
-		_look_bone("Spine", nx * 0.05 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.55 - c_roll * 0.35, dt_core)
-		_look_bone("UpperChest", nx * 0.11 - hip_yaw * 0.25, breath + ny * 0.05 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
-		_look_bone("Neck", nx * 0.12 + h_yaw_off * 0.4, ny * 0.08 + h_pitch * 0.5, c_roll * 0.45, dt_head)
-		_pose_legs(legs, min(1.0, delta * 8.0))
+		_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
+		_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
+		_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + h_pitch * 0.5, c_roll * 0.4, dt_head)
+		_pose_legs(legs_pose, dt_core)
 
-		var micro := 0.055 if talking else 0.028
+		var micro := 0.020 if talking else 0.008
 		_pose_arm("L", 1.0, la, w1 * micro, w2 * micro, dt_arm)
 		_pose_arm("R", -1.0, ra, w2 * micro, w1 * micro, dt_arm)
 
-		var head_nod := sin(t * 4.8 * mood_speed) * 0.045 if talking else 0.0
+		var head_nod := sin(t * 3.2) * 0.025 if talking else 0.0
 		if head_bone != -1 and bone_rest.has(head_bone):
-			_look_bone_idx(head_bone, nx * 0.26 + h_yaw_off, ny * 0.18 + h_pitch + head_nod, h_tilt, dt_head)
+			_look_bone_idx(head_bone, nx * 0.22 + h_yaw_off, ny * 0.14 + h_pitch + head_nod, h_tilt, dt_head)
 
 	# Spontaneous playful micro-expressions (1-eye wink, cheeky tehepero fang grin, pout)
 	if micro_dur > 0.0:
@@ -592,7 +470,7 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 		else:
 			blink_val = sin(phase * PI)
 	var is_winking := micro_expr in ["wink_l", "wink_r", "cheeky"] and micro_env > 0.05
-	_set_blend("blink", 0.0 if is_winking else maxf(blink_val, force_blink), delta * 18.0)
+	_set_blend("blink", 0.0 if is_winking else blink_val, delta * 18.0)
 	_set_blend("blink_l", micro_env if micro_expr == "wink_l" else 0.0, delta * 16.0)
 	_set_blend("blink_r", micro_env if micro_expr == "wink_r" else 0.0, delta * 16.0)
 	_set_blend("joy_l", micro_env * 0.95 if micro_expr == "cheeky" else 0.0, delta * 14.0)
@@ -601,8 +479,8 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	var idle_expr := 0.15
 	if active_mood in ["angry", "sad"]:
 		idle_expr = 0.55
-	elif action_name.begins_with("dance_"):
-		idle_expr = 0.45
+	elif action_name == "music_sway":
+		idle_expr = 0.35
 	elif active_mood == "happy":
 		idle_expr = 0.25
 	var expr_val := clampf(react_timer / 0.5, idle_expr, 1.0) if react_timer > 0.0 else (maxf(idle_expr, 0.45) if is_playing else idle_expr)
@@ -623,9 +501,10 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	var wink_w := micro_env if micro_expr in ["wink_l", "wink_r"] else 0.0
 	var pout_w := micro_env if micro_expr == "pout" else 0.0
 
-	_set_blend("mouth", maxf(maxf(v_a, yawn_mouth), cheeky_w * 0.45), delta * 18.0)
+	_set_blend("mouth", maxf(v_a, cheeky_w * 0.45), delta * 18.0)
 	_set_blend("mth_i", v_i, delta * 18.0)
-	_set_blend("mth_u", maxf(v_u, pout_w * 0.65), delta * 14.0)
+	var kiss_w := 0.65 if action_name == "tease_kiss" else 0.0
+	_set_blend("mth_u", maxf(v_u, maxf(pout_w * 0.65, kiss_w)), delta * 14.0)
 	_set_blend("mth_e", maxf(v_e, cheeky_w * 0.60), delta * 16.0)
 	_set_blend("mth_o", v_o, delta * 18.0)
 	_set_blend("mth_fun", maxf(wink_w * 0.75, cheeky_w * 0.50), delta * 12.0)
@@ -761,7 +640,7 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 	var curls: Array = HAND_SHAPES.get(shape_name, HAND_SHAPES["relaxed"])
 	var fnames := ["Index", "Middle", "Ring", "Little", "Thumb"]
 	for fi in fnames.size():
-		var c: float = curls[fi] + wa * 0.4
+		var c: float = curls[fi]
 		var axis := Vector3.UP if fi == 4 else Vector3.BACK
 		var scale := 0.55 if fi == 4 else 1.0
 		for b_idx in finger_groups[side_key][fnames[fi]]:
