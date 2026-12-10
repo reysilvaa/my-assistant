@@ -12,6 +12,7 @@ var memory: MemoryStore
 var models := ["mercury-3", "minimax-m2.7"]
 var model_idx := 0
 var pending_prompt := ""
+var pending_image_b64 := ""
 var on_reply: Callable
 
 func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
@@ -22,6 +23,22 @@ func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 
 func ask(prompt: String) -> void:
 	pending_prompt = prompt
+	pending_image_b64 = ""
+	model_idx = 0
+	_send()
+
+func ask_with_image(prompt: String, img_path: String) -> void:
+	pending_prompt = prompt
+	pending_image_b64 = ""
+	if img_path != "" and FileAccess.file_exists(img_path):
+		var img := Image.load_from_file(img_path)
+		if img and not img.is_empty():
+			if img.get_width() > 960:
+				var h := int(round(img.get_height() * (960.0 / float(img.get_width()))))
+				img.resize(960, h, Image.INTERPOLATE_BILINEAR)
+			var jpg := img.save_jpg_to_buffer(0.75)
+			if jpg.size() > 0:
+				pending_image_b64 = Marshalls.raw_to_base64(jpg)
 	model_idx = 0
 	_send()
 
@@ -41,7 +58,13 @@ func _send() -> void:
 	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt()}]
 	for h in memory.history:
 		msgs.append(h)
-	msgs.append({"role": "user", "content": pending_prompt})
+	if pending_image_b64 != "":
+		msgs.append({"role": "user", "content": [
+			{"type": "text", "text": pending_prompt},
+			{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + pending_image_b64}},
+		]})
+	else:
+		msgs.append({"role": "user", "content": pending_prompt})
 
 	var body := JSON.stringify({"model": models[model_idx], "messages": msgs})
 	var key := _load_api_key()
@@ -98,6 +121,12 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 
 	write_log("LLM_RAW", "model=%s http=%d text=%s" % [models[model_idx], code, text.replace("\n", "\\n")])
 
+	if text == "" and pending_image_b64 != "":
+		# Model rejected multimodal payload; retry text-only cleanly
+		pending_image_b64 = ""
+		_send()
+		return
+
 	if text == "" and model_idx + 1 < models.size():
 		model_idx += 1
 		_send()
@@ -112,8 +141,21 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 	if footer_idx != -1:
 		text = text.substr(0, footer_idx).strip_edges()
 
+	# Guard against mercury-3 leaking Chinese/Japanese into the Indonesian side or dropping '|'
+	if model_idx + 1 < models.size():
+		var left_seg := text.split("|")[0]
+		var cjk_rx := RegEx.new()
+		cjk_rx.compile("[\\x{4e00}-\\x{9fff}\\x{3040}-\\x{30ff}]")
+		if cjk_rx.search(left_seg) != null or text.find("|") == -1:
+			write_log("LLM_RETRY", "model=%s reason=bad_lang_or_format" % models[model_idx])
+			model_idx += 1
+			_send()
+			return
+
 	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
-		memory.append_turn(pending_prompt, text)
+		var hist_rx := RegEx.new()
+		hist_rx.compile("\\s*\\|\\s*(CMD|MEM):[^|]*")
+		memory.append_turn(pending_prompt, hist_rx.sub(text, "", true).strip_edges())
 
 	var run_cmd := ""
 	var mood := "happy"

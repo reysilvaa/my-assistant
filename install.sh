@@ -14,7 +14,7 @@ echo "==> [1/6] Install system packages (apt)"
 sudo apt-get update -qq
 sudo apt-get install -y \
   wmctrl xdotool xinput alsa-utils curl unzip git cmake build-essential \
-  python3 python3-dev pipx
+  python3 python3-dev python3-gi gir1.2-atspi-2.0 gnome-screenshot pipx
 
 echo "==> [2/6] Install Godot $GODOT_VER"
 if [ ! -x "$BIN_DIR/godot" ]; then

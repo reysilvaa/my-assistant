@@ -5,10 +5,14 @@ extends Node3D
 @onready var player: AudioStreamPlayer = $AudioPlayer
 @onready var bubble_panel: PanelContainer = $UI/Root/Bubble
 @onready var bubble_label: Label = $UI/Root/Bubble/BubbleLabel
+@onready var bottom_bar: HBoxContainer = $UI/Root/BottomBar
 @onready var input_box: LineEdit = $UI/Root/BottomBar/Input
 @onready var mic_btn: Button = $UI/Root/BottomBar/MicBtn
 @onready var close_btn: Button = $UI/Root/CloseBtn
 @onready var quiet_btn: Button = $UI/Root/QuietBtn
+@onready var size_btn: Button = $UI/Root/SizeBtn
+@onready var music_btn: Button = $UI/Root/MusicBtn
+@onready var next_btn: Button = $UI/Root/NextBtn
 
 var avatar := AvatarController.new()
 var memory := MemoryStore.new()
@@ -23,6 +27,14 @@ var quiet_mode := false
 var pending_followup := ""
 var cmd_retries := 0
 var bubble_timer := 6.0
+var slide_timer := 0.0
+const SLIDE_INTERVAL := 2.4
+var music_poll_t := 0.0
+var music_polling := false
+var bat_poll_t := 0.0
+var last_bat_status := ""
+var low_bat_warned := false
+var active_timers: Array[Dictionary] = []
 var recent_comments: Array[String] = []
 var angle_idx := 0
 
@@ -53,6 +65,11 @@ func _ready() -> void:
 	mic_btn.pressed.connect(_on_mic_pressed)
 	close_btn.pressed.connect(func(): get_tree().quit())
 	quiet_btn.pressed.connect(_on_quiet_toggled)
+	size_btn.pressed.connect(_on_size_toggled)
+	music_btn.pressed.connect(_on_music_toggle)
+	next_btn.pressed.connect(_on_music_next)
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
 
 func _frame_avatar(c: Camera3D) -> void:
 	avatar.frame_camera(c)
@@ -87,13 +104,52 @@ func _style_ui() -> void:
 
 func _show_bubble(msg: String, duration := 8.0) -> void:
 	bubble_label.text = msg
+	bubble_label.lines_skipped = 0
+	slide_timer = SLIDE_INTERVAL
 	bubble_panel.visible = true
 	bubble_timer = duration
+	if bubble_label.max_lines_visible > 0:
+		call_deferred("_fit_slide_duration")
+
+func _fit_slide_duration() -> void:
+	var page := bubble_label.max_lines_visible
+	if page <= 0:
+		return
+	var total := bubble_label.get_line_count()
+	if total > page:
+		var slides := ceilf(float(total) / float(page))
+		bubble_timer = maxf(bubble_timer, slides * SLIDE_INTERVAL + 1.0)
 
 func _process(delta: float) -> void:
-	Engine.max_fps = 30 if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0) else 15
+	Engine.max_fps = 30 if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving()) else 15
 	avatar.update(delta, get_viewport(), player.playing)
+	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus()
+	if avatar.needs_window_walk():
+		if can_walk:
+			var is_wander := avatar.action_name == "wander_away"
+			var spd := 165.0 if is_wander else 135.0
+			var margin := 0 if is_wander else 8
+			if not win_ctrl.walk_step(avatar.walk_dir, delta, spd, margin):
+				if is_wander:
+					avatar.notify_at_edge()
+				else:
+					avatar.walk_dir *= -1.0
+		else:
+			avatar.stop_walking()
+	if input_box.has_focus() and avatar.recall_from_wander():
+		_show_bubble("Eh dipanggil! Bentar aku balik~", 3.0)
 	ptt.poll(delta, _on_mic_pressed)
+
+	if bubble_panel.visible and bubble_label.max_lines_visible > 0:
+		var total_lines := bubble_label.get_line_count()
+		var page := bubble_label.max_lines_visible
+		if total_lines > page:
+			slide_timer -= delta
+			if slide_timer <= 0.0:
+				slide_timer = SLIDE_INTERVAL
+				var next_skip := bubble_label.lines_skipped + page
+				if next_skip < total_lines:
+					bubble_label.lines_skipped = next_skip
 
 	if bubble_panel.visible and not busy and not player.playing and not voice.recording:
 		bubble_timer -= delta
@@ -106,6 +162,97 @@ func _process(delta: float) -> void:
 		_ask(f)
 
 	observer.tick(delta, not quiet_mode and not busy and not player.playing and not voice.recording, _on_screen_context)
+
+	music_poll_t += delta
+	if music_poll_t >= 2.5 and not music_polling and not player.playing and not voice.recording:
+		music_poll_t = 0.0
+		music_polling = true
+		WorkerThreadPool.add_task(func():
+			var out := []
+			OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(["--music"]), out)
+			var playing := ("".join(out)).strip_edges() == "1"
+			call_deferred("_on_music_state", playing)
+		)
+
+	_tick_timers(delta)
+	bat_poll_t += delta
+	if bat_poll_t >= 30.0:
+		bat_poll_t = 0.0
+		_check_battery()
+
+func _on_music_state(playing: bool) -> void:
+	music_polling = false
+	avatar.set_music_playing(playing)
+	music_btn.visible = playing
+	next_btn.visible = playing
+
+func _on_music_toggle() -> void:
+	Executor.run_async(ProjectSettings.globalize_path("res://scripts/browse.sh") + " toggle")
+
+func _on_music_next() -> void:
+	Executor.run_async(ProjectSettings.globalize_path("res://scripts/browse.sh") + " next")
+
+func _tick_timers(delta: float) -> void:
+	for i in range(active_timers.size() - 1, -1, -1):
+		active_timers[i]["left"] -= delta
+		if active_timers[i]["left"] <= 0.0:
+			var label: String = active_timers[i]["label"]
+			active_timers.remove_at(i)
+			avatar.trigger_reaction(3.0, "surprised")
+			avatar.action_name = "hop_jump"
+			var msg := "[SYSTEM: Timer/pengingat selesai! Pesan: %s. Ingatkan user dengan ceria dalam 1 kalimat singkat, tanpa CMD.]" % label
+			if busy or player.playing:
+				pending_followup = msg
+			else:
+				_ask(msg)
+
+func _try_parse_timer(text: String) -> String:
+	var low := text.to_lower()
+	if low.contains("pomodoro"):
+		active_timers.append({"left": 1500.0, "label": "Pomodoro 25 menit selesai, waktunya istirahat!"})
+		return " | Event=user baru set timer Pomodoro 25 menit, konfirmasi singkat dengan ceria"
+	var rx := RegEx.new()
+	rx.compile("(?i)(?:inget(?:in|kan)|timer|alarm|countdown|bangunin).*?(\\d+)\\s*(detik|dtk|sec|menit|mnt|min|jam|hour)")
+	var m := rx.search(text)
+	if m == null:
+		return ""
+	var n := int(m.get_string(1))
+	if n <= 0 or n > 720:
+		return ""
+	var unit := m.get_string(2).to_lower()
+	var mult := 1.0
+	if unit.begins_with("j") or unit.begins_with("h"):
+		mult = 3600.0
+	elif unit.begins_with("m"):
+		mult = 60.0
+	var secs := float(n) * mult
+	var after := text.substr(m.get_end()).strip_edges().trim_prefix("lagi").strip_edges()
+	var label := after if after != "" else "Timer %d %s selesai" % [n, unit]
+	active_timers.append({"left": secs, "label": label})
+	return " | Event=timer diset untuk %d %s (%s), konfirmasi singkat" % [n, unit, label]
+
+func _check_battery() -> void:
+	var cap := -1
+	var st := ""
+	for b in ["BAT0", "BAT1"]:
+		var cp := "/sys/class/power_supply/%s/capacity" % b
+		var sp := "/sys/class/power_supply/%s/status" % b
+		if FileAccess.file_exists(cp):
+			cap = int(FileAccess.get_file_as_string(cp).strip_edges())
+			st = FileAccess.get_file_as_string(sp).strip_edges() if FileAccess.file_exists(sp) else ""
+			break
+	if cap < 0 or st == "":
+		return
+	if st == "Discharging" and cap <= 20 and not low_bat_warned and not busy and not player.playing and not quiet_mode:
+		low_bat_warned = true
+		avatar.trigger_reaction(2.4, "surprised")
+		_ask("[SYSTEM: Baterai laptop user tinggal %d%% dan belum dicas! Ingatkan dengan panik tapi perhatian dalam 1 kalimat singkat, tanpa CMD.]" % cap)
+	elif st == "Charging":
+		low_bat_warned = false
+		if last_bat_status == "Discharging" and not busy and not player.playing:
+			avatar.trigger_reaction(1.8, "happy")
+			_show_bubble("Nah gitu dong dicas, aman deh~", 4.0)
+	last_bat_status = st
 
 func _on_screen_context(ctx: String) -> void:
 	if quiet_mode or busy or player.playing or voice.recording:
@@ -127,7 +274,12 @@ func _input(event: InputEvent) -> void:
 	win_ctrl.handle_input(event, get_viewport(), func():
 		memory.ignored_count = 0
 		memory.update_bot_state(3, "happy")
-		avatar.trigger_reaction(1.6, "happy")
+		if avatar.recall_from_wander():
+			_show_bubble("Eh dipanggil! Aku balik nih~", 3.0)
+		else:
+			var quip := avatar.trigger_tap_react()
+			if not busy and not player.playing:
+				_show_bubble(quip, 3.5)
 	)
 
 func _on_quiet_toggled() -> void:
@@ -135,11 +287,74 @@ func _on_quiet_toggled() -> void:
 	quiet_btn.text = "Z" if quiet_mode else "Q"
 	_show_bubble("Quiet mode aktif (aku diam dulu ya)" if quiet_mode else "Quiet mode mati (aku temenin lagi!)", 4.0)
 
+func _on_size_toggled() -> void:
+	win_ctrl.toggle_mini()
+	_on_viewport_resized()
+
+func _on_viewport_resized() -> void:
+	var w := get_viewport().get_visible_rect().size.x
+	var s := clampf(w / 400.0, 0.32, 1.2)
+	var mini := s < 0.75
+	var tiny := s <= 0.44
+	bubble_label.add_theme_font_size_override("font_size", 10 if tiny else clampi(int(round(14.0 * s)), 11, 15))
+	bubble_label.max_lines_visible = 2 if mini else -1
+	if not mini:
+		bubble_label.lines_skipped = 0
+	else:
+		slide_timer = SLIDE_INTERVAL
+	var card := bubble_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if card:
+		var pad := 10
+		var rad := 14
+		if tiny:
+			pad = 4
+			rad = 6
+		elif mini:
+			pad = 5
+			rad = 8
+		card.set_content_margin_all(pad)
+		card.set_corner_radius_all(rad)
+
+	bubble_panel.offset_left = 4.0 if tiny else 12.0
+	bubble_panel.offset_top = 4.0 if tiny else 8.0
+	bubble_panel.offset_right = -28.0 if tiny else -44.0
+
+	var btns: Array[Button] = [close_btn, quiet_btn, size_btn, music_btn, next_btn]
+	var bsz := 20.0 if tiny else 26.0
+	var bpad := 4.0 if tiny else 10.0
+	var bgap := 22.0 if tiny else 30.0
+	for i in btns.size():
+		btns[i].offset_left = -(bpad + bsz)
+		btns[i].offset_right = -bpad
+		btns[i].offset_top = bpad + i * bgap
+		btns[i].offset_bottom = bpad + i * bgap + bsz
+		btns[i].add_theme_font_size_override("font_size", 10 if tiny else 13)
+
+	bottom_bar.offset_left = 4.0 if tiny else 12.0
+	bottom_bar.offset_right = -4.0 if tiny else -12.0
+	bottom_bar.offset_top = -32.0 if tiny else -52.0
+	bottom_bar.offset_bottom = -4.0 if tiny else -12.0
+	bottom_bar.add_theme_constant_override("separation", 4 if tiny else 8)
+	mic_btn.custom_minimum_size = Vector2(34.0 if tiny else 68.0, 0.0)
+	mic_btn.add_theme_font_size_override("font_size", 10 if tiny else 13)
+	if not voice.recording:
+		mic_btn.text = "M" if tiny else "Mic"
+	input_box.add_theme_font_size_override("font_size", 10 if tiny else 13)
+	input_box.placeholder_text = "Chat..." if tiny else "Tanya waifu... (Enter)"
+
+	if win_ctrl.is_tiny:
+		size_btn.text = "+"
+	elif win_ctrl.is_mini:
+		size_btn.text = "v"
+	else:
+		size_btn.text = "-"
+
 func _on_submit(text: String) -> void:
 	var p := text.strip_edges()
 	if p == "" or busy:
 		return
 	input_box.text = ""
+	input_box.release_focus()
 	_ask(p)
 
 func _classify_user_tone(text: String) -> String:
@@ -163,25 +378,45 @@ func _ask(prompt: String) -> void:
 	cmd_retries = 0
 	memory.ignored_count = 0
 	var tone := _classify_user_tone(prompt)
-	var tone_note := ""
+	var tone_note := _try_parse_timer(prompt)
 	if tone == "rude":
 		var m := "sad" if memory.affection < 35 else "angry"
 		memory.update_bot_state(-10, m)
 		avatar.trigger_reaction(2.2, m)
-		tone_note = " | Event=user baru bicara kasar/ketus padamu, respon dengan kesal/ngambek/tersinggung (jangan langsung ceria!)"
+		tone_note += " | Event=user baru bicara kasar/ketus padamu, respon dengan kesal/ngambek/tersinggung (jangan langsung ceria!)"
 	elif tone == "kind":
 		memory.update_bot_state(6, "happy")
 		avatar.set_mood("happy")
-		tone_note = " | Event=user bersikap baik/minta maaf/manis padamu, hatimu luluh & senang"
+		tone_note += " | Event=user bersikap baik/minta maaf/manis padamu, hatimu luluh & senang"
 	else:
 		var next_m := "relaxed" if memory.bot_mood in ["angry", "sad"] else "happy"
 		memory.update_bot_state(2, next_m)
+
+	var vision_rx := RegEx.new()
+	vision_rx.compile("(?i)(lihat|liat|cek|baca|scan)\\s+(layar|screen|tampilan|error\\s+di\\s+layar)")
+	var want_vision := vision_rx.search(prompt) != null
 	observer.snapshot_async(func(ctx: String):
-		if ctx != "":
-			llm.ask("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt])
+		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
+		if want_vision:
+			_ask_with_screenshot(full_p)
 		else:
-			llm.ask(prompt)
+			llm.ask(full_p)
 	)
+
+func _ask_with_screenshot(full_p: String) -> void:
+	var shot_path := ProjectSettings.globalize_path("user://waifu_screen.png")
+	WorkerThreadPool.add_task(func():
+		var out := []
+		var code := OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(["--screenshot", shot_path]), out)
+		var ok := code == 0 and FileAccess.file_exists(shot_path)
+		call_deferred("_on_screenshot_ready", full_p, shot_path if ok else "")
+	)
+
+func _on_screenshot_ready(full_p: String, shot_path: String) -> void:
+	if shot_path != "":
+		llm.ask_with_image(full_p, shot_path)
+	else:
+		llm.ask(full_p + "\n[Catatan: screenshot tidak tersedia di sesi ini, bantu dari konteks teks/window saja]")
 
 func _on_llm_reply(res: Dictionary) -> void:
 	if not res["ok"]:
@@ -225,7 +460,7 @@ func _on_llm_reply(res: Dictionary) -> void:
 		)
 
 func _needs_explanation(cmd: String) -> bool:
-	for simple in ["browse.sh play", "browse.sh pause", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
+	for simple in ["browse.sh play", "browse.sh pause", "browse.sh toggle", "browse.sh next", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
 		if cmd.contains(simple):
 			return false
 	return true
@@ -254,7 +489,7 @@ func _on_mic_pressed() -> void:
 			mic_btn.text = "Send"
 			_show_bubble("Merekam suara...", 30.0)
 	else:
-		mic_btn.text = "Mic"
+		mic_btn.text = "M" if win_ctrl.is_tiny else "Mic"
 		busy = true
 		_show_bubble("Transcribing...", 15.0)
 		voice.stop_and_transcribe_async(func(txt: String):

@@ -3,7 +3,7 @@ extends RefCounted
 
 var timer := 0.0
 var last_context := ""
-var interval := 45.0
+var interval := 15.0
 var last_mouse := Vector2.ZERO
 var cursor_dist := 0.0
 var cursor_vec := Vector2.ZERO

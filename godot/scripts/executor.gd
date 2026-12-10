@@ -39,7 +39,8 @@ static func run(cmd: String) -> Dictionary:
 	var out := []
 	var wrapped := "export PATH=\"$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
 	var limit := "22s" if cmd.contains("browse.sh") else "15s"
-	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", wrapped]), out, true)
+	var b64 := Marshalls.utf8_to_base64(wrapped)
+	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]), out, true)
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
 		text = "Command timed out (%s)" % limit

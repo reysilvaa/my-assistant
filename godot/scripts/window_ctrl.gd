@@ -3,6 +3,56 @@ extends RefCounted
 
 var dragging := false
 var drag_offset := Vector2i.ZERO
+var is_mini := false
+var is_tiny := false
+const BASE_SIZE := Vector2i(400, 580)
+const MIN_SCALE := 0.32
+const MAX_SCALE := 1.2
+var cur_scale := 1.0
+var walk_accum := 0.0
+
+func walk_step(dir: float, delta: float, speed := 135.0, margin := 24) -> bool:
+	if dragging or dir == 0.0:
+		return true
+	walk_accum += dir * speed * delta
+	var step := int(walk_accum)
+	if step == 0:
+		return true
+	walk_accum -= float(step)
+	var scr := DisplayServer.screen_get_size(0)
+	var win := DisplayServer.window_get_size()
+	var pos := DisplayServer.window_get_position()
+	var min_x := margin
+	var max_x := maxi(min_x, scr.x - win.x - margin)
+	var next_x := clampi(pos.x + step, min_x, max_x)
+	DisplayServer.window_set_position(Vector2i(next_x, pos.y))
+	if dir < 0.0 and next_x <= min_x:
+		return false
+	if dir > 0.0 and next_x >= max_x:
+		return false
+	return true
+
+func set_scale(new_scale: float) -> void:
+	cur_scale = clampf(new_scale, MIN_SCALE, MAX_SCALE)
+	is_tiny = cur_scale <= 0.42
+	is_mini = cur_scale <= 0.65
+	var old_sz := DisplayServer.window_get_size()
+	var new_sz := Vector2i(int(round(BASE_SIZE.x * cur_scale)), int(round(BASE_SIZE.y * cur_scale)))
+	if new_sz == old_sz:
+		return
+	var pos := DisplayServer.window_get_position()
+	DisplayServer.window_set_size(new_sz)
+	DisplayServer.window_set_position(pos + (old_sz - new_sz))
+	update_passthrough(Vector2(new_sz))
+
+func toggle_mini() -> bool:
+	if cur_scale > 0.65:
+		set_scale(0.55)
+	elif cur_scale > 0.42:
+		set_scale(0.35)
+	else:
+		set_scale(1.0)
+	return is_mini
 
 func position_bottom_right() -> void:
 	var scr := DisplayServer.screen_get_size(0)
@@ -13,14 +63,18 @@ func position_bottom_right() -> void:
 func update_passthrough(win_size: Vector2) -> void:
 	var w := win_size.x
 	var h := win_size.y
+	var tiny := w < 175.0
+	var bw := 28.0 if tiny else 40.0
+	var bh := 118.0 if tiny else 162.0
+	var bar_h := 36.0 if tiny else 56.0
 	var poly := PackedVector2Array([
-		Vector2(w - 40, 6), Vector2(w - 6, 6),
-		Vector2(w - 6, 70), Vector2(w * 0.72, 95),
-		Vector2(w * 0.72, h - 56), Vector2(w - 8, h - 56),
-		Vector2(w - 8, h - 6), Vector2(8, h - 6),
-		Vector2(8, h - 56), Vector2(w * 0.28, h - 56),
-		Vector2(w * 0.28, 95), Vector2(w * 0.70, 95),
-		Vector2(w - 40, 70)
+		Vector2(w - bw, 4), Vector2(w - 4, 4),
+		Vector2(w - 4, bh), Vector2(w * 0.72, bh + 4),
+		Vector2(w * 0.72, h - bar_h), Vector2(w - 4, h - bar_h),
+		Vector2(w - 4, h - 4), Vector2(4, h - 4),
+		Vector2(4, h - bar_h), Vector2(w * 0.28, h - bar_h),
+		Vector2(w * 0.28, bh + 4), Vector2(w * 0.70, bh + 4),
+		Vector2(w - bw, bh)
 	])
 	DisplayServer.window_set_mouse_passthrough(poly)
 
@@ -30,9 +84,14 @@ func apply_wm_hints() -> void:
 	)
 
 func handle_input(event: InputEvent, viewport: Viewport, on_tap: Callable) -> void:
+	if event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		set_scale(cur_scale + (0.08 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -0.08))
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var vs := viewport.get_visible_rect().size
-		if event.pressed and event.position.y < vs.y - 60 and event.position.y > 40:
+		var top_pad := 20.0 if is_tiny else 40.0
+		var bot_pad := 38.0 if is_tiny else 60.0
+		if event.pressed and event.position.y < vs.y - bot_pad and event.position.y > top_pad:
 			dragging = true
 			drag_offset = Vector2i(event.position)
 		elif not event.pressed:

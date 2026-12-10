@@ -13,6 +13,9 @@ import time
 import urllib.parse
 import urllib.request
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 CDP = "http://127.0.0.1:9222"
 PROFILE = os.path.expanduser("~/.local/share/waifu-brave")
 ASSISTANT_WS = 1  # 0-indexed XFCE workspace (Workspace 2)
@@ -211,45 +214,60 @@ def normalize_url(url):
 def fetch_yt_video(query):
     q = urllib.parse.quote_plus(query)
     req = urllib.request.Request(
-        f"https://www.youtube.com/results?search_query={q}",
-        headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "id-ID,id;q=0.9,en;q=0.8"},
+        f"https://www.youtube.com/results?search_query={q}&sp=EgIQAQ%3D%3D",
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
+        },
     )
     try:
-        with urllib.request.urlopen(req, timeout=4) as r:
+        with urllib.request.urlopen(req, timeout=5) as r:
             html = r.read().decode("utf-8", errors="ignore")
-            q_words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 1]
+            stop = {"on", "of", "in", "to", "by", "at", "an", "is", "it", "the", "and", "for"}
+            q_words = [
+                w for w in re.findall(r"[^\W_]+", query.lower())
+                if (not w.isascii()) or (len(w) > 1 and w not in stop)
+            ]
             # Split per videoRenderer so each videoId pairs strictly with its own title
             cands = []
-            for chunk in html.split('"videoRenderer":{"videoId":"')[1:15]:
+            for chunk in html.split('"videoRenderer":{"videoId":"')[1:10]:
                 vid = chunk[:11]
                 if not re.match(r"^[a-zA-Z0-9_-]{11}$", vid):
                     continue
-                tm = re.search(r'"title":\{"runs":\[\{"text":"([^"]+)"', chunk[:2500])
+                tm = re.search(r'"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)"', chunk[:2500])
                 if tm:
-                    cands.append((vid, tm.group(1)))
+                    try:
+                        title = json.loads(f'"{tm.group(1)}"')
+                    except Exception:
+                        title = tm.group(1)
+                    cands.append((vid, title))
             if cands:
-                noise = ("how well do you know", "dance", "quiz", "reaction", "tutorial", "review", "unboxing")
+                noise = ("how well do you know", "dance", "quiz", "reaction", "tutorial", "review", "unboxing", "bhs indonesia", "bahasa indonesia", "sub indo", "dub indo", "episode")
                 want_noise = any(n in query.lower() for n in noise)
-                best_id, best_score = cands[0][0], -999
-                for idx, (vid, title) in enumerate(cands[:12]):
+                best_id, best_title, best_score = cands[0][0], cands[0][1], -999
+                for idx, (vid, title) in enumerate(cands[:6]):
                     tl = title.lower()
-                    score = sum(3 for w in q_words if w in tl) - idx * 0.4
+                    hits = sum(
+                        1 for w in q_words
+                        if (re.search(rf"\b{re.escape(w)}\b", tl) if w.isascii() else (w in tl))
+                    )
+                    score = hits * 2 - idx * 1.5
                     if not want_noise and any(n in tl for n in noise):
                         score -= 8
-                    if any(k in tl for k in ("official", "audio", "lyric", "lirik", "mix", "remix", "full", "playlist", "live")):
-                        score += 2
+                    if hits > 0 and any(k in tl for k in ("official", "audio", "lyric", "lirik", "mix", "remix", "playlist", "live")):
+                        score += 1
                     if score > best_score:
-                        best_score, best_id = score, vid
-                return f"https://www.youtube.com/watch?v={best_id}"
+                        best_score, best_id, best_title = score, vid, title
+                return f"https://www.youtube.com/watch?v={best_id}", best_title
             m = re.search(r'"videoId":"([a-zA-Z0-9_-]{11})"', html)
             if m:
-                return f"https://www.youtube.com/watch?v={m.group(1)}"
+                return f"https://www.youtube.com/watch?v={m.group(1)}", ""
     except Exception:
         pass
-    return f"https://www.youtube.com/results?search_query={q}"
+    return f"https://www.youtube.com/results?search_query={q}", ""
 
 
-def read_tab_summary(tab, fallback_url="", prev_title="", expected_sub=""):
+def read_tab_summary(tab, fallback_url="", prev_title="", expected_sub="", fallback_title=""):
     for _ in range(16):
         time.sleep(0.25)
         cur_url = str(eval_js(tab, "location.href") or "")
@@ -259,10 +277,11 @@ def read_tab_summary(tab, fallback_url="", prev_title="", expected_sub=""):
         if prev_title and title == prev_title:
             continue
         if title and title.lower() not in ("youtube", "about:blank", "new tab", "google search", "brave search"):
-            body = str(eval_js(tab, "document.body ? document.body.innerText.replace(/\\s+/g,' ').slice(0,320) : ''") or "").strip()
+            body = str(eval_js(tab, "document.body ? Array.from(document.body.innerText.replace(/\\s+/g,' ')).slice(0,320).join('') : ''") or "").strip()
             if len(body) > 40:
                 return f"Title: {title}" + f" | {body}"
-    return f"Opened {fallback_url or tab.get('url', '')}"
+    suffix = f" | Title: {fallback_title}" if fallback_title else ""
+    return f"Opened {fallback_url or tab.get('url', '')}{suffix}"
 
 
 def main():
@@ -283,26 +302,26 @@ def main():
             print(" ; ".join(lines))
 
     elif action == "youtube":
-        url = fetch_yt_video(arg)
+        url, yt_title = fetch_yt_video(arg)
         vid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("v", [""])[0]
         yt_tab = find_tab(tabs, "youtube.com")
         if yt_tab:
             prev_title = str(eval_js(yt_tab, "document.title") or "").strip()
             http_json(f"/json/activate/{yt_tab['id']}")
             ws_call(yt_tab["webSocketDebuggerUrl"], "Page.navigate", {"url": url})
-            summary = read_tab_summary(yt_tab, url, prev_title=prev_title, expected_sub=vid)
+            summary = read_tab_summary(yt_tab, url, prev_title=prev_title, expected_sub=vid, fallback_title=yt_title)
             eval_js(yt_tab, "var v=document.querySelector('video'); if(v && v.paused) v.play().catch(()=>{});")
             print(summary)
         else:
             t = http_json(f"/json/new?{urllib.parse.quote(url, safe=':/?&=%')}", method="PUT")
-            summary = read_tab_summary(t, url, expected_sub=vid)
+            summary = read_tab_summary(t, url, expected_sub=vid, fallback_title=yt_title)
             eval_js(t, "var v=document.querySelector('video'); if(v && v.paused) v.play().catch(()=>{});")
             print(summary)
 
     elif action == "open":
         if "youtube.com/results" in arg:
             q = urllib.parse.parse_qs(urllib.parse.urlparse(arg).query).get("search_query", [""])[0]
-            url = fetch_yt_video(q) if q else normalize_url(arg)
+            url = fetch_yt_video(q)[0] if q else normalize_url(arg)
         else:
             url = normalize_url(arg)
         t = http_json(f"/json/new?{urllib.parse.quote(url, safe=':/?&=%')}", method="PUT")
@@ -334,7 +353,7 @@ def main():
         else:
             print("Tab not found")
 
-    elif action in ("play", "pause", "mute"):
+    elif action in ("play", "pause", "toggle", "next", "mute"):
         t = find_tab(tabs, "youtube.com") or (tabs[0] if tabs else None)
         if not t:
             print("No tab open")
@@ -345,6 +364,12 @@ def main():
         elif action == "pause":
             eval_js(t, "var v=document.querySelector('video'); if(v) v.pause();")
             print("Paused video")
+        elif action == "toggle":
+            st = eval_js(t, "var v=document.querySelector('video'); if(v){if(v.paused){v.play();'playing'}else{v.pause();'paused'}}else{'none'}")
+            print(f"Video {st}")
+        elif action == "next":
+            eval_js(t, "var b=document.querySelector('.ytp-next-button'); if(b) b.click();")
+            print("Next video")
         elif action == "mute":
             eval_js(t, "var v=document.querySelector('video'); if(v) v.muted=!v.muted;")
             print("Toggled mute")
