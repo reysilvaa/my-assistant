@@ -5,12 +5,15 @@ const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CA
 
 const PROVIDERS := [
 	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4.1-flash-1017"},
-	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4-flash-0731"},
-	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "glm-5.3-flash"},
 	{"url": "https://haruhiro.my.id/v1/chat/completions", "key_env": "HARUHIRO_API_KEY", "model": "haruhiro/deepseek-v4.1-flash"},
 	{"url": "https://haruhiro.my.id/v1/chat/completions", "key_env": "HARUHIRO_API_KEY", "model": "haruhiro/mimo-v2.6-flash"},
+	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "deepseek-ai/DeepSeek-V4-Flash-0731"},
+	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "zai-org/GLM-5.3-Flash"},
 	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "mercury-3"},
+	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "MiniMaxAI/MiniMax-M2.7"},
 	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "minimax-m2.7"},
+	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4-flash-0731"},
+	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "glm-5.3-flash"},
 ]
 
 static func _root_dir() -> String:
@@ -19,6 +22,8 @@ static func _root_dir() -> String:
 var http: HTTPRequest
 var memory: MemoryStore
 var model_idx := 0
+var sticky_idx := 0
+var _attempts := 0
 var pending_prompt := ""
 var retry_hint := ""
 var pending_image_b64 := ""
@@ -26,6 +31,7 @@ var cmd_retry_done := false
 var on_reply: Callable
 var _env_cache := {}
 var _env_loaded := false
+var _key_rot := {}
 var _cached_prompt := ""
 var _cached_prompt_mtime := 0
 var _rx_think: RegEx
@@ -47,6 +53,7 @@ func _init() -> void:
 
 func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 	http = req_node
+	http.timeout = 9.0
 	memory = mem
 	on_reply = callback
 	http.request_completed.connect(_on_http_done)
@@ -56,7 +63,8 @@ func ask(prompt: String) -> void:
 	retry_hint = ""
 	pending_image_b64 = ""
 	cmd_retry_done = false
-	model_idx = 0
+	model_idx = sticky_idx
+	_attempts = 0
 	_send()
 
 func ask_with_image(prompt: String, img_path: String) -> void:
@@ -73,7 +81,8 @@ func ask_with_image(prompt: String, img_path: String) -> void:
 			var jpg := img.save_jpg_to_buffer(0.75)
 			if jpg.size() > 0:
 				pending_image_b64 = Marshalls.raw_to_base64(jpg)
-	model_idx = 0
+	model_idx = sticky_idx
+	_attempts = 0
 	_send()
 
 func _load_system_prompt() -> String:
@@ -106,20 +115,37 @@ func _send() -> void:
 	else:
 		msgs.append({"role": "user", "content": user_text})
 
-	while model_idx < PROVIDERS.size() and _load_env(PROVIDERS[model_idx]["key_env"]) == "":
-		model_idx += 1
-	if model_idx >= PROVIDERS.size():
+	while _attempts < PROVIDERS.size() and _load_env(PROVIDERS[model_idx]["key_env"]) == "":
+		model_idx = (model_idx + 1) % PROVIDERS.size()
+		_attempts += 1
+	if _attempts >= PROVIDERS.size():
 		on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
 		return
 
 	var prov: Dictionary = PROVIDERS[model_idx]
+	_attempts += 1
 	var body := JSON.stringify({"model": prov["model"], "messages": msgs})
-	var key := _load_env(prov["key_env"])
+	var key := _pick_key(prov["key_env"])
 	var headers := PackedStringArray([
 		"Authorization: Bearer " + key,
 		"Content-Type: application/json"
 	])
 	http.request(prov["url"], headers, HTTPClient.METHOD_POST, body)
+
+func _pick_key(name: String) -> String:
+	var raw := _load_env(name)
+	if not raw.contains(","):
+		return raw
+	var keys := PackedStringArray()
+	for part in raw.split(","):
+		var k := part.strip_edges()
+		if k != "":
+			keys.append(k)
+	if keys.is_empty():
+		return ""
+	var idx: int = int(_key_rot.get(name, 0)) % keys.size()
+	_key_rot[name] = idx + 1
+	return keys[idx]
 
 func _load_env(name: String) -> String:
 	var val := OS.get_environment(name)
@@ -169,7 +195,8 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 			text = str(json["choices"][0]["message"]["content"]).strip_edges()
 
 	var cur_model: String = PROVIDERS[model_idx]["model"] if model_idx < PROVIDERS.size() else "unknown"
-	write_log("LLM_RAW", "model=%s http=%d text=%s" % [cur_model, code, text.replace("\n", "\\n")])
+	var cur_prov: String = str(PROVIDERS[model_idx]["url"]).get_slice("/", 2) if model_idx < PROVIDERS.size() else "unknown"
+	write_log("LLM_RAW", "provider=%s model=%s http=%d text=%s" % [cur_prov, cur_model, code, text.replace("\n", "\\n")])
 
 	if text == "" and pending_image_b64 != "":
 		# Model rejected multimodal payload; retry text-only cleanly
@@ -177,26 +204,28 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		_send()
 		return
 
-	if text == "" and model_idx + 1 < PROVIDERS.size():
-		model_idx += 1
+	if text == "" and _attempts < PROVIDERS.size():
+		model_idx = (model_idx + 1) % PROVIDERS.size()
 		_send()
 		return
 
 	if text == "":
+		sticky_idx = 0
 		on_reply.call({"ok": false, "display": "Gagal menghubungi API.", "tts": "", "cmd": ""})
 		return
 
+	sticky_idx = model_idx
 	text = _strip_think(text)
 	var footer_idx := text.find("\n- Free AI access by RDHX Bansos")
 	if footer_idx != -1:
 		text = text.substr(0, footer_idx).strip_edges()
 
 	# Guard against leaking Chinese/Japanese into the Indonesian side or dropping '|'
-	if model_idx + 1 < PROVIDERS.size():
+	if _attempts < PROVIDERS.size():
 		var left_seg := text.split("|")[0]
 		if _rx_cjk.search(left_seg) != null or text.find("|") == -1:
-			write_log("LLM_RETRY", "model=%s reason=bad_lang_or_format" % cur_model)
-			model_idx += 1
+			write_log("LLM_RETRY", "provider=%s model=%s reason=bad_lang_or_format" % [cur_prov, cur_model])
+			model_idx = (model_idx + 1) % PROVIDERS.size()
 			_send()
 			return
 
@@ -269,7 +298,7 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 			run_cmd = ""
 	elif run_cmd == "" and not cmd_retry_done and (_rx_promised_cmd.search(raw_user_only) != null or _rx_promised_cmd.search(display) != null):
 		cmd_retry_done = true
-		write_log("LLM_RETRY", "model=%s reason=missing_cmd" % cur_model)
+		write_log("LLM_RETRY", "provider=%s model=%s reason=missing_cmd" % [cur_prov, cur_model])
 		retry_hint = "[WAJIB: User meminta aksi tapi kamu lupa menulis | CMD: <perintah>. Ulangi jawabanmu DENGAN | CMD: yang tepat di akhir baris!]"
 		_send()
 		return

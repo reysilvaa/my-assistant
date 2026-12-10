@@ -47,9 +47,12 @@ func save_disk() -> void:
 	f.close()
 
 func update_bot_state(aff_delta: int, new_mood := "") -> void:
-	affection = clampi(affection + aff_delta, 0, 100)
-	if new_mood != "":
-		bot_mood = new_mood
+	var next_aff := clampi(affection + aff_delta, 0, 100)
+	var next_mood := new_mood if new_mood != "" else bot_mood
+	if next_aff == affection and next_mood == bot_mood:
+		return
+	affection = next_aff
+	bot_mood = next_mood
 	save_disk()
 
 func set_user_mood(mood: String) -> void:

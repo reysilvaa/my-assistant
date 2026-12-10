@@ -97,22 +97,25 @@ func tick(delta: float, active: bool, on_context: Callable) -> void:
 		OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(), out)
 		var base_ctx := ("".join(out)).strip_edges()
 		if base_ctx != "":
-			var typing_active := not base_ctx.contains("Ketikan: tidak mengetik")
-			var flow := _record_flow(base_ctx)
-			var vibe := ""
-			if not cur_moved and not typing_active:
-				idle_ticks += 1
-				if idle_ticks >= 2:
-					vibe = " || Status: user diam/bengong ~%ds" % int(idle_ticks * interval)
-			else:
-				idle_ticks = 0
-			var full_ctx := "%s || Kursor: %s%s%s" % [base_ctx, cur_text, (" || " + flow) if flow != "" else "", vibe]
-			if cur_moved or typing_active or base_ctx != last_context or idle_ticks == 3:
-				if idle_ticks == 3:
-					idle_ticks = 0
-				last_context = base_ctx
-				on_context.call_deferred(full_ctx)
+			call_deferred("_finish_tick", base_ctx, cur_text, cur_moved, on_context)
 	)
+
+func _finish_tick(base_ctx: String, cur_text: String, cur_moved: bool, on_context: Callable) -> void:
+	var typing_active := not base_ctx.contains("Ketikan: tidak mengetik")
+	var flow := _record_flow(base_ctx)
+	var vibe := ""
+	if not cur_moved and not typing_active:
+		idle_ticks += 1
+		if idle_ticks >= 2:
+			vibe = " || Status: user diam/bengong ~%ds" % int(idle_ticks * interval)
+	else:
+		idle_ticks = 0
+	var full_ctx := "%s || Kursor: %s%s%s" % [base_ctx, cur_text, (" || " + flow) if flow != "" else "", vibe]
+	if cur_moved or typing_active or base_ctx != last_context or idle_ticks == 3:
+		if idle_ticks == 3:
+			idle_ticks = 0
+		last_context = base_ctx
+		on_context.call(full_ctx)
 
 func should_comment(_ctx: String) -> bool:
 	return true
@@ -123,8 +126,11 @@ func snapshot_async(on_done: Callable) -> void:
 		var out := []
 		OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(["--snapshot"]), out)
 		var snap := ("".join(out)).strip_edges()
-		var flow := _record_flow(snap)
-		if flow != "":
-			snap += " | " + flow
-		on_done.call_deferred(snap)
+		call_deferred("_finish_snapshot", snap, on_done)
 	)
+
+func _finish_snapshot(snap: String, on_done: Callable) -> void:
+	var flow := _record_flow(snap)
+	if flow != "":
+		snap += " | " + flow
+	on_done.call(snap)

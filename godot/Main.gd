@@ -41,9 +41,6 @@ var low_bat_warned := false
 var active_timers: Array[Dictionary] = []
 var recent_comments: Array[String] = []
 var angle_idx := 0
-var vad_poll_t := 0.0
-var vad_cooldown := 0.0
-var was_vad_speaking := false
 var current_outfit := "old"
 const OUTFITS := {
 	"old": "res://model.vrm",
@@ -139,6 +136,7 @@ var settings_btn: Button
 var outfit_opt: OptionButton
 var _rx_timer: RegEx
 var _rx_kind: RegEx
+var _rx_vision: RegEx
 
 func _toggle_settings() -> void:
 	settings_panel.visible = not settings_panel.visible
@@ -563,9 +561,10 @@ func _ask(prompt: String) -> void:
 		var next_m := "relaxed" if memory.bot_mood in ["angry", "sad"] else "happy"
 		memory.update_bot_state(2, next_m)
 
-	var vision_rx := RegEx.new()
-	vision_rx.compile("(?i)(lihat|liat|cek|baca|scan)\\s+(layar|screen|tampilan|error\\s+di\\s+layar)")
-	var want_vision := vision_rx.search(prompt) != null
+	if _rx_vision == null:
+		_rx_vision = RegEx.new()
+		_rx_vision.compile("(?i)(lihat|liat|cek|baca|scan)\\s+(layar|screen|tampilan|error\\s+di\\s+layar)")
+	var want_vision := _rx_vision.search(prompt) != null
 	observer.snapshot_async(func(ctx: String):
 		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
 		if want_vision:
