@@ -3,26 +3,39 @@ import glob
 import hashlib
 import io
 import os
-import subprocess
+import re
+import struct
+import threading
 import urllib.parse
 import wave
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-os.environ.setdefault("OMP_NUM_THREADS", "2")
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
+CPU_THREADS = min(4, os.cpu_count() or 4)
+os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
+os.environ.setdefault("OPENBLAS_NUM_THREADS", str(CPU_THREADS))
 
 HOME = os.path.expanduser("~")
-CACHE_DIR = "/tmp/waifu_tts_cache"
+CACHE_DIR = os.path.join(HOME, ".cache", "anime-assist", "tts")
 os.makedirs(CACHE_DIR, exist_ok=True)
+SYNTH_LOCK = threading.Lock()
 
-DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "0"))  # 0=Metan Sweet, 2=Normal, 6=Tsun, 4=Sexy
+DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "0"))  # 0=Metan Sweet
 VV_SPEED = float(os.environ.get("VOICEVOX_SPEED", "0.94"))
 VV_PITCH = float(os.environ.get("VOICEVOX_PITCH", "0.0"))
 VV_INTONATION = float(os.environ.get("VOICEVOX_INTONATION", "1.60"))
-# Shift pitch (~+2.6st) & formants (+16%) via asetrate only (no atempo WSOLA echo/double-voice);
-# VV_SPEED=0.94 * 1.16 = 1.09x net lively pace + crisp 3.5kHz sparkle.
-PAIMON_AF = "asetrate=24000*1.16,aresample=24000,highpass=f=140,treble=g=3.5:f=3500"
+PITCH_RATE_MULT = 1.16  # +2.6st & +16% formants via zero-cost WAV header rate shift
 VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", f"{HOME}/.local/share/voicevox_core/assets")
+
+PREWARM_PHRASES = [
+    "うん、お兄ちゃん！",
+    "わあ、お兄ちゃん！",
+    "オッケー！",
+    "えへへ！",
+    "ちょっと待ってね！",
+    "できたよ！",
+    "ごめんね！",
+    "やったあ！",
+]
 
 BACKEND = "piper"
 vv_syn = None
@@ -38,7 +51,7 @@ try:
     if ort_libs and os.path.isdir(dict_dir) and os.path.isfile(vvm_path):
         ort = Onnxruntime.load_once(filename=ort_libs[0])
         ojt = OpenJtalk(dict_dir)
-        vv_syn = Synthesizer(ort, ojt, cpu_num_threads=2)
+        vv_syn = Synthesizer(ort, ojt, cpu_num_threads=CPU_THREADS)
         with VoiceModelFile.open(vvm_path) as m:
             vv_syn.load_voice_model(m)
         BACKEND = "voicevox"
@@ -53,31 +66,69 @@ if BACKEND == "piper":
     piper_cfg = SynthesisConfig(length_scale=1.08, noise_scale=0.8, sentence_silence=0.15)
 
 
-def synthesize_bytes(text: str, style_id: int) -> bytes:
-    if BACKEND == "voicevox" and vv_syn is not None:
-        q = vv_syn.create_audio_query(text, style_id)
-        q.speed_scale = VV_SPEED
-        q.pitch_scale = VV_PITCH
-        q.intonation_scale = VV_INTONATION
-        raw_wav = vv_syn.synthesis(q, style_id)
-        try:
-            proc = subprocess.run(
-                ["ffmpeg", "-y", "-f", "wav", "-i", "pipe:0", "-af", PAIMON_AF, "-f", "wav", "pipe:1"],
-                input=raw_wav,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=6,
-                check=True,
-            )
-            if proc.stdout:
-                return proc.stdout
-        except Exception:
-            pass
+def _clean_tts(text: str) -> str:
+    text = re.sub(r'[A-Za-z0-9_"\'`]+', " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > 90:
+        cut = text[:90]
+        for sep in ("。", "！", "？", "、"):
+            idx = cut.rfind(sep)
+            if idx >= 25:
+                return cut[: idx + 1]
+        return cut
+    return text
+
+
+def _shift_wav_rate(raw_wav: bytes, mult: float) -> bytes:
+    if len(raw_wav) < 44 or raw_wav[:4] != b"RIFF" or raw_wav[8:12] != b"WAVE":
         return raw_wav
+    buf = bytearray(raw_wav)
+    channels = struct.unpack_from("<H", buf, 22)[0]
+    sr = struct.unpack_from("<I", buf, 24)[0]
+    bits = struct.unpack_from("<H", buf, 34)[0]
+    new_sr = int(round(sr * mult))
+    byte_rate = new_sr * channels * (bits // 8)
+    struct.pack_into("<I", buf, 24, new_sr)
+    struct.pack_into("<I", buf, 28, byte_rate)
+    return bytes(buf)
+
+
+def synthesize_bytes(text: str, style_id: int, speed: float = VV_SPEED) -> bytes:
+    if BACKEND == "voicevox" and vv_syn is not None:
+        text = _clean_tts(text) or text[:60]
+        with SYNTH_LOCK:
+            q = vv_syn.create_audio_query(text, DEFAULT_STYLE)
+            q.speed_scale = speed
+            q.pitch_scale = VV_PITCH
+            q.intonation_scale = VV_INTONATION
+            q.pre_phoneme_length = 0.02
+            q.post_phoneme_length = 0.04
+            raw_wav = vv_syn.synthesis(q, DEFAULT_STYLE)
+        return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         piper_voice.synthesize_wav(text, wf, syn_config=piper_cfg)
     return buf.getvalue()
+
+
+def _cache_path(text: str, speed: float) -> str:
+    key = f"{BACKEND}:paimon_v4:{DEFAULT_STYLE}:{speed:.2f}:{VV_PITCH}:{VV_INTONATION}:{text}"
+    h = hashlib.md5(key.encode("utf-8")).hexdigest()
+    return os.path.join(CACHE_DIR, f"{h}.wav")
+
+
+def _prewarm() -> None:
+    if BACKEND != "voicevox" or vv_syn is None:
+        return
+    for phrase in PREWARM_PHRASES:
+        p = _cache_path(phrase, VV_SPEED)
+        if not os.path.exists(p):
+            try:
+                wav_bytes = synthesize_bytes(phrase, DEFAULT_STYLE, VV_SPEED)
+                with open(p, "wb") as f:
+                    f.write(wav_bytes)
+            except Exception:
+                pass
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -89,25 +140,24 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        style_id = DEFAULT_STYLE
         try:
-            style_id = int(qs.get("style", [str(DEFAULT_STYLE)])[0])
+            speed = max(0.7, min(1.5, float(qs.get("speed", [str(VV_SPEED)])[0])))
         except ValueError:
-            style_id = DEFAULT_STYLE
-        key = f"{BACKEND}:paimon_v3:{style_id}:{VV_SPEED}:{VV_PITCH}:{VV_INTONATION}:{text}"
-        h = hashlib.md5(key.encode("utf-8")).hexdigest()
-        wav_path = f"{CACHE_DIR}/{h}.wav"
+            speed = VV_SPEED
+        wav_path = _cache_path(text, speed)
         try:
             if not os.path.exists(wav_path):
                 files = sorted(
                     (os.path.join(CACHE_DIR, f) for f in os.listdir(CACHE_DIR)),
                     key=os.path.getmtime,
                 )
-                for old in files[:-49]:
+                for old in files[:-399]:
                     try:
                         os.remove(old)
                     except OSError:
                         pass
-                wav_bytes = synthesize_bytes(text, style_id)
+                wav_bytes = synthesize_bytes(text, style_id, speed)
                 with open(wav_path, "wb") as f:
                     f.write(wav_bytes)
         except Exception:
@@ -124,4 +174,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=_prewarm, daemon=True).start()
     HTTPServer(("127.0.0.1", 5055), Handler).serve_forever()

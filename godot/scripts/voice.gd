@@ -23,25 +23,17 @@ func start_daemon() -> void:
 	var cmd := "ss -tln | grep -q ':5055 ' || nohup %s %s </dev/null >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(daemon_script)]
 	OS.create_process("bash", PackedStringArray(["-c", cmd]))
 
-func synthesize_async(tts_text: String, on_done: Callable, style_id := 2) -> void:
+func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed := 0.94) -> void:
 	if tts_text.strip_edges() == "":
 		on_done.call("")
 		return
-	var url := "%s?style=%d" % [DAEMON_URL, style_id]
+	var url := "%s?style=%d&speed=%.2f" % [DAEMON_URL, style_id, speed]
 	WorkerThreadPool.add_task(func():
 		var out := []
 		var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "20", "-X", "POST", "--data-binary", tts_text, url]), out)
 		var wav_path := ("".join(out)).strip_edges()
 		if code != 0 or wav_path == "" or not FileAccess.file_exists(wav_path):
-			# Fallback to direct piper CLI if daemon still warming up
-			wav_path = "/tmp/waifu_tts.wav"
-			var home := OS.get_environment("HOME")
-			var piper_bin := home + "/.local/bin/piper"
-			var model_path := home + "/.local/share/piper-voices/ja_JP-hi_fi_captain-medium.onnx"
-			var cmd := "printf '%s' %s | %s --model %s --length-scale 1.08 --noise-scale 0.8 --sentence-silence 0.15 -f %s" % [
-				"%s", _sh_quote(tts_text), _sh_quote(piper_bin), _sh_quote(model_path), _sh_quote(wav_path)
-			]
-			OS.execute("bash", PackedStringArray(["-c", cmd]))
+			wav_path = ""
 		on_done.call_deferred(wav_path)
 	)
 

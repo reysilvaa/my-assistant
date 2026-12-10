@@ -25,6 +25,10 @@ var observer := ScreenObserver.new()
 var busy := false
 var quiet_mode := false
 var pending_followup := ""
+var queued_tts_wav := ""
+var tts_seq := 0
+var sfx_player: AudioStreamPlayer
+var sfx_streams := {}
 var cmd_retries := 0
 var bubble_timer := 6.0
 var slide_timer := 0.0
@@ -99,6 +103,7 @@ func _ready() -> void:
 
 	_style_ui()
 	_build_settings_ui()
+	_init_sfx()
 	memory.load_disk()
 	avatar.set_mood(memory.bot_mood)
 	_sync_cover_mode()
@@ -107,6 +112,7 @@ func _ready() -> void:
 		bubble_label.text = "Gagal load " + OUTFITS[current_outfit]
 
 	llm.setup(http, memory, _on_llm_reply)
+	player.finished.connect(_on_audio_finished)
 	input_box.text_submitted.connect(_on_submit)
 	mic_btn.pressed.connect(_on_mic_pressed)
 	close_btn.pressed.connect(func():
@@ -118,10 +124,11 @@ func _ready() -> void:
 	music_btn.pressed.connect(_on_music_toggle)
 	next_btn.pressed.connect(_on_music_next)
 	get_viewport().size_changed.connect(_on_viewport_resized)
-	voice.start_auto_listen()
 	_on_viewport_resized()
 
 func _exit_tree() -> void:
+	if voice.recording:
+		voice.stop_and_transcribe_async(func(_t): pass)
 	voice.stop_auto_listen()
 
 func _frame_avatar(c: Camera3D) -> void:
@@ -196,17 +203,30 @@ func _build_settings_ui() -> void:
 	vol.step = 0.05
 	vol.value = 1.0
 	vol.value_changed.connect(func(v: float):
-		player.volume_db = -80.0 if v <= 0.01 else linear_to_db(v)
+		var db := -80.0 if v <= 0.01 else linear_to_db(v)
+		player.volume_db = db
+		if sfx_player:
+			sfx_player.volume_db = db
 	)
 	vbox.add_child(vol)
 
-	var tease_chk := CheckButton.new()
-	tease_chk.text = "Tease Mode"
-	tease_chk.add_theme_color_override("font_color", ink)
-	tease_chk.add_theme_color_override("font_hover_color", ink)
-	tease_chk.add_theme_color_override("font_pressed_color", ink)
-	tease_chk.toggled.connect(func(on: bool): avatar.set_tease_mode(on))
-	vbox.add_child(tease_chk)
+	var dance_btn := Button.new()
+	dance_btn.text = "Joget / Dance"
+	dance_btn.pressed.connect(func():
+		avatar.trigger_pose("dance", 8.0)
+		avatar.set_mood("happy")
+		_show_bubble("Yey! Liat nih aku joget!", 4.0)
+	)
+	vbox.add_child(dance_btn)
+
+	var glass_btn := Button.new()
+	glass_btn.text = "Ketuk Layar"
+	glass_btn.pressed.connect(func():
+		avatar.trigger_pose("knock_glass", 3.0)
+		avatar.set_mood("happy")
+		_show_bubble("Tok tok! Halo di luar sana!", 4.0)
+	)
+	vbox.add_child(glass_btn)
 
 func _style_ui() -> void:
 	var card := StyleBoxFlat.new()
@@ -257,6 +277,11 @@ func _fit_slide_duration() -> void:
 func _process(delta: float) -> void:
 	Engine.max_fps = 30 if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or (settings_panel and settings_panel.visible)) else 12
 	avatar.update(delta, get_viewport(), player.playing)
+	var sfx_id := avatar.pop_sfx()
+	if sfx_id != "" and sfx_player and sfx_streams.has(sfx_id):
+		sfx_player.stream = sfx_streams[sfx_id]
+		sfx_player.pitch_scale = randf_range(0.95, 1.06)
+		sfx_player.play()
 	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus()
 	if avatar.needs_window_walk():
 		if can_walk:
@@ -273,20 +298,6 @@ func _process(delta: float) -> void:
 	if input_box.has_focus() and avatar.recall_from_wander():
 		_show_bubble("Eh dipanggil! Bentar aku balik~", 3.0)
 	ptt.poll(delta, _on_mic_pressed)
-	if busy or player.playing:
-		vad_cooldown = 0.6
-	elif vad_cooldown > 0.0:
-		vad_cooldown = maxf(0.0, vad_cooldown - delta)
-	voice.set_vad_paused(busy or player.playing or vad_cooldown > 0.0 or input_box.has_focus())
-	vad_poll_t += delta
-	if vad_poll_t >= 0.2:
-		vad_poll_t = 0.0
-		voice.poll_vad(_on_vad_wav)
-		if voice.vad_speaking != was_vad_speaking:
-			was_vad_speaking = voice.vad_speaking
-			_update_mic_ui()
-			if voice.vad_speaking:
-				_show_bubble("Mendengarkan...", 20.0)
 
 	if bubble_panel.visible and bubble_label.max_lines_visible > 0:
 		var total_lines := bubble_label.get_line_count()
@@ -412,17 +423,11 @@ func _on_screen_context(ctx: String) -> void:
 	var angle: String = COMMENT_ANGLES[angle_idx % COMMENT_ANGLES.size()]
 	angle_idx += 1
 	if memory.ignored_count >= 3:
-		if current_outfit != "old":
-			if memory.ignored_count >= 5 and current_outfit != "blush":
-				switch_outfit("blush", true)
-				avatar.set_tease_mode(true)
-			elif memory.ignored_count == 3 and current_outfit == "normal":
-				switch_outfit("swimsuit", true)
-				avatar.set_tease_mode(true)
 		var m := "sad" if memory.ignored_count >= 5 else "angry"
 		memory.update_bot_state(-3, m)
 		avatar.set_mood(m)
-		angle = "sedikit ngambek/cemberut manja karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
+		avatar.trigger_pose("knock_glass", 2.8)
+		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
 	_ask("[SYSTEM: Konteks layar: %s%s. Gaya komentar kali ini: %s. Balas 1 kalimat singkat yang segar, ekspresif, DILARANG pakai klise 'Lagi serius/santai di...' atau 'Semangat ya', DILARANG huruf Latin di sisi Jepang, tanpa CMD.]" % [ctx, avoid, angle])
 
@@ -431,13 +436,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if settings_btn and event is InputEventMouseButton and settings_btn.get_global_rect().has_point(event.position):
 		return
-	win_ctrl.handle_input(event, get_viewport(), func():
+	win_ctrl.handle_input(event, get_viewport(), func(rel_pos: Vector2):
 		memory.ignored_count = 0
 		memory.update_bot_state(3, "happy")
 		if avatar.recall_from_wander():
 			_show_bubble("Eh dipanggil! Aku balik nih~", 3.0)
 		else:
-			var quip := avatar.trigger_tap_react()
+			var quip := avatar.trigger_tap_react(rel_pos)
 			if not busy and not player.playing:
 				_show_bubble(quip, 3.5)
 	)
@@ -607,13 +612,21 @@ func _on_llm_reply(res: Dictionary) -> void:
 		elif Executor.is_dangerous(cmd):
 			display += " [Ditolak: perintah berbahaya]"
 		elif cmd.ends_with("&"):
-			Executor.run_async(cmd.trim_suffix("&").strip_edges())
+			var bg_cmd := cmd.trim_suffix("&").strip_edges()
+			_clap_then_run_async(bg_cmd)
 		else:
 			run_in_bg = true
 
 	var style_id := 0
+	var tts_speed := 1.18 if mood == "angry" else 0.94
+	var chunks := _split_tts_chunks(res["tts"])
+	tts_seq += 1
+	var my_seq := tts_seq
+	queued_tts_wav = ""
 
-	voice.synthesize_async(res["tts"], func(wav_path: String):
+	var reveal_and_play := func(wav_path: String):
+		if my_seq != tts_seq:
+			return
 		_show_bubble(display, 8.0)
 		recent_comments.append(display.left(75))
 		if recent_comments.size() > 5:
@@ -627,18 +640,156 @@ func _on_llm_reply(res: Dictionary) -> void:
 				player.stream = stream
 				player.pitch_scale = 1.0
 				player.play()
-	, style_id)
+				bubble_timer = maxf(bubble_timer, stream.get_length() + 3.5)
+		if chunks.size() > 1:
+			voice.synthesize_async(chunks[1], func(wav2: String):
+				if my_seq != tts_seq or wav2 == "" or not FileAccess.file_exists(wav2):
+					return
+				if player.playing:
+					queued_tts_wav = wav2
+				else:
+					var s2 := AudioStreamWAV.load_from_file(wav2)
+					if s2:
+						player.stream = s2
+						player.pitch_scale = 1.0
+						player.play()
+						bubble_timer = maxf(bubble_timer, s2.get_length() + 2.5)
+			, style_id, tts_speed)
+
+	voice.synthesize_async(chunks[0] if chunks.size() > 0 else "", reveal_and_play, style_id, tts_speed)
 
 	if run_in_bg:
+		var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
+		var is_yt := cmd.contains("browse.sh youtube")
+		var summon_kw := "YouTube" if is_yt else ("Brave" if cmd.contains("browse.sh") else "")
+		if cmd.contains("observe.sh --open-file"):
+			summon_kw = ""
+		elif cmd.contains("observe.sh --open"):
+			var parts := cmd.split("--open", false, 1)
+			if parts.size() > 1:
+				summon_kw = parts[1].strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("'").trim_suffix("'")
+		if wants_summon:
+			LLMClient.write_log("POSE", "clap_summon keyword=%s dance=%s" % [summon_kw, str(is_yt)])
+			avatar.trigger_pose("clap_summon", 2.4)
 		WorkerThreadPool.add_task(func():
+			if wants_summon:
+				OS.delay_msec(1350)
 			var r := Executor.run(cmd)
 			LLMClient.write_log("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
+			if r["ok"] and wants_summon:
+				var args := PackedStringArray(["--summon-window"])
+				if summon_kw != "":
+					args.append(summon_kw)
+				var out := []
+				OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), args, out)
+				if is_yt:
+					call_deferred("_start_music_dance")
 			if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
 				call_deferred("_on_cmd_result", cmd, r["ok"], int(r.get("code", -1)), r["output"])
 		)
 
+func _clap_then_run_async(bg_cmd: String) -> void:
+	LLMClient.write_log("POSE", "clap_summon async=%s" % bg_cmd)
+	avatar.trigger_pose("clap_summon", 2.4)
+	WorkerThreadPool.add_task(func():
+		OS.delay_msec(1350)
+		Executor.run_async(bg_cmd)
+		OS.delay_msec(500)
+		var out := []
+		OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(["--summon-window"]), out)
+	)
+
+func _start_music_dance() -> void:
+	_on_music_state(true)
+	avatar.set_mood("happy")
+	avatar.trigger_pose("dance", 10.0)
+	LLMClient.write_log("POSE", "dance started")
+
+func _on_audio_finished() -> void:
+	if queued_tts_wav != "" and FileAccess.file_exists(queued_tts_wav):
+		var path := queued_tts_wav
+		queued_tts_wav = ""
+		var s := AudioStreamWAV.load_from_file(path)
+		if s:
+			player.stream = s
+			player.pitch_scale = 1.0
+			player.play()
+			bubble_timer = maxf(bubble_timer, s.get_length() + 2.0)
+
+func _split_tts_chunks(txt: String) -> Array[String]:
+	var s := txt.strip_edges()
+	if s.length() <= 16:
+		return [s]
+	var best := -1
+	for sep in ["！", "？", "。", "、"]:
+		var idx := s.find(sep, 3)
+		if idx != -1 and idx <= 18 and (best == -1 or idx < best):
+			best = idx
+	if best != -1 and best + 1 < s.length():
+		var c1 := s.substr(0, best + 1).strip_edges()
+		var c2 := s.substr(best + 1).strip_edges()
+		if c2 != "":
+			return [c1, c2]
+	return [s]
+
+func _init_sfx() -> void:
+	sfx_player = AudioStreamPlayer.new()
+	add_child(sfx_player)
+	var clap_path := ProjectSettings.globalize_path("res://sfx/clap.mp3")
+	if FileAccess.file_exists(clap_path):
+		var mp3 := AudioStreamMP3.new()
+		mp3.data = FileAccess.get_file_as_bytes(clap_path)
+		sfx_streams["clap"] = mp3
+	else:
+		sfx_streams["clap"] = _make_clap_wav()
+	sfx_streams["knock"] = _make_knock_wav()
+
+func _make_clap_wav() -> AudioStreamWAV:
+	var rate := 22050
+	var count := int(rate * 0.13)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var lp := 0.0
+	for i in count:
+		var tt := float(i) / float(rate)
+		var env := exp(-tt * 34.0)
+		if tt < 0.018:
+			env *= 0.65 + 0.35 * sin(tt * 520.0)
+		var n := rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, n, 0.42)
+		var hp := n - lp * 0.45
+		var s := clampf(hp * env * 0.95, -1.0, 1.0)
+		data.encode_s16(i * 2, int(s * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
+
+func _make_knock_wav() -> AudioStreamWAV:
+	var rate := 22050
+	var count := int(rate * 0.09)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for i in count:
+		var tt := float(i) / float(rate)
+		var env := exp(-tt * 48.0)
+		var tone := sin(TAU * 430.0 * tt) * 0.65 + sin(TAU * 980.0 * tt) * 0.30
+		var click := rng.randf_range(-1.0, 1.0) * exp(-tt * 220.0) * 0.35
+		var s := clampf((tone * env + click) * 0.9, -1.0, 1.0)
+		data.encode_s16(i * 2, int(s * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
+
 func _needs_explanation(cmd: String) -> bool:
-	for simple in ["browse.sh play", "browse.sh pause", "browse.sh toggle", "browse.sh next", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
+	for simple in ["observe.sh --open-file", "observe.sh --open", "browse.sh youtube", "browse.sh play", "browse.sh pause", "browse.sh toggle", "browse.sh next", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
 		if cmd.contains(simple):
 			return false
 	return true
@@ -662,43 +813,34 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String) -> void:
 func _update_mic_ui() -> void:
 	var tiny := win_ctrl.is_tiny
 	var btn := mic_btn.get_theme_stylebox("normal") as StyleBoxFlat
-	if voice.vad_speaking:
-		mic_btn.text = "..." if tiny else "Rec"
+	if voice.recording:
+		mic_btn.text = "..." if tiny else "Stop"
 		if btn:
 			btn.bg_color = Color(0.78, 0.18, 0.24)
-	elif voice.auto_listen:
-		mic_btn.text = "A" if tiny else "Auto"
-		if btn:
-			btn.bg_color = Color(0.14, 0.48, 0.34)
 	else:
-		mic_btn.text = "M" if tiny else "Mute"
+		mic_btn.text = "M" if tiny else "Mic"
 		if btn:
 			btn.bg_color = Color(0.11, 0.10, 0.29)
 
-func _on_vad_wav(wav_path: String) -> void:
-	if busy or player.playing:
-		return
-	was_vad_speaking = false
-	_update_mic_ui()
-	busy = true
-	_show_bubble("Transcribing...", 15.0)
-	voice.transcribe_async(wav_path, func(txt: String):
-		busy = false
-		if txt != "":
-			_ask(txt)
-		else:
-			bubble_panel.visible = false
-	)
-
 func _on_mic_pressed() -> void:
-	if voice.auto_listen:
-		voice.stop_auto_listen()
-		was_vad_speaking = false
+	if busy:
+		return
+	if voice.recording:
 		_update_mic_ui()
-		_show_bubble("Auto-mic dimatikan.", 3.0)
-	else:
-		if voice.start_auto_listen():
+		busy = true
+		_show_bubble("Transcribing...", 15.0)
+		voice.stop_and_transcribe_async(func(txt: String):
+			busy = false
 			_update_mic_ui()
-			_show_bubble("Auto-mic aktif, langsung ngomong aja~", 3.5)
+			if txt != "":
+				_ask(txt)
+			else:
+				_show_bubble("Suara tidak terdengar, coba lagi ya!", 3.0)
+		)
+		_update_mic_ui()
+	else:
+		if voice.start_record():
+			_update_mic_ui()
+			_show_bubble("Mendengarkan... (Super+F9 lagi untuk kirim)", 30.0)
 		else:
-			_show_bubble("Gagal menyalakan auto-mic.", 4.0)
+			_show_bubble("Gagal mulai rekam mic.", 4.0)

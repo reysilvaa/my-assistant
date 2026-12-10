@@ -175,17 +175,42 @@ def ws_call(ws_url, method, params=None):
             msg = json.loads(body)
             if msg.get("id") == 1:
                 return msg.get("result", {})
+    except (TimeoutError, OSError, json.JSONDecodeError, struct.error):
+        return {}
     finally:
         s.close()
     return {}
 
 
-def eval_js(tab, expr):
+def eval_js(tab, expr, user_gesture=False):
     ws = tab.get("webSocketDebuggerUrl")
     if not ws:
         return ""
-    res = ws_call(ws, "Runtime.evaluate", {"expression": expr, "returnByValue": True})
+    params = {"expression": expr, "returnByValue": True}
+    if user_gesture:
+        params["userGesture"] = True
+    res = ws_call(ws, "Runtime.evaluate", params)
     return res.get("result", {}).get("value", "")
+
+
+def ensure_yt_playing(tab):
+    js = """(() => {
+        const v = document.querySelector('video');
+        if (!v) return 'no_video';
+        v.muted = false;
+        if (v.paused) {
+            const p = v.play();
+            if (p && p.catch) p.catch(() => {});
+            const btn = document.querySelector('.ytp-large-play-button, .ytp-play-button');
+            if (btn && v.paused) btn.click();
+        }
+        return v.paused ? 'paused' : 'playing';
+    })()"""
+    for _ in range(4):
+        st = str(eval_js(tab, js, user_gesture=True) or "")
+        if st == "playing":
+            return
+        time.sleep(0.45)
 
 
 def find_tab(tabs, query=""):
@@ -306,16 +331,18 @@ def main():
         vid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("v", [""])[0]
         yt_tab = find_tab(tabs, "youtube.com")
         if yt_tab:
-            prev_title = str(eval_js(yt_tab, "document.title") or "").strip()
+            prev_title = str(yt_tab.get("title") or eval_js(yt_tab, "document.title") or "").strip()
             http_json(f"/json/activate/{yt_tab['id']}")
-            ws_call(yt_tab["webSocketDebuggerUrl"], "Page.navigate", {"url": url})
+            nav = ws_call(yt_tab["webSocketDebuggerUrl"], "Page.navigate", {"url": url})
+            if not nav:
+                yt_tab = http_json(f"/json/new?{urllib.parse.quote(url, safe=':/?&=%')}", method="PUT")
             summary = read_tab_summary(yt_tab, url, prev_title=prev_title, expected_sub=vid, fallback_title=yt_title)
-            eval_js(yt_tab, "var v=document.querySelector('video'); if(v && v.paused) v.play().catch(()=>{});")
+            ensure_yt_playing(yt_tab)
             print(summary)
         else:
             t = http_json(f"/json/new?{urllib.parse.quote(url, safe=':/?&=%')}", method="PUT")
             summary = read_tab_summary(t, url, expected_sub=vid, fallback_title=yt_title)
-            eval_js(t, "var v=document.querySelector('video'); if(v && v.paused) v.play().catch(()=>{});")
+            ensure_yt_playing(t)
             print(summary)
 
     elif action == "open":

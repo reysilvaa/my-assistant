@@ -72,6 +72,7 @@ func update_passthrough(win_size: Vector2, is_settings_open := false) -> void:
 	var tiny := w < 175.0
 	var bw := 28.0 if tiny else 40.0
 	var bh := 142.0 if tiny else 192.0
+	var head_top := 56.0 if tiny else 108.0
 	var bar_h := 36.0 if tiny else 56.0
 	var poly := PackedVector2Array([
 		Vector2(w - bw, 4), Vector2(w - 4, 4),
@@ -79,7 +80,7 @@ func update_passthrough(win_size: Vector2, is_settings_open := false) -> void:
 		Vector2(w * 0.72, h - bar_h), Vector2(w - 4, h - bar_h),
 		Vector2(w - 4, h - 4), Vector2(4, h - 4),
 		Vector2(4, h - bar_h), Vector2(w * 0.28, h - bar_h),
-		Vector2(w * 0.28, bh + 4), Vector2(w * 0.70, bh + 4),
+		Vector2(w * 0.28, head_top), Vector2(w * 0.70, head_top),
 		Vector2(w - bw, bh)
 	])
 	DisplayServer.window_set_mouse_passthrough(poly)
@@ -102,7 +103,8 @@ func handle_input(event: InputEvent, viewport: Viewport, on_tap: Callable) -> vo
 			drag_offset = Vector2i(event.position)
 		elif not event.pressed:
 			if dragging and Vector2i(event.position).distance_to(drag_offset) < 6:
-				on_tap.call()
+				var rel := Vector2(clampf(event.position.x / maxf(vs.x, 1.0), 0.0, 1.0), clampf(event.position.y / maxf(vs.y, 1.0), 0.0, 1.0))
+				on_tap.call(rel)
 			dragging = false
 	elif event is InputEventMouseMotion and dragging:
 		DisplayServer.window_set_position(DisplayServer.window_get_position() + Vector2i(event.position) - drag_offset)

@@ -35,7 +35,10 @@ var next_micro := 6.5
 var action_name := "idle"
 var action_t := 0.0
 var action_dur := 10.0
+var pose_locked := false
 var walk_dir := 0.0
+var _sfx_stage := 0
+var _pending_sfx := ""
 var music_playing := false
 var cover_mode := false
 var tease_mode := false
@@ -51,85 +54,115 @@ const HAND_SHAPES := {
 	"relaxed":  [0.32, 0.44, 0.56, 0.68, 0.30],
 	"open":     [0.10, 0.14, 0.20, 0.28, 0.16],
 	"soft_cup": [0.36, 0.42, 0.48, 0.54, 0.30],
+	"fist":     [0.92, 0.95, 0.95, 0.95, 0.72],
+	"peace":    [0.08, 0.08, 0.88, 0.92, 0.70],
 }
+
+func pop_sfx() -> String:
+	var s := _pending_sfx
+	_pending_sfx = ""
+	return s
 
 func _pick_action(talking: bool) -> void:
 	action_t = 0.0
+	pose_locked = false
+	_sfx_stage = 0
 	var pool: Array[String] = []
 
-	if cover_mode and not tease_mode:
+	if cover_mode:
 		pool = ["shy_cover"]
-	elif active_mood == "tease" or tease_mode:
-		pool = ["tease_kiss", "tease_lean", "tease_show", "tease_armpit", "tease_crotch", "idle"]
-	elif active_mood == "aggressive":
-		pool = ["aggro_pin", "tease_kiss", "tease_lean"]
 	elif active_mood == "angry":
-		pool = ["idle_pout", "idle"]
+		pool = ["idle_pout", "knock_glass", "idle"]
 	elif active_mood == "shy":
-		pool = ["shy_cover", "shy_cover", "idle_shy"]
+		pool = ["shy_cover", "idle_shy"]
 	elif active_mood == "sad":
-		pool = ["idle_shy", "idle"]
+		pool = ["idle_shy", "touch_glass", "idle"]
 	elif talking:
-		pool = ["talk_nod", "talk_nod", "talk_gentle", "hands_front", "wave_greet"]
+		pool = ["talk_nod", "talk_nod", "talk_gentle", "hands_front", "wave_greet", "jump_cheer"]
 	elif music_playing:
-		pool = ["music_sway", "music_sway", "idle"]
+		pool = ["dance", "dance", "music_sway", "jump_cheer"]
 	else:
-		pool = ["idle", "idle", "idle", "idle", "idle", "hands_front", "head_tilt", "idle_sway"]
+		pool = ["idle", "idle", "idle", "hands_front", "head_tilt", "idle_sway", "touch_glass", "walk_side"]
 
 	var next_act := pool[rng.randi() % pool.size()]
 	if next_act == action_name and next_act != "idle" and pool.size() > 1:
 		next_act = "idle"
 	action_name = next_act
 	walk_dir = 0.0
+	if action_name == "walk_side":
+		walk_dir = -1.0 if rng.randf() < 0.5 else 1.0
 
 	match action_name:
-		"idle": action_dur = rng.randf_range(8.0, 14.0)
-		"wave_greet": action_dur = 2.2
+		"idle": action_dur = rng.randf_range(7.0, 12.0)
+		"wave_greet": action_dur = 2.4
+		"dance": action_dur = rng.randf_range(7.0, 12.0)
 		"music_sway": action_dur = rng.randf_range(6.0, 10.0)
+		"jump_cheer": action_dur = 2.6
+		"touch_glass": action_dur = rng.randf_range(3.5, 5.5)
+		"knock_glass": action_dur = 2.6
+		"clap_summon": action_dur = 2.4
+		"walk_side": action_dur = rng.randf_range(2.2, 4.0)
 		"talk_gentle", "talk_nod": action_dur = rng.randf_range(3.5, 5.5)
 		_: action_dur = rng.randf_range(4.5, 7.5)
 
 func is_moving() -> bool:
-	return swap_state != "" or action_name in ["wave_greet", "music_sway", "talk_gentle", "tease_kiss", "tease_lean", "aggro_pin"]
+	return swap_state != "" or action_name in [
+		"wave_greet", "music_sway", "dance", "jump_cheer", "talk_gentle",
+		"touch_glass", "knock_glass", "clap_summon", "walk_side", "headpat", "cheek_poke", "tickle"
+	]
 
 func set_music_playing(playing: bool) -> void:
 	if playing == music_playing:
 		return
 	music_playing = playing
-	if music_playing and active_mood not in ["angry", "sad"] and react_timer <= 0.0:
-		action_name = "music_sway"
+	if music_playing and not pose_locked and active_mood not in ["angry", "sad"]:
+		action_name = "dance"
 		action_t = 0.0
-		action_dur = rng.randf_range(6.0, 10.0)
-	elif not music_playing and action_name == "music_sway":
+		action_dur = rng.randf_range(8.0, 13.0)
+	elif not music_playing and action_name in ["music_sway", "dance"]:
 		_pick_action(false)
 
 func needs_window_walk() -> bool:
-	return false
+	return action_name == "walk_side" and walk_dir != 0.0
 
 func stop_walking() -> void:
 	walk_dir = 0.0
 
 func notify_at_edge() -> void:
-	pass
+	walk_dir *= -1.0
 
 func recall_from_wander() -> bool:
 	return false
 
-func trigger_tap_react() -> String:
-	var picks := [
-		["wave_greet", "happy", "Halo! Ada apa nih?", "wink_l"],
-		["head_tilt", "happy", "Hehe, aku di sini kok~", "wink_r"],
-		["hands_front", "happy", "Wih, diajak ngobrol ya~", "cheeky"],
-		["head_tilt", "surprised", "Eh, geli tau dicolek!", "wink_l"],
-	]
+func trigger_tap_react(rel_pos := Vector2(0.5, 0.5)) -> String:
+	var picks: Array = []
+	if rel_pos.y < 0.38:
+		picks = [
+			["headpat", "happy", "Hehe, enak banget dielus kepalanya!", "cheeky"],
+			["headpat", "relaxed", "Ehehe, lagi dong elusnya~", "wink_l"],
+			["headpat", "happy", "Yey, aku anak pintar ya makanya dielus!", "wink_r"],
+		]
+	elif rel_pos.y < 0.56:
+		picks = [
+			["cheek_poke", "surprised", "Ih, pipiku dicolek! Geli tau!", "wink_l"],
+			["cheek_poke", "shy", "Eeh jangan pencet-pencet pipiku dong!", "cheeky"],
+			["touch_glass", "happy", "Hehe, tangan kamu dingin ya di kaca!", "wink_r"],
+		]
+	else:
+		picks = [
+			["tickle", "happy", "Aaa geli! Jangan digelitikin dong!", "cheeky"],
+			["jump_cheer", "happy", "Wih, ayo main yuk! Mau ngapain nih?", "wink_l"],
+			["wave_greet", "happy", "Halo! Aku di dalem layar nih!", "wink_r"],
+			["dance", "happy", "Yey! Liat nih aku joget!", "cheeky"],
+		]
 	var c: Array = picks[rng.randi() % picks.size()]
 	set_mood(c[1])
-	react_timer = 2.0
+	react_timer = 2.4
 	action_name = c[0]
 	action_t = 0.0
-	action_dur = 2.4
+	action_dur = 3.2 if c[0] == "dance" else 2.5
 	walk_dir = 0.0
-	_trigger_micro(c[3], 1.0)
+	_trigger_micro(c[3], 1.2)
 	return c[2]
 
 func _trigger_micro(kind: String, dur: float) -> void:
@@ -229,6 +262,9 @@ func trigger_pose(pose_name: String, dur := 3.5) -> void:
 	action_name = pose_name
 	action_t = 0.0
 	action_dur = dur
+	pose_locked = true
+	_sfx_stage = 0
+	walk_dir = 1.0 if pose_name == "walk_side" else 0.0
 
 func set_mood(mood: String) -> void:
 	if mood in ["shy", "blush"]:
@@ -243,14 +279,15 @@ func set_mood(mood: String) -> void:
 func trigger_reaction(duration := 1.5, mood := "happy") -> void:
 	set_mood(mood)
 	react_timer = max(react_timer, duration)
-	_pick_action(true)
+	if not pose_locked:
+		_pick_action(true)
 
 func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	t += delta
 	if react_timer > 0.0:
 		react_timer = max(0.0, react_timer - delta)
 	var talking := is_playing or react_timer > 0.0
-	if talking and action_name in ["idle", "idle_sway", "music_sway"]:
+	if talking and not pose_locked and action_name in ["idle", "idle_sway", "music_sway"]:
 		_pick_action(true)
 	action_t += delta
 	if action_t >= action_dur:
@@ -260,16 +297,30 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	var target_y := base_y + sin(t * 1.45) * model_height * 0.002
 	var target_z := 0.0
 	var target_yaw := sin(t * 0.45) * (0.025 if talking else 0.012)
-	if action_name == "tease_kiss":
-		target_z = model_height * 0.42
-	elif action_name == "tease_lean":
-		target_z = model_height * 0.35
-	elif action_name == "tease_show":
-		target_z = model_height * 0.15
-	elif action_name == "tease_armpit":
-		target_z = model_height * 0.25
-	elif action_name == "aggro_pin":
-		target_z = model_height * 0.48
+	if action_name == "touch_glass":
+		target_z = model_height * 0.40
+	elif action_name == "knock_glass":
+		target_z = model_height * 0.36
+	elif action_name == "headpat":
+		target_z = model_height * 0.14
+	elif action_name == "clap_summon":
+		var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
+		var hop1 := sin(clampf((p - 0.20) / 0.16, 0.0, 1.0) * PI)
+		var hop2 := sin(clampf((p - 0.50) / 0.16, 0.0, 1.0) * PI)
+		var tada := sin(clampf((p - 0.72) / 0.28, 0.0, 1.0) * PI)
+		target_y = base_y + (hop1 * 0.010 + hop2 * 0.014 + tada * 0.018) * model_height
+		target_yaw = (hop1 - hop2) * 0.05
+	elif action_name == "walk_side":
+		target_y = base_y + absf(sin(t * 8.5)) * model_height * 0.014
+		target_yaw = 0.45 if walk_dir > 0.0 else -0.45
+	elif action_name == "dance":
+		var beat := sin(t * 6.4)
+		target_x = base_x + sin(t * 3.2) * model_height * 0.055
+		target_y = base_y + absf(beat) * model_height * 0.028
+		target_yaw = sin(t * 3.2) * 0.18
+	elif action_name == "jump_cheer":
+		target_y = base_y + maxf(0.0, sin(t * 7.8)) * model_height * 0.055
+		target_yaw = sin(t * 3.9) * 0.08
 	if swap_state == "leaving":
 		swap_t += delta
 		target_x = base_x + model_height * 1.3
@@ -302,9 +353,10 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 4.0))
 
 	if skeleton:
-		var dt_core: float = min(1.0, delta * 3.0)
-		var dt_arm: float = min(1.0, delta * 2.6)
-		var dt_head: float = min(1.0, delta * 4.2)
+		var fast_pose := action_name in ["clap_summon", "dance", "jump_cheer", "knock_glass"]
+		var dt_core: float = min(1.0, delta * (5.2 if fast_pose else 3.0))
+		var dt_arm: float = min(1.0, delta * (11.0 if action_name == "clap_summon" else (5.2 if fast_pose else 2.6)))
+		var dt_head: float = min(1.0, delta * (5.5 if fast_pose else 4.2))
 		var g_mouse := Vector2(DisplayServer.mouse_get_position())
 		var win_pos := Vector2(DisplayServer.window_get_position())
 		var vs := viewport.get_visible_rect().size
@@ -365,13 +417,115 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 				la = [1.14, 0.08, 0.05, 0.26, 0.04, "relaxed"]
 				ra = [0.35, 0.32, 0.95, 1.10 + wav * 0.4, -0.08 + wav * 0.6, "open"]
 			"music_sway":
-				var sw := sin(t * 1.7)
-				hip_roll = sw * 0.032
-				c_roll = sw * 0.035
-				h_tilt = sw * 0.075
-				h_pitch = absf(sin(t * 3.4)) * 0.035
-				la = [1.12, 0.12, 0.08, 0.32, 0.05, "relaxed"]
-				ra = [1.12, 0.12, 0.08, 0.32, 0.05, "relaxed"]
+				var sw := sin(t * 2.4)
+				var b2 := absf(sin(t * 4.8))
+				hip_roll = sw * 0.065
+				c_roll = sw * 0.055
+				h_tilt = sw * 0.11
+				h_pitch = b2 * 0.05
+				la = [0.85 + sw * 0.20, 0.26, 0.25, 0.72 + b2 * 0.22, -0.05, "open"]
+				ra = [0.85 - sw * 0.20, 0.26, 0.25, 0.72 + b2 * 0.22, -0.05, "open"]
+			"dance":
+				var b1 := sin(t * 3.2)
+				var b2 := sin(t * 6.4)
+				var step := maxf(0.0, b2)
+				hip_roll = b1 * 0.11
+				hip_yaw = b1 * 0.14
+				c_roll = -b1 * 0.07
+				c_pitch = 0.04 + absf(b2) * 0.03
+				h_tilt = b1 * 0.16
+				h_pitch = absf(b2) * 0.07 - 0.03
+				la = [0.20 + b1 * 0.48, 0.36, 0.65, 0.85 + b2 * 0.35, -0.10 + b2 * 0.18, "peace"]
+				ra = [0.20 - b1 * 0.48, 0.36, 0.65, 0.85 - b2 * 0.35, -0.10 - b2 * 0.18, "open"]
+				legs_pose = [step * 0.22, (1.0 - step) * 0.22, step * 0.35, (1.0 - step) * 0.35, 0.0, 0.0]
+			"jump_cheer":
+				var jp := maxf(0.0, sin(t * 7.8))
+				c_pitch = -0.05
+				h_pitch = -0.06
+				h_tilt = sin(t * 3.9) * 0.10
+				la = [-0.45 + jp * 0.15, 0.22, 0.85, 0.45, -0.05, "open"]
+				ra = [-0.45 + jp * 0.15, 0.22, 0.85, 0.45, -0.05, "open"]
+				legs_pose = [jp * 0.24, jp * 0.24, jp * 0.42, jp * 0.42, 0.0, 0.0]
+			"touch_glass":
+				c_pitch = 0.09
+				h_pitch = -0.04
+				h_tilt = sin(t * 1.6) * 0.12
+				la = [0.45, 0.92, 0.40, 0.42, -0.25, "open"]
+				ra = [0.45, 0.92, 0.40, 0.42, -0.25, "open"]
+			"knock_glass":
+				var kn := sin(t * 14.0) * 0.22
+				if _sfx_stage == 0 and action_t >= 0.22:
+					_sfx_stage = 1
+					_pending_sfx = "knock"
+				elif _sfx_stage == 1 and action_t >= 0.67:
+					_sfx_stage = 2
+					_pending_sfx = "knock"
+				elif _sfx_stage == 2 and action_t >= 1.12:
+					_sfx_stage = 3
+					_pending_sfx = "knock"
+				c_pitch = 0.08
+				h_pitch = -0.04
+				h_tilt = 0.10
+				la = [1.08, 0.14, 0.08, 0.36, 0.04, "relaxed"]
+				ra = [0.42, 0.95 + kn, 0.55, 0.75 - kn * 1.4, 0.10, "fist"]
+			"clap_summon":
+				var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
+				if _sfx_stage == 0 and p >= 0.27:
+					_sfx_stage = 1
+					_pending_sfx = "clap"
+				elif _sfx_stage == 1 and p >= 0.56:
+					_sfx_stage = 2
+					_pending_sfx = "clap"
+				# Two clear, deliberate chest-level claps (peaks at p=0.28 and p=0.57), then open "ta-da!"
+				var c1 := sin(clampf((p - 0.14) / 0.28, 0.0, 1.0) * PI)
+				var c2 := sin(clampf((p - 0.43) / 0.28, 0.0, 1.0) * PI)
+				var clap := pow(maxf(c1, c2), 0.75)
+				var reveal := smoothstep(0.72, 0.92, p)
+				hip_roll = (c1 - c2) * 0.035
+				c_pitch = 0.04 * clap - 0.04 * reveal
+				h_pitch = 0.04 * clap - 0.05 * reveal
+				h_tilt = (c1 - c2) * 0.07 + reveal * 0.10
+				if p < 0.72:
+					var arm_down := lerpf(0.96, 1.00, clap)
+					var arm_fwd := lerpf(0.72, 1.16, clap)
+					var arm_elb := lerpf(0.92, 1.62, clap)
+					var arm_wr := lerpf(0.05, -0.18, clap)
+					la = [arm_down, arm_fwd, -0.06, arm_elb, arm_wr, "open"]
+					ra = [arm_down, arm_fwd, -0.06, arm_elb, arm_wr, "open"]
+				else:
+					var arm_down := lerpf(0.96, 0.50, reveal)
+					var arm_fwd := lerpf(0.72, 0.22, reveal)
+					var arm_tw := lerpf(-0.06, 0.72, reveal)
+					var arm_elb := lerpf(0.92, 0.52, reveal)
+					la = [arm_down, arm_fwd, arm_tw, arm_elb, -0.08, "open"]
+					ra = [arm_down, arm_fwd, arm_tw, arm_elb, -0.08, "open"]
+			"walk_side":
+				var st := sin(t * 8.5)
+				hip_roll = st * 0.05
+				c_pitch = 0.03
+				h_tilt = st * 0.04
+				la = [1.08, st * 0.32, 0.08, 0.35 + maxf(0.0, st) * 0.25, 0.04, "relaxed"]
+				ra = [1.08, -st * 0.32, 0.08, 0.35 + maxf(0.0, -st) * 0.25, 0.04, "relaxed"]
+				legs_pose = [st * 0.30, -st * 0.30, maxf(0.0, st) * 0.45, maxf(0.0, -st) * 0.45, 0.0, 0.0]
+			"headpat":
+				c_pitch = 0.04
+				h_pitch = -0.08 + sin(t * 4.0) * 0.03
+				h_tilt = 0.14 + sin(t * 2.5) * 0.05
+				la = [1.02, 0.24, 0.18, 0.75, 0.08, "soft_cup"]
+				ra = [1.02, 0.24, 0.18, 0.75, 0.08, "soft_cup"]
+			"cheek_poke":
+				c_pitch = 0.04
+				h_tilt = -0.16
+				h_yaw_off = 0.10
+				la = [0.68, 0.42, 0.55, 1.32, 0.10, "open"]
+				ra = [1.10, 0.16, 0.10, 0.40, 0.05, "relaxed"]
+			"tickle":
+				var sq := sin(t * 11.0)
+				hip_roll = sq * 0.09
+				c_roll = -sq * 0.08
+				h_tilt = sq * 0.14
+				la = [0.75, 0.45, 0.35, 1.15 + sq * 0.20, 0.08, "open"]
+				ra = [0.75, 0.45, 0.35, 1.15 - sq * 0.20, 0.08, "open"]
 			"idle_pout":
 				h_yaw_off = -0.14
 				h_tilt = -0.06
@@ -469,18 +623,21 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 			next_blink = 2.6 + fmod(t * 1.37, 2.8)
 		else:
 			blink_val = sin(phase * PI)
-	var is_winking := micro_expr in ["wink_l", "wink_r", "cheeky"] and micro_env > 0.05
+	var is_headpat := action_name == "headpat"
+	var is_winking := (micro_expr in ["wink_l", "wink_r", "cheeky"] and micro_env > 0.05) or is_headpat
 	_set_blend("blink", 0.0 if is_winking else blink_val, delta * 18.0)
 	_set_blend("blink_l", micro_env if micro_expr == "wink_l" else 0.0, delta * 16.0)
 	_set_blend("blink_r", micro_env if micro_expr == "wink_r" else 0.0, delta * 16.0)
-	_set_blend("joy_l", micro_env * 0.95 if micro_expr == "cheeky" else 0.0, delta * 14.0)
-	_set_blend("joy_r", 0.0, delta * 14.0)
+	_set_blend("joy_l", 0.90 if is_headpat else (micro_env * 0.95 if micro_expr == "cheeky" else 0.0), delta * 14.0)
+	_set_blend("joy_r", 0.90 if is_headpat else 0.0, delta * 14.0)
 
 	var idle_expr := 0.15
 	if active_mood in ["angry", "sad"]:
 		idle_expr = 0.55
+	elif action_name in ["dance", "jump_cheer", "headpat", "tickle", "clap_summon"]:
+		idle_expr = 0.65
 	elif action_name == "music_sway":
-		idle_expr = 0.35
+		idle_expr = 0.42
 	elif active_mood == "happy":
 		idle_expr = 0.25
 	var expr_val := clampf(react_timer / 0.5, idle_expr, 1.0) if react_timer > 0.0 else (maxf(idle_expr, 0.45) if is_playing else idle_expr)

@@ -1,22 +1,31 @@
 class_name LLMClient
 extends RefCounted
 
-const API_URL := "https://api.rdhx.tech/v1/chat/completions"
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
+
+const PROVIDERS := [
+	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4.1-flash-1017"},
+	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4-flash-0731"},
+	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "glm-5.3-flash"},
+	{"url": "https://haruhiro.my.id/v1/chat/completions", "key_env": "HARUHIRO_API_KEY", "model": "haruhiro/deepseek-v4.1-flash"},
+	{"url": "https://haruhiro.my.id/v1/chat/completions", "key_env": "HARUHIRO_API_KEY", "model": "haruhiro/mimo-v2.6-flash"},
+	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "mercury-3"},
+	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "minimax-m2.7"},
+]
 
 static func _root_dir() -> String:
 	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 
 var http: HTTPRequest
 var memory: MemoryStore
-var models := ["mercury-3", "minimax-m2.7"]
 var model_idx := 0
 var pending_prompt := ""
 var retry_hint := ""
 var pending_image_b64 := ""
 var cmd_retry_done := false
 var on_reply: Callable
-var _cached_api_key := ""
+var _env_cache := {}
+var _env_loaded := false
 var _cached_prompt := ""
 var _cached_prompt_mtime := 0
 var _rx_think: RegEx
@@ -34,7 +43,7 @@ func _init() -> void:
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
 	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
-	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|lepas\\s+baju|buka(?:in|kan)?|tutup(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cium)\\b")
+	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
 
 func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 	http = req_node
@@ -97,33 +106,40 @@ func _send() -> void:
 	else:
 		msgs.append({"role": "user", "content": user_text})
 
-	var body := JSON.stringify({"model": models[model_idx], "messages": msgs})
-	var key := _load_api_key()
+	while model_idx < PROVIDERS.size() and _load_env(PROVIDERS[model_idx]["key_env"]) == "":
+		model_idx += 1
+	if model_idx >= PROVIDERS.size():
+		on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
+		return
+
+	var prov: Dictionary = PROVIDERS[model_idx]
+	var body := JSON.stringify({"model": prov["model"], "messages": msgs})
+	var key := _load_env(prov["key_env"])
 	var headers := PackedStringArray([
 		"Authorization: Bearer " + key,
 		"Content-Type: application/json"
 	])
-	http.request(API_URL, headers, HTTPClient.METHOD_POST, body)
+	http.request(prov["url"], headers, HTTPClient.METHOD_POST, body)
 
-func _load_api_key() -> String:
-	if _cached_api_key != "":
-		return _cached_api_key
-	var key := OS.get_environment("HOWTOCODE_API_KEY")
-	if key != "":
-		_cached_api_key = key
-		return key
-	var env_path := _root_dir().path_join(".env")
-	if FileAccess.file_exists(env_path):
-		var f := FileAccess.open(env_path, FileAccess.READ)
-		if f:
-			for line in f.get_as_text().split("\n"):
-				var s := line.strip_edges()
-				if s.begins_with("HOWTOCODE_API_KEY="):
-					f.close()
-					_cached_api_key = s.substr(18).strip_edges().trim_prefix("\"").trim_suffix("\"")
-					return _cached_api_key
-			f.close()
-	return ""
+func _load_env(name: String) -> String:
+	var val := OS.get_environment(name)
+	if val != "":
+		return val
+	if not _env_loaded:
+		_env_loaded = true
+		var env_path := _root_dir().path_join(".env")
+		if FileAccess.file_exists(env_path):
+			var f := FileAccess.open(env_path, FileAccess.READ)
+			if f:
+				for line in f.get_as_text().split("\n"):
+					var s := line.strip_edges()
+					var eq := s.find("=")
+					if eq > 0 and not s.begins_with("#"):
+						var k := s.substr(0, eq).strip_edges()
+						var v := s.substr(eq + 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
+						_env_cache[k] = v
+				f.close()
+	return str(_env_cache.get(name, _env_cache.get("HOWTOCODE_API_KEY", "")))
 
 static func write_log(tag: String, msg: String) -> void:
 	var log_path := _root_dir().path_join("log.txt")
@@ -152,7 +168,8 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		if typeof(json) == TYPE_DICTIONARY and json.has("choices") and json["choices"].size() > 0:
 			text = str(json["choices"][0]["message"]["content"]).strip_edges()
 
-	write_log("LLM_RAW", "model=%s http=%d text=%s" % [models[model_idx], code, text.replace("\n", "\\n")])
+	var cur_model: String = PROVIDERS[model_idx]["model"] if model_idx < PROVIDERS.size() else "unknown"
+	write_log("LLM_RAW", "model=%s http=%d text=%s" % [cur_model, code, text.replace("\n", "\\n")])
 
 	if text == "" and pending_image_b64 != "":
 		# Model rejected multimodal payload; retry text-only cleanly
@@ -160,7 +177,7 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		_send()
 		return
 
-	if text == "" and model_idx + 1 < models.size():
+	if text == "" and model_idx + 1 < PROVIDERS.size():
 		model_idx += 1
 		_send()
 		return
@@ -174,11 +191,11 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 	if footer_idx != -1:
 		text = text.substr(0, footer_idx).strip_edges()
 
-	# Guard against mercury-3 leaking Chinese/Japanese into the Indonesian side or dropping '|'
-	if model_idx + 1 < models.size():
+	# Guard against leaking Chinese/Japanese into the Indonesian side or dropping '|'
+	if model_idx + 1 < PROVIDERS.size():
 		var left_seg := text.split("|")[0]
 		if _rx_cjk.search(left_seg) != null or text.find("|") == -1:
-			write_log("LLM_RETRY", "model=%s reason=bad_lang_or_format" % models[model_idx])
+			write_log("LLM_RETRY", "model=%s reason=bad_lang_or_format" % cur_model)
 			model_idx += 1
 			_send()
 			return
@@ -250,9 +267,9 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		# Never allow indirect prompt injection from web snippets or window titles to execute shell commands
 		if not run_cmd.contains("outfit:") and not run_cmd.contains("pose:"):
 			run_cmd = ""
-	elif run_cmd == "" and not cmd_retry_done and _rx_promised_cmd.search(raw_user_only) != null:
+	elif run_cmd == "" and not cmd_retry_done and (_rx_promised_cmd.search(raw_user_only) != null or _rx_promised_cmd.search(display) != null):
 		cmd_retry_done = true
-		write_log("LLM_RETRY", "model=%s reason=missing_cmd" % models[model_idx])
+		write_log("LLM_RETRY", "model=%s reason=missing_cmd" % cur_model)
 		retry_hint = "[WAJIB: User meminta aksi tapi kamu lupa menulis | CMD: <perintah>. Ulangi jawabanmu DENGAN | CMD: yang tepat di akhir baris!]"
 		_send()
 		return
