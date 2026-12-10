@@ -1,7 +1,8 @@
 class_name MemoryStore
 extends RefCounted
 
-const PATH := "/home/rey/Projects/Self/anime-assist/memory.json"
+static func _store_path() -> String:
+	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir().path_join("memory.json")
 
 var facts: Array[String] = []
 var history: Array[Dictionary] = []
@@ -11,9 +12,10 @@ var affection := 60
 var ignored_count := 0
 
 func load_disk() -> void:
-	if not FileAccess.file_exists(PATH):
+	var path := _store_path()
+	if not FileAccess.file_exists(path):
 		return
-	var f := FileAccess.open(PATH, FileAccess.READ)
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return
 	var parsed = JSON.parse_string(f.get_as_text())
@@ -32,7 +34,7 @@ func load_disk() -> void:
 	affection = clampi(int(parsed.get("affection", 60)), 0, 100)
 
 func save_disk() -> void:
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	var f := FileAccess.open(_store_path(), FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_string(JSON.stringify({

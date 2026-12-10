@@ -2,9 +2,10 @@ class_name LLMClient
 extends RefCounted
 
 const API_URL := "https://api.rdhx.tech/v1/chat/completions"
-const ENV_PATH := "/home/rey/Projects/Self/anime-assist/.env"
-const PROMPT_PATH := "/home/rey/Projects/Self/anime-assist/prompt.txt"
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
+
+static func _root_dir() -> String:
+	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 
 var http: HTTPRequest
 var memory: MemoryStore
@@ -25,13 +26,15 @@ func ask(prompt: String) -> void:
 	_send()
 
 func _load_system_prompt() -> String:
-	if FileAccess.file_exists(PROMPT_PATH):
-		var f := FileAccess.open(PROMPT_PATH, FileAccess.READ)
+	var prompt_path := _root_dir().path_join("prompt.txt")
+	if FileAccess.file_exists(prompt_path):
+		var f := FileAccess.open(prompt_path, FileAccess.READ)
 		if f:
 			var s := f.get_as_text().strip_edges()
 			f.close()
 			if s != "":
-				return s
+				var scripts_dir := ProjectSettings.globalize_path("res://scripts").trim_suffix("/")
+				return s.replace("{{SCRIPTS_DIR}}", scripts_dir)
 	return FALLBACK_PROMPT
 
 func _send() -> void:
@@ -52,8 +55,9 @@ func _load_api_key() -> String:
 	var key := OS.get_environment("HOWTOCODE_API_KEY")
 	if key != "":
 		return key
-	if FileAccess.file_exists(ENV_PATH):
-		var f := FileAccess.open(ENV_PATH, FileAccess.READ)
+	var env_path := _root_dir().path_join(".env")
+	if FileAccess.file_exists(env_path):
+		var f := FileAccess.open(env_path, FileAccess.READ)
 		if f:
 			for line in f.get_as_text().split("\n"):
 				var s := line.strip_edges()
@@ -63,14 +67,13 @@ func _load_api_key() -> String:
 			f.close()
 	return ""
 
-const LOG_PATH := "/home/rey/Projects/Self/anime-assist/log.txt"
-
 static func write_log(tag: String, msg: String) -> void:
-	var f := FileAccess.open(LOG_PATH, FileAccess.READ_WRITE)
+	var log_path := _root_dir().path_join("log.txt")
+	var f := FileAccess.open(log_path, FileAccess.READ_WRITE)
 	if f == null or f.get_length() > 524288:
 		if f:
 			f.close()
-		f = FileAccess.open(LOG_PATH, FileAccess.WRITE)
+		f = FileAccess.open(log_path, FileAccess.WRITE)
 	if f:
 		f.seek_end()
 		f.store_line("[%s] [%s] %s" % [Time.get_datetime_string_from_system(), tag, msg])
@@ -109,7 +112,7 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 	if footer_idx != -1:
 		text = text.substr(0, footer_idx).strip_edges()
 
-	if not pending_prompt.begins_with("[SYSTEM:"):
+	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
 		memory.append_turn(pending_prompt, text)
 
 	var run_cmd := ""
@@ -128,8 +131,19 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 
 	var cmd_idx := main_text.find("CMD:")
 	if cmd_idx != -1:
-		run_cmd = main_text.substr(cmd_idx + 4).strip_edges()
-		main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
+		var after_cmd := main_text.substr(cmd_idx + 4)
+		var tail_rx := RegEx.new()
+		tail_rx.compile("\\s*\\|\\s*(MOOD|FEEL|MEM):")
+		var tail_m := tail_rx.search(after_cmd)
+		if tail_m:
+			run_cmd = after_cmd.substr(0, tail_m.get_start()).strip_edges()
+			main_text = (main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges() + " " + after_cmd.substr(tail_m.get_start())).strip_edges()
+		else:
+			run_cmd = after_cmd.strip_edges()
+			main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
+		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
 
 	var mem_idx := main_text.find("MEM:")
 	if mem_idx != -1:

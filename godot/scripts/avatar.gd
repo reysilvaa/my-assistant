@@ -392,7 +392,7 @@ func _look_bone(bname: String, yaw: float, pitch: float, roll: float, weight := 
 	_look_bone_idx(bone_ids[bname], yaw, pitch, roll, weight)
 
 func _look_bone_idx(idx: int, yaw: float, pitch: float, roll: float, weight := 1.0) -> void:
-	var inv := skeleton.get_bone_global_rest(idx).basis.inverse()
+	var inv: Basis = bone_inv_rest[idx]
 	var q_yaw := Quaternion((inv * Vector3.UP).normalized(), yaw)
 	var q_pitch := Quaternion((inv * Vector3.RIGHT).normalized(), pitch)
 	var q_roll := Quaternion((inv * Vector3.BACK).normalized(), roll)

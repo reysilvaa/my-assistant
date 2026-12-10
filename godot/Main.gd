@@ -21,6 +21,7 @@ var observer := ScreenObserver.new()
 var busy := false
 var quiet_mode := false
 var pending_followup := ""
+var cmd_retries := 0
 var bubble_timer := 6.0
 var recent_comments: Array[String] = []
 var angle_idx := 0
@@ -90,7 +91,7 @@ func _show_bubble(msg: String, duration := 8.0) -> void:
 	bubble_timer = duration
 
 func _process(delta: float) -> void:
-	Engine.max_fps = 60 if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0) else 30
+	Engine.max_fps = 30 if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0) else 15
 	avatar.update(delta, get_viewport(), player.playing)
 	ptt.poll(delta, _on_mic_pressed)
 
@@ -155,10 +156,11 @@ func _classify_user_tone(text: String) -> String:
 func _ask(prompt: String) -> void:
 	busy = true
 	_show_bubble("Thinking...", 15.0)
-	if prompt.begins_with("[SYSTEM:"):
+	if prompt.begins_with("[SYSTEM:") or prompt.begins_with("[CMD_RETRY:"):
 		llm.ask(prompt)
 		return
 	pending_followup = ""
+	cmd_retries = 0
 	memory.ignored_count = 0
 	var tone := _classify_user_tone(prompt)
 	var tone_note := ""
@@ -217,9 +219,9 @@ func _on_llm_reply(res: Dictionary) -> void:
 	if run_in_bg:
 		WorkerThreadPool.add_task(func():
 			var r := Executor.run(cmd)
-			LLMClient.write_log("CMD", "cmd=%s ok=%s out=%s" % [cmd, str(r["ok"]), str(r["output"]).replace("\n", "\\n")])
-			if r["output"] != "" and _needs_explanation(cmd):
-				call_deferred("_on_cmd_result", cmd, r["output"])
+			LLMClient.write_log("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
+			if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
+				call_deferred("_on_cmd_result", cmd, r["ok"], int(r.get("code", -1)), r["output"])
 		)
 
 func _needs_explanation(cmd: String) -> bool:
@@ -228,8 +230,17 @@ func _needs_explanation(cmd: String) -> bool:
 			return false
 	return true
 
-func _on_cmd_result(cmd: String, out: String) -> void:
-	var prompt := "[SYSTEM: Hasil dari perintah '%s' adalah: %s. Laporkan singkat dalam 1 kalimat santai, JANGAN bertanya balik dan JANGAN tanya apakah ada yang bisa dibantu lagi, tanpa CMD.]" % [cmd, out]
+func _on_cmd_result(cmd: String, ok: bool, code: int, out: String) -> void:
+	var prompt := ""
+	if not ok and cmd_retries < 1:
+		cmd_retries += 1
+		var err_txt := out if out != "" else "(tanpa output)"
+		prompt = "[CMD_RETRY: Perintah '%s' gagal (exit=%d): %s. Perbaiki dengan | CMD: alternatif yang tepat, atau jelaskan singkat jika tidak bisa.]" % [cmd, code, err_txt]
+	elif not ok:
+		var err_txt := out if out != "" else "(tanpa output)"
+		prompt = "[SYSTEM: Perintah '%s' gagal (exit=%d): %s. Jelaskan singkat penyebabnya dalam 1 kalimat santai, tanpa CMD.]" % [cmd, code, err_txt]
+	else:
+		prompt = "[SYSTEM: Hasil dari perintah '%s' adalah: %s. Laporkan singkat dalam 1 kalimat santai, JANGAN bertanya balik dan JANGAN tanya apakah ada yang bisa dibantu lagi, tanpa CMD.]" % [cmd, out]
 	if busy or player.playing:
 		pending_followup = prompt
 	else:

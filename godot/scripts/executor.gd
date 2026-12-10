@@ -17,29 +17,35 @@ const BLOCKED_REGEX := [
 	"(?i)\\b(killall|pkill\\s+-9|kill\\s+-9\\s+1\\b)",
 ]
 
+static var _blocked_rx: Array[RegEx] = []
+
 static func is_dangerous(cmd: String) -> bool:
 	var clean := cmd.strip_edges()
 	if clean == "" or clean.length() > 600:
 		return true
-	for pat in BLOCKED_REGEX:
-		var rx := RegEx.new()
-		rx.compile(pat)
+	if _blocked_rx.is_empty():
+		for pat in BLOCKED_REGEX:
+			var rx := RegEx.new()
+			rx.compile(pat)
+			_blocked_rx.append(rx)
+	for rx in _blocked_rx:
 		if rx.search(clean) != null:
 			return true
 	return false
 
 static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
-		return {"ok": false, "blocked": true, "output": "Blocked dangerous command"}
+		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
 	var wrapped := "export PATH=\"$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
-	var code := OS.execute("timeout", PackedStringArray(["12s", "bash", "-c", wrapped]), out, true)
+	var limit := "22s" if cmd.contains("browse.sh") else "15s"
+	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", wrapped]), out, true)
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
-		text = "Command timed out (12s)"
-	elif text.length() > 350:
-		text = text.substr(0, 350) + "..."
-	return {"ok": code == 0, "blocked": false, "output": text}
+		text = "Command timed out (%s)" % limit
+	elif text.length() > 800:
+		text = text.substr(0, 800) + "..."
+	return {"ok": code == 0, "code": code, "blocked": false, "output": text}
 
 static func run_async(cmd: String) -> bool:
 	if is_dangerous(cmd):

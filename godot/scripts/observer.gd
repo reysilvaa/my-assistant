@@ -3,7 +3,7 @@ extends RefCounted
 
 var timer := 0.0
 var last_context := ""
-var interval := 8.0
+var interval := 45.0
 var last_mouse := Vector2.ZERO
 var cursor_dist := 0.0
 var cursor_vec := Vector2.ZERO
@@ -94,7 +94,7 @@ func tick(delta: float, active: bool, on_context: Callable) -> void:
 	var cur_moved: bool = cur_info["moved"]
 	WorkerThreadPool.add_task(func():
 		var out := []
-		OS.execute("/home/rey/Projects/Self/anime-assist/godot/scripts/observe.sh", PackedStringArray(), out)
+		OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(), out)
 		var base_ctx := ("".join(out)).strip_edges()
 		if base_ctx != "":
 			var typing_active := not base_ctx.contains("Ketikan: tidak mengetik")
@@ -121,7 +121,7 @@ func should_comment(_ctx: String) -> bool:
 func snapshot_async(on_done: Callable) -> void:
 	WorkerThreadPool.add_task(func():
 		var out := []
-		OS.execute("/home/rey/Projects/Self/anime-assist/godot/scripts/observe.sh", PackedStringArray(["--snapshot"]), out)
+		OS.execute(ProjectSettings.globalize_path("res://scripts/observe.sh"), PackedStringArray(["--snapshot"]), out)
 		var snap := ("".join(out)).strip_edges()
 		var flow := _record_flow(snap)
 		if flow != "":

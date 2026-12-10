@@ -212,14 +212,36 @@ def fetch_yt_video(query):
     q = urllib.parse.quote_plus(query)
     req = urllib.request.Request(
         f"https://www.youtube.com/results?search_query={q}",
-        headers={"User-Agent": "Mozilla/5.0"},
+        headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "id-ID,id;q=0.9,en;q=0.8"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=6) as r:
+        with urllib.request.urlopen(req, timeout=4) as r:
             html = r.read().decode("utf-8", errors="ignore")
-            m = re.search(r'"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})"', html)
-            if not m:
-                m = re.search(r'"videoId":"([a-zA-Z0-9_-]{11})"', html)
+            q_words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 1]
+            # Split per videoRenderer so each videoId pairs strictly with its own title
+            cands = []
+            for chunk in html.split('"videoRenderer":{"videoId":"')[1:15]:
+                vid = chunk[:11]
+                if not re.match(r"^[a-zA-Z0-9_-]{11}$", vid):
+                    continue
+                tm = re.search(r'"title":\{"runs":\[\{"text":"([^"]+)"', chunk[:2500])
+                if tm:
+                    cands.append((vid, tm.group(1)))
+            if cands:
+                noise = ("how well do you know", "dance", "quiz", "reaction", "tutorial", "review", "unboxing")
+                want_noise = any(n in query.lower() for n in noise)
+                best_id, best_score = cands[0][0], -999
+                for idx, (vid, title) in enumerate(cands[:12]):
+                    tl = title.lower()
+                    score = sum(3 for w in q_words if w in tl) - idx * 0.4
+                    if not want_noise and any(n in tl for n in noise):
+                        score -= 8
+                    if any(k in tl for k in ("official", "audio", "lyric", "lirik", "mix", "remix", "full", "playlist", "live")):
+                        score += 2
+                    if score > best_score:
+                        best_score, best_id = score, vid
+                return f"https://www.youtube.com/watch?v={best_id}"
+            m = re.search(r'"videoId":"([a-zA-Z0-9_-]{11})"', html)
             if m:
                 return f"https://www.youtube.com/watch?v={m.group(1)}"
     except Exception:
@@ -227,10 +249,15 @@ def fetch_yt_video(query):
     return f"https://www.youtube.com/results?search_query={q}"
 
 
-def read_tab_summary(tab, fallback_url=""):
-    for _ in range(15):
-        time.sleep(0.35)
+def read_tab_summary(tab, fallback_url="", prev_title="", expected_sub=""):
+    for _ in range(16):
+        time.sleep(0.25)
+        cur_url = str(eval_js(tab, "location.href") or "")
+        if expected_sub and expected_sub not in cur_url:
+            continue
         title = str(eval_js(tab, "document.title") or "").strip()
+        if prev_title and title == prev_title:
+            continue
         if title and title.lower() not in ("youtube", "about:blank", "new tab", "google search", "brave search"):
             body = str(eval_js(tab, "document.body ? document.body.innerText.replace(/\\s+/g,' ').slice(0,320) : ''") or "").strip()
             if len(body) > 40:
@@ -257,14 +284,20 @@ def main():
 
     elif action == "youtube":
         url = fetch_yt_video(arg)
+        vid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("v", [""])[0]
         yt_tab = find_tab(tabs, "youtube.com")
         if yt_tab:
+            prev_title = str(eval_js(yt_tab, "document.title") or "").strip()
             http_json(f"/json/activate/{yt_tab['id']}")
             ws_call(yt_tab["webSocketDebuggerUrl"], "Page.navigate", {"url": url})
-            print(read_tab_summary(yt_tab, url))
+            summary = read_tab_summary(yt_tab, url, prev_title=prev_title, expected_sub=vid)
+            eval_js(yt_tab, "var v=document.querySelector('video'); if(v && v.paused) v.play().catch(()=>{});")
+            print(summary)
         else:
             t = http_json(f"/json/new?{urllib.parse.quote(url, safe=':/?&=%')}", method="PUT")
-            print(read_tab_summary(t, url))
+            summary = read_tab_summary(t, url, expected_sub=vid)
+            eval_js(t, "var v=document.querySelector('video'); if(v && v.paused) v.play().catch(()=>{});")
+            print(summary)
 
     elif action == "open":
         if "youtube.com/results" in arg:

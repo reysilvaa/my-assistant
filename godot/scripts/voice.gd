@@ -2,8 +2,6 @@ class_name Voice
 extends RefCounted
 
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
-const DAEMON_SCRIPT := "/home/rey/Projects/Self/anime-assist/godot/scripts/piper_daemon.py"
-
 var recording := false
 var rec_pid := -1
 var rec_wav := "/tmp/waifu_rec.wav"
@@ -11,8 +9,9 @@ var rec_wav := "/tmp/waifu_rec.wav"
 func start_daemon() -> void:
 	var home := OS.get_environment("HOME")
 	var py := home + "/.local/share/pipx/venvs/piper-tts/bin/python"
-	var cmd := "ss -tln | grep -q ':5055 ' || nohup %s %s >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(DAEMON_SCRIPT)]
-	OS.execute("bash", PackedStringArray(["-c", cmd]))
+	var daemon_script := ProjectSettings.globalize_path("res://scripts/piper_daemon.py")
+	var cmd := "ss -tln | grep -q ':5055 ' || nohup %s %s </dev/null >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(daemon_script)]
+	OS.create_process("bash", PackedStringArray(["-c", cmd]))
 
 func synthesize_async(tts_text: String, on_done: Callable) -> void:
 	if tts_text.strip_edges() == "":

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 set -a
-[ -f /home/rey/Projects/Self/anime-assist/.env ] && . /home/rey/Projects/Self/anime-assist/.env
+[ -f "$ROOT_DIR/.env" ] && . "$ROOT_DIR/.env"
 set +a
-pkill -f "godot --path /home/rey/Projects/Self/anime-assist/godot" 2>/dev/null || true
-nohup "$HOME/.local/bin/godot" --path /home/rey/Projects/Self/anime-assist/godot >/dev/null 2>&1 &
+pkill -f "godot --path $ROOT_DIR/godot" 2>/dev/null || true
+[ ! -d "$ROOT_DIR/godot/.godot/imported" ] && "$HOME/.local/bin/godot" --headless --import --path "$ROOT_DIR/godot" >/dev/null 2>&1 || true
+nohup "$HOME/.local/bin/godot" --path "$ROOT_DIR/godot" >/dev/null 2>&1 &

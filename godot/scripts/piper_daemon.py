@@ -3,6 +3,10 @@ import hashlib
 import io
 import os
 import wave
+
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
+
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from piper import PiperVoice, SynthesisConfig
 
