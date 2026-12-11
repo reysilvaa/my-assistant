@@ -216,7 +216,7 @@ func load_model(parent: Node3D, cam: Camera3D, res_path: String) -> bool:
 	_cache_bone_rests()
 	rng.randomize()
 	_pick_action(false)
-	parent.call_deferred("_frame_avatar", cam)
+	Callable(self, "frame_camera").call_deferred(cam)
 	return true
 
 func frame_camera(cam: Camera3D) -> void:
@@ -235,8 +235,8 @@ func frame_camera(cam: Camera3D) -> void:
 			base_x = root.position.x
 			base_y = root.position.y
 		var center := aabb.get_center()
-		var dist := aabb.size.y * 1.95
-		var focus_y := aabb.position.y + aabb.size.y * 0.72
+		var dist := aabb.size.y * 2.55
+		var focus_y := aabb.position.y + aabb.size.y * 0.58
 		var cx := center.x - root.position.x + base_x
 		var cy := focus_y - root.position.y + base_y
 		var cz := center.z - root.position.z

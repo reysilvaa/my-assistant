@@ -51,6 +51,7 @@ func show(msg: String, duration := 8.0) -> void:
 	bubble_label.text = msg
 	bubble_label.lines_skipped = 0
 	slide_timer = SLIDE_INTERVAL
+	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
 	bubble_panel.visible = true
 	bubble_timer = duration
 	AppLogger.write("BUBBLE", "visible=true dur=%.1f text=%s" % [duration, msg.replace("\n", "\\n")])
@@ -122,6 +123,7 @@ func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelCon
 	bubble_panel.offset_left = 4.0 if tiny else 12.0
 	bubble_panel.offset_top = 4.0 if tiny else 8.0
 	bubble_panel.offset_right = -28.0 if tiny else -44.0
+	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
 	if settings_panel:
 		settings_panel.offset_left = 4.0 if tiny else 12.0
 		settings_panel.offset_top = 4.0 if tiny else 8.0
