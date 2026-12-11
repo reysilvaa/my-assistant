@@ -96,6 +96,7 @@ func _ready() -> void:
 	_on_viewport_resized()
 
 func _exit_tree() -> void:
+	tts_player.set_duck(false)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
 	voice.stop_auto_listen()
@@ -124,7 +125,13 @@ func _process(delta: float) -> void:
 		sfx_player.play()
 
 	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus()
-	if avatar.needs_window_walk():
+	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not (settings_ui.panel and settings_ui.panel.visible))
+	if dodge_dir != 0.0:
+		avatar.action_name = "walk_side"
+		avatar.walk_dir = dodge_dir
+		avatar.action_t = 0.0
+		avatar.action_dur = 0.4
+	elif avatar.needs_window_walk():
 		if can_walk:
 			var is_wander := avatar.action_name == "wander_away"
 			if not win_ctrl.walk_step(avatar.walk_dir, delta, 165.0 if is_wander else 135.0, 0 if is_wander else 8):
@@ -183,7 +190,11 @@ func _start_music_dance() -> void:
 	AppLogger.write("POSE", "dance started")
 
 func _input(event: InputEvent) -> void:
-	if (settings_ui.panel and settings_ui.panel.visible) or (settings_ui.button and event is InputEventMouseButton and settings_ui.button.get_global_rect().has_point(event.position)):
+	if settings_ui.panel and settings_ui.panel.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_toggle_settings()
+		return
+	if settings_ui.button and event is InputEventMouseButton and settings_ui.button.get_global_rect().has_point(event.position):
 		return
 	win_ctrl.handle_input(event, get_viewport(), func(rel_pos: Vector2):
 		memory.ignored_count = 0

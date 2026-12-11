@@ -12,8 +12,13 @@ const PROVIDERS := [
 	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "deepseek-ai/DeepSeek-V4-Flash-0731"},
 	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "zai-org/GLM-5.3-Flash"},
 	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "mercury-3"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "deepseek-v4-flash"},
 	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "mimo-v2.6-flash-free"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "minimax-m3.1-flash-free"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "nemotron-3.5-lightning-free"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "big-pickle"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "sitedew-xk"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "hy3"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "deepseek-v4-flash"},
 	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "MiniMaxAI/MiniMax-M2.7"},
 	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "minimax-m2.7"},
 	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4-flash-0731"},
@@ -32,6 +37,7 @@ var pending_prompt := ""
 var retry_hint := ""
 var pending_image_b64 := ""
 var cmd_retry_done := false
+var _fallback_reply := {}
 var on_reply: Callable
 var _env_cache := {}
 var _env_loaded := false
@@ -57,7 +63,7 @@ func _init() -> void:
 
 func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 	http = req_node
-	http.timeout = 9.0
+	http.timeout = 18.0
 	memory = mem
 	on_reply = callback
 	http.request_completed.connect(_on_http_done)
@@ -67,6 +73,7 @@ func ask(prompt: String) -> void:
 	retry_hint = ""
 	pending_image_b64 = ""
 	cmd_retry_done = false
+	_fallback_reply = {}
 	model_idx = sticky_idx
 	_attempts = 0
 	_send()
@@ -76,6 +83,7 @@ func ask_with_image(prompt: String, img_path: String) -> void:
 	retry_hint = ""
 	pending_image_b64 = ""
 	cmd_retry_done = false
+	_fallback_reply = {}
 	if img_path != "" and FileAccess.file_exists(img_path):
 		var img := Image.load_from_file(img_path)
 		if img and not img.is_empty():
@@ -128,7 +136,7 @@ func _send() -> void:
 
 	var prov: Dictionary = PROVIDERS[model_idx]
 	_attempts += 1
-	var body := JSON.stringify({"model": prov["model"], "messages": msgs})
+	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 256})
 	var key := _pick_key(prov["key_env"])
 	var headers := PackedStringArray([
 		"Authorization: Bearer " + key,
@@ -200,11 +208,21 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		return
 
 	if text == "" and _attempts < PROVIDERS.size():
+		if code == 402:
+			var bad_url: String = PROVIDERS[model_idx]["url"]
+			while _attempts < PROVIDERS.size() and PROVIDERS[(model_idx + 1) % PROVIDERS.size()]["url"] == bad_url:
+				model_idx = (model_idx + 1) % PROVIDERS.size()
+				_attempts += 1
 		model_idx = (model_idx + 1) % PROVIDERS.size()
 		_send()
 		return
 
 	if text == "":
+		if not _fallback_reply.is_empty():
+			var fb := _fallback_reply
+			_fallback_reply = {}
+			on_reply.call(fb)
+			return
 		sticky_idx = 0
 		on_reply.call({"ok": false, "display": "Gagal menghubungi API.", "tts": "", "cmd": ""})
 		return
@@ -293,6 +311,8 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 			run_cmd = ""
 	elif run_cmd == "" and not cmd_retry_done and (_rx_promised_cmd.search(raw_user_only) != null or _rx_promised_cmd.search(display) != null):
 		cmd_retry_done = true
+		_fallback_reply = {"ok": true, "display": display, "tts": tts, "cmd": "", "mood": mood}
+		_attempts = 0
 		write_log("LLM_RETRY", "provider=%s model=%s reason=missing_cmd" % [cur_prov, cur_model])
 		retry_hint = "[WAJIB: User meminta aksi tapi kamu lupa menulis | CMD: <perintah>. Ulangi jawabanmu DENGAN | CMD: yang tepat di akhir baris!]"
 		_send()

@@ -20,6 +20,7 @@ func build(
 	button.tooltip_text = "Pengaturan (Model, Volume, Mode)"
 	button.anchor_left = 1.0
 	button.anchor_right = 1.0
+	button.z_index = 2
 	button.pressed.connect(on_toggle)
 	root_ui.add_child(button)
 
@@ -83,3 +84,8 @@ func build(
 		on_pose.call("knock_glass", 3.0, "Tok tok! Halo di luar sana!")
 	)
 	vbox.add_child(glass_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Tutup"
+	close_btn.pressed.connect(on_toggle)
+	vbox.add_child(close_btn)

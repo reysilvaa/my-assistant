@@ -7,6 +7,7 @@ var voice: Voice
 var on_extend_bubble: Callable
 var queued_wav := ""
 var seq := 0
+var _ducked := false
 
 func setup(p_player: AudioStreamPlayer, p_voice: Voice, p_extend_cb: Callable) -> void:
 	player = p_player
@@ -44,12 +45,26 @@ func on_finished() -> void:
 		var path := queued_wav
 		queued_wav = ""
 		_play_wav(path, 2.0, 1)
+	else:
+		set_duck(false)
+
+func set_duck(enabled: bool) -> void:
+	if enabled == _ducked:
+		return
+	_ducked = enabled
+	var flag := "--duck" if enabled else "--unduck"
+	var obs := ProjectSettings.globalize_path("res://scripts/system/observe.sh")
+	WorkerThreadPool.add_task(func():
+		var out := []
+		OS.execute(obs, PackedStringArray([flag]), out)
+	)
 
 func _play_wav(wav_path: String, pad_sec: float, chunk_idx: int) -> void:
 	if wav_path == "" or not FileAccess.file_exists(wav_path):
 		return
 	var stream := AudioStreamWAV.load_from_file(wav_path)
 	if stream:
+		set_duck(true)
 		player.stream = stream
 		player.pitch_scale = 1.0
 		player.play()

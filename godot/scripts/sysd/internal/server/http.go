@@ -35,6 +35,10 @@ func RunObserve(args []string) (string, int) {
 		return "", 0
 	case "--close":
 		return desktop.CloseWindows(strings.Join(args[1:], " "))
+	case "--duck":
+		return desktop.DuckAudio()
+	case "--unduck":
+		return desktop.UnduckAudio()
 	case "--snapshot":
 		return desktop.Observe(true)
 	default:

@@ -11,6 +11,8 @@ const MAX_SCALE := 1.2
 var cur_scale := 1.0
 var walk_accum := 0.0
 var settings_open := false
+var evade_hover_t := 0.0
+var evading := false
 
 func walk_step(dir: float, delta: float, speed := 135.0, margin := 24) -> bool:
 	if dragging or dir == 0.0:
@@ -32,6 +34,39 @@ func walk_step(dir: float, delta: float, speed := 135.0, margin := 24) -> bool:
 	if dir > 0.0 and next_x >= max_x:
 		return false
 	return true
+
+func evade_cursor(delta: float, can_evade: bool) -> float:
+	if not can_evade or settings_open or dragging:
+		evade_hover_t = 0.0
+		evading = false
+		return 0.0
+	var m := DisplayServer.mouse_get_position()
+	var pos := DisplayServer.window_get_position()
+	var win := DisplayServer.window_get_size()
+	var scr := DisplayServer.screen_get_size(0)
+	var bw := 32 if is_tiny else 44
+	var bh := 150 if is_tiny else 200
+	var bar_h := 40 if is_tiny else 60
+	var head_top := 52 if is_tiny else 96
+	var in_buttons := m.x >= pos.x + win.x - bw and m.y <= pos.y + bh
+	var in_bar := m.y >= pos.y + win.y - bar_h
+	var pad := 24 if evading else 0
+	var in_body := not in_buttons and not in_bar and m.x >= pos.x + int(win.x * 0.16) - pad and m.x <= pos.x + int(win.x * 0.84) + pad and m.y >= pos.y + head_top - pad and m.y <= pos.y + win.y - bar_h + pad
+	if not in_body:
+		evade_hover_t = 0.0
+		evading = false
+		return 0.0
+	evade_hover_t += delta
+	if evade_hover_t < 0.08:
+		return 0.0
+	evading = true
+	var dir := 1.0 if float(m.x) < float(pos.x) + float(win.x) * 0.5 else -1.0
+	if dir > 0.0 and pos.x >= scr.x - win.x - 10 and pos.x > 16:
+		dir = -1.0
+	elif dir < 0.0 and pos.x <= 10 and pos.x < scr.x - win.x - 16:
+		dir = 1.0
+	walk_step(dir, delta, 420.0, 8)
+	return dir
 
 func set_scale(new_scale: float) -> void:
 	cur_scale = clampf(new_scale, MIN_SCALE, MAX_SCALE)

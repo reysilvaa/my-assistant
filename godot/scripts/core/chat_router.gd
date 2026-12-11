@@ -16,6 +16,7 @@ var pending_followup := ""
 var cmd_retries := 0
 var recent_comments: Array[String] = []
 var angle_idx := 0
+var last_ai_ms := 0
 var _rx_kind: RegEx
 var _rx_vision: RegEx
 
@@ -44,6 +45,7 @@ func setup(p_llm: LLMClient, p_memory: MemoryStore, p_avatar: AvatarController, 
 
 func ask(prompt: String) -> void:
 	busy = true
+	last_ai_ms = Time.get_ticks_msec()
 	AppLogger.write("ASK", "prompt=%s" % prompt.replace("\n", "\\n").left(240))
 	bubble_ui.show("Thinking...", 15.0)
 	if prompt.begins_with("[SYSTEM:") or prompt.begins_with("[CMD_RETRY:"):
@@ -81,6 +83,8 @@ func ask(prompt: String) -> void:
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
+		return
+	if last_ai_ms > 0 and Time.get_ticks_msec() - last_ai_ms < 30000:
 		return
 	if not observer.should_comment(ctx):
 		return
