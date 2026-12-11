@@ -5,3 +5,4 @@ godot/.godot/
 .lean-ctx-*
 __pycache__/
 *.pyc
+godot/scripts/system/sysd

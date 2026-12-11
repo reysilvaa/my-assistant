@@ -4,5 +4,11 @@ set -a
 [ -f "$ROOT_DIR/.env" ] && . "$ROOT_DIR/.env"
 set +a
 pkill -f "godot --path $ROOT_DIR/godot" 2>/dev/null || true
+pkill -f "$ROOT_DIR/godot/scripts/audio/piper_daemon.py" 2>/dev/null || true
+pkill -f "$ROOT_DIR/godot/scripts/system/sysd" 2>/dev/null || true
+TTS_PY="$HOME/.local/share/voicevox_core/venv/bin/python"
+[ -x "$TTS_PY" ] || TTS_PY="$HOME/.local/share/pipx/venvs/piper-tts/bin/python"
+nohup "$TTS_PY" "$ROOT_DIR/godot/scripts/audio/piper_daemon.py" </dev/null >/dev/null 2>&1 &
+nohup "$ROOT_DIR/godot/scripts/system/sysd" daemon </dev/null >/dev/null 2>&1 &
 [ ! -d "$ROOT_DIR/godot/.godot/imported" ] && "$HOME/.local/bin/godot" --headless --import --path "$ROOT_DIR/godot" >/dev/null 2>&1 || true
 nohup "$HOME/.local/bin/godot" --path "$ROOT_DIR/godot" >/dev/null 2>&1 &

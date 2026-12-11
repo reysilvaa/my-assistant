@@ -1,6 +1,8 @@
 class_name Voice
 extends RefCounted
 
+const AppLogger := preload("res://scripts/core/logger.gd")
+
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
 const VAD_PAUSE_FLAG := "/tmp/waifu_vad_pause"
 const VAD_SPEAKING_FLAG := "/tmp/waifu_vad_speaking"
@@ -19,7 +21,7 @@ func start_daemon() -> void:
 	var home := OS.get_environment("HOME")
 	var vv_py := home + "/.local/share/voicevox_core/venv/bin/python"
 	var py := vv_py if FileAccess.file_exists(vv_py) else home + "/.local/share/pipx/venvs/piper-tts/bin/python"
-	var daemon_script := ProjectSettings.globalize_path("res://scripts/piper_daemon.py")
+	var daemon_script := ProjectSettings.globalize_path("res://scripts/audio/piper_daemon.py")
 	var cmd := "ss -tln | grep -q ':5055 ' || nohup %s %s </dev/null >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(daemon_script)]
 	OS.create_process("bash", PackedStringArray(["-c", cmd]))
 
@@ -27,6 +29,8 @@ func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed 
 	if tts_text.strip_edges() == "":
 		on_done.call("")
 		return
+	var t0 := Time.get_ticks_msec()
+	AppLogger.write("TTS", "req style=%d speed=%.2f text=%s" % [style_id, speed, tts_text.replace("\n", " ")])
 	var url := "%s?style=%d&speed=%.2f" % [DAEMON_URL, style_id, speed]
 	WorkerThreadPool.add_task(func():
 		var out := []
@@ -34,6 +38,8 @@ func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed 
 		var wav_path := ("".join(out)).strip_edges()
 		if code != 0 or wav_path == "" or not FileAccess.file_exists(wav_path):
 			wav_path = ""
+		var dt := Time.get_ticks_msec() - t0
+		AppLogger.write("TTS", "done ok=%s ms=%d wav=%s" % [str(wav_path != ""), dt, wav_path])
 		on_done.call_deferred(wav_path)
 	)
 
@@ -70,7 +76,7 @@ func start_auto_listen() -> bool:
 	_rm(VAD_PAUSE_FLAG)
 	vad_paused = false
 	vad_speaking = false
-	var script_path := ProjectSettings.globalize_path("res://scripts/vad_listen.py")
+	var script_path := ProjectSettings.globalize_path("res://scripts/audio/vad_listen.py")
 	vad_pid = OS.create_process("python3", PackedStringArray([script_path]))
 	auto_listen = vad_pid != -1
 	return auto_listen

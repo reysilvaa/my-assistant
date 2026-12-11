@@ -1,0 +1,69 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"time"
+
+	"sysd/internal/server"
+)
+
+const daemonURL = "http://127.0.0.1:5056"
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "Usage: sysd <daemon|browse|observe> [args...]")
+		os.Exit(1)
+	}
+	sub := os.Args[1]
+	args := os.Args[2:]
+
+	switch sub {
+	case "daemon", "--daemon":
+		if err := server.StartDaemon("127.0.0.1:5056"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	case "browse", "observe":
+		if out, code, ok := tryDaemon("/"+sub, args); ok {
+			if out != "" {
+				fmt.Println(out)
+			}
+			os.Exit(code)
+		}
+		var out string
+		var code int
+		if sub == "browse" {
+			out, code = server.RunBrowse(args)
+		} else {
+			out, code = server.RunObserve(args)
+		}
+		if out != "" {
+			fmt.Println(out)
+		}
+		os.Exit(code)
+	default:
+		fmt.Fprintln(os.Stderr, "Unknown subcommand:", sub)
+		os.Exit(1)
+	}
+}
+
+func tryDaemon(endpoint string, args []string) (string, int, bool) {
+	body, _ := json.Marshal(map[string]any{"args": args})
+	client := &http.Client{Timeout: 12 * time.Second}
+	resp, err := client.Post(daemonURL+endpoint, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", 0, false
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	code := 0
+	if resp.StatusCode >= 400 {
+		code = 1
+	}
+	return string(b), code, true
+}

@@ -66,10 +66,13 @@ if [ ! -f "$WHISPER_DIR/models/ggml-base.bin" ]; then
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
 fi
 
-echo "==> [5/6] Set script permissions"
+echo "==> [5/6] Build sysd & set script permissions"
+if command -v go >/dev/null 2>&1; then
+  (cd "$ROOT_DIR/godot/scripts/sysd" && go build -o "$ROOT_DIR/godot/scripts/system/sysd" ./cmd/sysd)
+fi
 chmod +x "$ROOT_DIR/launch-assist" "$ROOT_DIR/toggle-mic" \
-  "$ROOT_DIR/godot/scripts/observe.sh" "$ROOT_DIR/godot/scripts/browse.sh" \
-  "$ROOT_DIR/godot/scripts/browse.py" "$ROOT_DIR/godot/scripts/vad_listen.py"
+  "$ROOT_DIR/godot/scripts/system/observe.sh" "$ROOT_DIR/godot/scripts/system/browse.sh" \
+  "$ROOT_DIR/godot/scripts/audio/vad_listen.py"
 
 echo "==> [6/6] Setup .env"
 if [ ! -f "$ROOT_DIR/.env" ]; then

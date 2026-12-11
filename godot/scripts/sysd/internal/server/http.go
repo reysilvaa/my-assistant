@@ -1,0 +1,75 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"sysd/internal/browser"
+	"sysd/internal/desktop"
+)
+
+type execReq struct {
+	Args []string `json:"args"`
+}
+
+func RunObserve(args []string) (string, int) {
+	if len(args) == 0 {
+		return desktop.Observe(false)
+	}
+	switch args[0] {
+	case "--screenshot":
+		out := ""
+		if len(args) > 1 {
+			out = args[1]
+		}
+		return desktop.Screenshot(out)
+	case "--music":
+		return desktop.MusicPlaying()
+	case "--open-file":
+		return desktop.OpenFile(strings.Join(args[1:], " "))
+	case "--open":
+		return desktop.OpenApp(strings.Join(args[1:], " "))
+	case "--summon-window":
+		desktop.SummonWindow(strings.Join(args[1:], " "))
+		return "", 0
+	case "--close":
+		return desktop.CloseWindows(strings.Join(args[1:], " "))
+	case "--snapshot":
+		return desktop.Observe(true)
+	default:
+		return desktop.Observe(false)
+	}
+}
+
+func RunBrowse(args []string) (string, int) {
+	return browser.RunBrowse(args, desktop.EnsureWorkspace, desktop.MoveToWaifuWorkspace)
+}
+
+func StartDaemon(addr string) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/browse", makeHandler(RunBrowse))
+	mux.HandleFunc("/observe", makeHandler(RunObserve))
+	return http.ListenAndServe(addr, mux)
+}
+
+func makeHandler(fn func([]string) (string, int)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req execReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		out, code := fn(req.Args)
+		if code != 0 {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		_, _ = w.Write([]byte(out))
+	}
+}

@@ -118,7 +118,7 @@ def _cache_path(text: str, speed: float) -> str:
 
 
 def _prewarm() -> None:
-    if BACKEND != "voicevox" or vv_syn is None:
+    if BACKEND != "voicevox" or vv_syn is None or os.environ.get("VOICEVOX_PREWARM") != "1":
         return
     for phrase in PREWARM_PHRASES:
         p = _cache_path(phrase, VV_SPEED)

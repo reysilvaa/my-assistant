@@ -1,6 +1,8 @@
 class_name LLMClient
 extends RefCounted
 
+const AppLogger := preload("res://scripts/core/logger.gd")
+
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
 const PROVIDERS := [
@@ -10,6 +12,8 @@ const PROVIDERS := [
 	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "deepseek-ai/DeepSeek-V4-Flash-0731"},
 	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "zai-org/GLM-5.3-Flash"},
 	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "mercury-3"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "deepseek-v4-flash"},
+	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "mimo-v2.6-flash-free"},
 	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "MiniMaxAI/MiniMax-M2.7"},
 	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "minimax-m2.7"},
 	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4-flash-0731"},
@@ -96,7 +100,7 @@ func _load_system_prompt() -> String:
 			var s := f.get_as_text().strip_edges()
 			f.close()
 			if s != "":
-				var scripts_dir := ProjectSettings.globalize_path("res://scripts").trim_suffix("/")
+				var scripts_dir := ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/")
 				_cached_prompt = s.replace("{{SCRIPTS_DIR}}", scripts_dir)
 				_cached_prompt_mtime = mtime
 				return _cached_prompt
@@ -168,16 +172,7 @@ func _load_env(name: String) -> String:
 	return str(_env_cache.get(name, _env_cache.get("HOWTOCODE_API_KEY", "")))
 
 static func write_log(tag: String, msg: String) -> void:
-	var log_path := _root_dir().path_join("log.txt")
-	var f := FileAccess.open(log_path, FileAccess.READ_WRITE)
-	if f == null or f.get_length() > 524288:
-		if f:
-			f.close()
-		f = FileAccess.open(log_path, FileAccess.WRITE)
-	if f:
-		f.seek_end()
-		f.store_line("[%s] [%s] %s" % [Time.get_datetime_string_from_system(), tag, msg])
-		f.close()
+	AppLogger.write(tag, msg)
 
 func _strip_think(s: String) -> String:
 	var out := _rx_think.sub(s, "", true)
