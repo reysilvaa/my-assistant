@@ -6,3 +6,4 @@ godot/.godot/
 __pycache__/
 *.pyc
 godot/scripts/system/sysd
+*.zip
