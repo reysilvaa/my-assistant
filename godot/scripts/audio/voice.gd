@@ -4,10 +4,21 @@ extends RefCounted
 const AppLogger := preload("res://scripts/core/logger.gd")
 
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
+const PTT_TRIGGER_FILE := "/tmp/waifu_ptt_trigger"
 
 var recording := false
 var rec_pid := -1
 var rec_wav := "/tmp/waifu_rec.wav"
+var _ptt_accum := 0.0
+
+func poll_ptt(delta: float, on_trigger: Callable) -> void:
+	_ptt_accum += delta
+	if _ptt_accum < 0.12:
+		return
+	_ptt_accum = 0.0
+	if FileAccess.file_exists(PTT_TRIGGER_FILE):
+		DirAccess.remove_absolute(PTT_TRIGGER_FILE)
+		on_trigger.call()
 
 func start_daemon() -> void:
 	var home := OS.get_environment("HOME")

@@ -27,7 +27,6 @@ var memory := MemoryStore.new()
 var llm := LLMClient.new()
 var voice := Voice.new()
 var win_ctrl := WindowController.new()
-var ptt := PTTBridge.new()
 var observer := ScreenObserver.new()
 var sys_mon := SystemMonitor.new()
 var settings_ui := SettingsUI.new()
@@ -126,7 +125,7 @@ func _process(delta: float) -> void:
 		else:
 			avatar.stop_walking()
 
-	ptt.poll(delta, _on_mic_pressed)
+	voice.poll_ptt(delta, _on_mic_pressed)
 	bubble_ui.tick(delta, not router.busy and not player.playing and not voice.recording)
 	if router.pending_followup != "" and not router.busy and not player.playing and not voice.recording:
 		var f: String = router.pending_followup

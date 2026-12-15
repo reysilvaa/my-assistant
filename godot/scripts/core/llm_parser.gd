@@ -1,0 +1,106 @@
+extends RefCounted
+
+const VALID_MOODS := [
+	"happy", "cute", "tease", "shy", "plead", "angry", "surprised", "sad",
+	"scared", "sleepy", "flat", "serious", "whisper", "cynical", "relaxed",
+]
+
+static var _rx_think: RegEx
+static var _rx_cjk: RegEx
+static var _rx_hist: RegEx
+static var _rx_fence: RegEx
+static var _rx_tail: RegEx
+static var _rx_jp: RegEx
+static var _rx_promised_cmd: RegEx
+
+static func _ensure_rx() -> void:
+	if _rx_think != null:
+		return
+	_rx_think = RegEx.new(); _rx_think.compile("(?s)<think>.*?</think>")
+	_rx_cjk = RegEx.new(); _rx_cjk.compile("[\\x{4e00}-\\x{9fff}\\x{3040}-\\x{30ff}]")
+	_rx_hist = RegEx.new(); _rx_hist.compile("\\s*\\|\\s*(CMD|MEM):[^|]*")
+	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
+	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM):")
+	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
+	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
+
+static func strip_think(s: String) -> String:
+	_ensure_rx()
+	var out := _rx_think.sub(s, "", true)
+	var open_idx := out.find("<think>")
+	if open_idx != -1:
+		out = out.substr(0, open_idx)
+	return out.strip_edges()
+
+static func strip_history_tags(s: String) -> String:
+	_ensure_rx()
+	return _rx_hist.sub(s, "", true).strip_edges()
+
+static func has_bad_lang_or_format(text: String) -> bool:
+	_ensure_rx()
+	return _rx_cjk.search(text.split("|")[0]) != null or text.find("|") == -1
+
+static func promised_cmd(s: String) -> bool:
+	_ensure_rx()
+	return _rx_promised_cmd.search(s) != null
+
+static func parse_reply(text: String) -> Dictionary:
+	_ensure_rx()
+	var run_cmd := ""
+	var mood := "happy"
+	var fact := ""
+	var feel := ""
+	var main_text := text
+
+	var fence_m := _rx_fence.search(main_text)
+	if fence_m:
+		var fenced := fence_m.get_string(1).strip_edges()
+		main_text = _rx_fence.sub(main_text, "", true).strip_edges()
+		if main_text.find("CMD:") == -1 and fenced != "":
+			run_cmd = fenced
+
+	var cmd_idx := main_text.find("CMD:")
+	if cmd_idx != -1:
+		var after_cmd := main_text.substr(cmd_idx + 4)
+		var tail_m := _rx_tail.search(after_cmd)
+		if tail_m:
+			run_cmd = after_cmd.substr(0, tail_m.get_start()).strip_edges()
+			main_text = (main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges() + " " + after_cmd.substr(tail_m.get_start())).strip_edges()
+		else:
+			run_cmd = after_cmd.strip_edges()
+			main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	run_cmd = run_cmd.split("\n")[0].strip_edges()
+	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
+		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
+
+	var mem_idx := main_text.find("MEM:")
+	if mem_idx != -1:
+		fact = main_text.substr(mem_idx + 4).strip_edges().split("\n")[0].split("|")[0].strip_edges()
+		main_text = main_text.substr(0, mem_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var feel_idx := main_text.find("FEEL:")
+	if feel_idx != -1:
+		feel = main_text.substr(feel_idx + 5).strip_edges().split("\n")[0].split("|")[0].strip_edges()
+		main_text = main_text.substr(0, feel_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var mood_idx := main_text.find("MOOD:")
+	if mood_idx != -1:
+		var m := main_text.substr(mood_idx + 5).strip_edges().to_lower().split("\n")[0].split("|")[0].strip_edges()
+		if m in VALID_MOODS:
+			mood = m
+		main_text = main_text.substr(0, mood_idx).strip_edges().trim_suffix("|").strip_edges()
+
+	var display := main_text
+	var tts := main_text
+	var segs := main_text.split("|")
+	if segs.size() >= 2:
+		display = segs[0].strip_edges()
+		tts = segs[segs.size() - 1].strip_edges()
+	else:
+		var m := _rx_jp.search(main_text)
+		if m and m.get_start() > 4:
+			display = main_text.substr(0, m.get_start()).strip_edges()
+			tts = main_text.substr(m.get_start()).strip_edges()
+
+	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel}

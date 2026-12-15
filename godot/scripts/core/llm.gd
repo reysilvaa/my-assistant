@@ -2,6 +2,7 @@ class_name LLMClient
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
+const LLMParser := preload("res://scripts/core/llm_parser.gd")
 
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
@@ -34,22 +35,6 @@ var _env_loaded := false
 var _key_rot := {}
 var _cached_prompt := ""
 var _cached_prompt_mtime := 0
-var _rx_think: RegEx
-var _rx_cjk: RegEx
-var _rx_hist: RegEx
-var _rx_fence: RegEx
-var _rx_tail: RegEx
-var _rx_jp: RegEx
-var _rx_promised_cmd: RegEx
-
-func _init() -> void:
-	_rx_think = RegEx.new(); _rx_think.compile("(?s)<think>.*?</think>")
-	_rx_cjk = RegEx.new(); _rx_cjk.compile("[\\x{4e00}-\\x{9fff}\\x{3040}-\\x{30ff}]")
-	_rx_hist = RegEx.new(); _rx_hist.compile("\\s*\\|\\s*(CMD|MEM):[^|]*")
-	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
-	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM):")
-	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
-	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
 
 func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	memory = mem
@@ -262,13 +247,6 @@ func _load_env(name: String) -> String:
 				f.close()
 	return str(_env_cache.get(name, ""))
 
-func _strip_think(s: String) -> String:
-	var out := _rx_think.sub(s, "", true)
-	var open_idx := out.find("<think>")
-	if open_idx != -1:
-		out = out.substr(0, open_idx)
-	return out.strip_edges()
-
 func _on_stream_done(raw_out: String) -> void:
 	var code := 0
 	var raw_body := raw_out
@@ -330,7 +308,7 @@ func _handle_llm_result(code: int, text: String) -> void:
 		return
 
 	sticky_idx = model_idx
-	text = _strip_think(text)
+	text = LLMParser.strip_think(text)
 	var san_url := _load_env("SANITATOR_URL").trim_suffix("/")
 	var san_key := _load_env("SANITATOR_API_KEY")
 	if san_url != "" and san_key != "" and san_http != null:
@@ -369,74 +347,21 @@ func _on_sanitize_done(_result: int, code: int, _headers: PackedStringArray, bod
 	_finalize_reply(cleaned, _san_pending_model, _san_pending_prov)
 
 func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
+	if _attempts < providers.size() and LLMParser.has_bad_lang_or_format(text):
+		AppLogger.write("LLM_RETRY", "provider=%s model=%s reason=bad_lang_or_format" % [cur_prov, cur_model])
+		model_idx = (model_idx + 1) % providers.size()
+		_send()
+		return
 
-	# Guard against leaking Chinese/Japanese into the Indonesian side or dropping '|'
-	if _attempts < providers.size():
-		var left_seg := text.split("|")[0]
-		if _rx_cjk.search(left_seg) != null or text.find("|") == -1:
-			AppLogger.write("LLM_RETRY", "provider=%s model=%s reason=bad_lang_or_format" % [cur_prov, cur_model])
-			model_idx = (model_idx + 1) % providers.size()
-			_send()
-			return
-
-	var run_cmd := ""
-	var mood := "happy"
-	var main_text := text
-
-	# Fallback: extract fenced ```bash ... ``` block if LLM forgot | CMD:
-	var fence_m := _rx_fence.search(main_text)
-	if fence_m:
-		var fenced := fence_m.get_string(1).strip_edges()
-		main_text = _rx_fence.sub(main_text, "", true).strip_edges()
-		if main_text.find("CMD:") == -1 and fenced != "":
-			run_cmd = fenced
-
-	var cmd_idx := main_text.find("CMD:")
-	if cmd_idx != -1:
-		var after_cmd := main_text.substr(cmd_idx + 4)
-		var tail_m := _rx_tail.search(after_cmd)
-		if tail_m:
-			run_cmd = after_cmd.substr(0, tail_m.get_start()).strip_edges()
-			main_text = (main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges() + " " + after_cmd.substr(tail_m.get_start())).strip_edges()
-		else:
-			run_cmd = after_cmd.strip_edges()
-			main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	run_cmd = run_cmd.split("\n")[0].strip_edges()
-	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
-		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
-
-	var mem_idx := main_text.find("MEM:")
-	if mem_idx != -1:
-		var fact := main_text.substr(mem_idx + 4).strip_edges().split("\n")[0].split("|")[0].strip_edges()
-		memory.add_fact(fact)
-		main_text = main_text.substr(0, mem_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	var feel_idx := main_text.find("FEEL:")
-	if feel_idx != -1:
-		var feel := main_text.substr(feel_idx + 5).strip_edges().split("\n")[0].split("|")[0].strip_edges()
-		memory.set_user_mood(feel)
-		main_text = main_text.substr(0, feel_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	var mood_idx := main_text.find("MOOD:")
-	if mood_idx != -1:
-		var m := main_text.substr(mood_idx + 5).strip_edges().to_lower().split("\n")[0].split("|")[0].strip_edges()
-		if m in ["happy", "cute", "tease", "shy", "plead", "angry", "surprised", "sad", "scared", "sleepy", "flat", "serious", "whisper", "cynical", "relaxed"]:
-			mood = m
-		main_text = main_text.substr(0, mood_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	var display := main_text
-	var tts := main_text
-	var segs := main_text.split("|")
-	if segs.size() >= 2:
-		display = segs[0].strip_edges()
-		tts = segs[segs.size() - 1].strip_edges()
-	else:
-		# Fallback if LLM forgot '|' between Indonesian and Japanese
-		var m := _rx_jp.search(main_text)
-		if m and m.get_start() > 4:
-			display = main_text.substr(0, m.get_start()).strip_edges()
-			tts = main_text.substr(m.get_start()).strip_edges()
+	var parsed := LLMParser.parse_reply(text)
+	var display: String = parsed["display"]
+	var tts: String = parsed["tts"]
+	var run_cmd: String = parsed["cmd"]
+	var mood: String = parsed["mood"]
+	if parsed["fact"] != "":
+		memory.add_fact(parsed["fact"])
+	if parsed["feel"] != "":
+		memory.set_user_mood(parsed["feel"])
 
 	var raw_user_only := pending_prompt
 	var u_pos := raw_user_only.find("\nUser: ")
@@ -444,10 +369,9 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		raw_user_only = raw_user_only.substr(u_pos + 7)
 	var is_system_turn := pending_prompt.begins_with("[SYSTEM:")
 	if is_system_turn:
-		# Never allow indirect prompt injection from web snippets or window titles to execute shell commands
 		if not run_cmd.contains("outfit:") and not run_cmd.contains("pose:"):
 			run_cmd = ""
-	elif run_cmd == "" and not cmd_retry_done and (_rx_promised_cmd.search(raw_user_only) != null or _rx_promised_cmd.search(display) != null):
+	elif run_cmd == "" and not cmd_retry_done and (LLMParser.promised_cmd(raw_user_only) or LLMParser.promised_cmd(display)):
 		cmd_retry_done = true
 		_fallback_reply = {"ok": true, "display": display, "tts": tts, "cmd": "", "mood": mood}
 		_attempts = 0
@@ -457,7 +381,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		return
 
 	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
-		memory.append_turn(pending_prompt, _rx_hist.sub(text, "", true).strip_edges())
+		memory.append_turn(pending_prompt, LLMParser.strip_history_tags(text))
 
 	AppLogger.write("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
 	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})
