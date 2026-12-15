@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 godot/scripts/system/sysd
 *.zip
+discord-voice/node_modules/

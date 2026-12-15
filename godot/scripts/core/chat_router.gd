@@ -13,6 +13,8 @@ const COMMENT_ANGLES := [
 
 const TG_IN_FILE := "/tmp/waifu_tg_in.txt"
 const TG_OUT_FILE := "/tmp/waifu_tg_out.txt"
+const DC_IN_FILE := "/tmp/waifu_dc_in.txt"
+const DC_OUT_FILE := "/tmp/waifu_dc_out.json"
 
 var busy := false
 var pending_followup := ""
@@ -24,6 +26,7 @@ var _obs_vision_tick := 0
 var _last_obs_app := ""
 var _tg_poll_t := 0.0
 var _tg_pending := false
+var _dc_pending := false
 var _tg_img_path := ""
 var _next_tg_auto_ms := 0
 var _rx_kind: RegEx
@@ -67,6 +70,8 @@ func ask(prompt: String) -> void:
 	var tone_note: String = sys_mon.try_parse_timer(prompt)
 	if _tg_pending:
 		tone_note += " | Channel=TELEGRAM (user sedang jauh dari laptop & chat dari HP, bukan duduk langsung di depan layar)"
+	elif _dc_pending:
+		tone_note += " | Channel=DISCORD_VC (user sedang voice call langsung denganmu di Discord dari HP; jawab singkat & akrab seperti teleponan; jika user menyuruhmu keluar VC/tutup telepon, wajib sertakan | CMD: dc:leave)"
 	if tone == "rude":
 		var m := "sad" if memory.affection < 35 else "angry"
 		memory.update_bot_state(-10, m)
@@ -98,9 +103,19 @@ func ask(prompt: String) -> void:
 
 func poll_telegram(delta: float) -> void:
 	_tg_poll_t += delta
-	if _tg_poll_t < 0.4 or busy:
+	if _tg_poll_t < 0.35 or busy:
 		return
 	_tg_poll_t = 0.0
+	if FileAccess.file_exists(DC_IN_FILE):
+		var df := FileAccess.open(DC_IN_FILE, FileAccess.READ)
+		if df != null:
+			var dp := df.get_as_text().strip_edges()
+			df.close()
+			DirAccess.remove_absolute(DC_IN_FILE)
+			if dp != "":
+				_dc_pending = true
+				ask(dp)
+				return
 	if not FileAccess.file_exists(TG_IN_FILE):
 		return
 	var f := FileAccess.open(TG_IN_FILE, FileAccess.READ)
@@ -119,14 +134,19 @@ func poll_telegram(delta: float) -> void:
 		_tg_pending = true
 		ask(prompt)
 
-func _reply_telegram(text: String) -> void:
-	if not _tg_pending:
-		return
-	_tg_pending = false
-	var f := FileAccess.open(TG_OUT_FILE, FileAccess.WRITE)
-	if f:
-		f.store_string(text)
-		f.close()
+func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc := false) -> void:
+	if _tg_pending:
+		_tg_pending = false
+		var f := FileAccess.open(TG_OUT_FILE, FileAccess.WRITE)
+		if f:
+			f.store_string(display)
+			f.close()
+	if _dc_pending:
+		_dc_pending = false
+		var df := FileAccess.open(DC_OUT_FILE, FileAccess.WRITE)
+		if df:
+			df.store_string(JSON.stringify({"display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
+			df.close()
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
@@ -172,7 +192,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 func on_llm_reply(res: Dictionary) -> void:
 	if not res["ok"]:
 		bubble_ui.show(res["display"], 8.0)
-		_reply_telegram(res["display"])
+		_reply_remote(res["display"])
 		busy = false
 		return
 
@@ -180,10 +200,13 @@ func on_llm_reply(res: Dictionary) -> void:
 	var cmd: String = res["cmd"]
 	var mood: String = res.get("mood", "happy")
 	var run_in_bg := false
+	var leave_vc := false
 	if cmd != "":
 		var idx_out := cmd.find("outfit:")
 		var idx_pose := cmd.find("pose:")
-		if idx_out != -1 or idx_pose != -1:
+		if cmd.contains("dc:leave"):
+			leave_vc = true
+		elif idx_out != -1 or idx_pose != -1:
 			if idx_out != -1:
 				var o_tok := cmd.substr(idx_out + 7).split(" ")[0].strip_edges().trim_suffix(".").trim_suffix(",").trim_suffix("\"").trim_suffix("'")
 				outfits.switch_outfit(o_tok)
@@ -198,14 +221,18 @@ func on_llm_reply(res: Dictionary) -> void:
 			run_in_bg = true
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
+	var was_dc := _dc_pending
+	var defer_remote := run_in_bg and _needs_explanation(cmd)
 	bubble_ui.show(display, 8.0)
-	_reply_telegram(display)
+	if not defer_remote:
+		_reply_remote(display, res["tts"], mood, leave_vc)
 	recent_comments.append(display.left(75))
 	if recent_comments.size() > 5:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
 	busy = false
 	avatar.trigger_reaction(2.0, mood)
-	tts_player.speak(res["tts"], 0, tts_speed, mood)
+	if not was_dc:
+		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
 		_run_bg_cmd(cmd)

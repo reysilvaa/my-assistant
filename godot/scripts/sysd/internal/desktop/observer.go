@@ -18,11 +18,10 @@ func Screenshot(outPath string) (string, int) {
 	}
 	_ = os.Remove(outPath)
 	cands := [][]string{
-		{"gnome-screenshot", "-f", outPath},
-		{"grim", outPath},
-		{"scrot", outPath},
+		{"scrot", "-o", outPath},
 		{"import", "-window", "root", outPath},
-		{"gdbus", "call", "--session", "--dest", "org.gnome.Shell.Screenshot", "--object-path", "/org/gnome/Shell/Screenshot", "--method", "org.gnome.Shell.Screenshot.Screenshot", "false", "false", outPath},
+		{"grim", outPath},
+		{"gnome-screenshot", "-f", outPath},
 	}
 	for _, c := range cands {
 		if _, err := exec.LookPath(c[0]); err != nil {
