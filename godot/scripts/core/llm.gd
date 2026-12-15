@@ -200,9 +200,9 @@ func _send() -> void:
 		var out := []
 		OS.execute("curl", PackedStringArray([
 			"-sS", "-N",
-			"--connect-timeout", "6",
+			"--connect-timeout", "5",
 			"--speed-limit", "1",
-			"--speed-time", "12",
+			"--speed-time", "7",
 			"-w", "\n__HTTP:%{http_code}",
 			"-X", "POST",
 			"-H", "Authorization: Bearer " + key,

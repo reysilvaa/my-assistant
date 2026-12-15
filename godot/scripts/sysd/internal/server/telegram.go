@@ -298,7 +298,7 @@ func askChelseaViaFile(prompt string) string {
 	if err := os.WriteFile(tgInFile, []byte(prompt), 0600); err != nil {
 		return "Gagal kirim ke Chelsea."
 	}
-	deadline := time.Now().Add(25 * time.Second)
+	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
 		if b, err := os.ReadFile(tgOutFile); err == nil {
 			_ = os.Remove(tgOutFile)

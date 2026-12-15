@@ -40,7 +40,7 @@ let listening = new Set();
 async function askChelsea(prompt) {
   try { fs.unlinkSync(DC_OUT); } catch {}
   fs.writeFileSync(DC_IN, prompt, "utf8");
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
     if (fs.existsSync(DC_OUT)) {
       const raw = fs.readFileSync(DC_OUT, "utf8").trim();
