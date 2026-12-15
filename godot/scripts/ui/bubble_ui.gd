@@ -218,7 +218,7 @@ func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelCon
 	mic_btn.add_theme_font_size_override("font_size", 10 if tiny else 13)
 	update_mic(recording, tiny)
 	input_box.add_theme_font_size_override("font_size", 10 if tiny else 13)
-	input_box.placeholder_text = "Chat..." if tiny else "Tanya waifu... (Enter)"
+	input_box.placeholder_text = "Chat..." if tiny else "Tanya Chelsea... (Enter)"
 
 	if win_ctrl.is_tiny:
 		size_btn.text = "+"
