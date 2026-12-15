@@ -110,7 +110,15 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 			if cmd == "youtube" && strings.Contains(targetURL, "/watch") {
 				EnsureYTPlaying(*tab)
 			}
-			return ReadTabSummary(*tab, targetURL, prevTitle, expectedSub, ytTitle), 0
+			summary := ReadTabSummary(*tab, targetURL, prevTitle, expectedSub, ytTitle)
+			if cmd == "search" {
+				if len(tabs) > 1 {
+					_, _ = HTTPJSON("/json/close/"+tab.ID, "GET")
+				} else {
+					_, _ = WSCall(tab.WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": "about:blank"})
+				}
+			}
+			return summary, 0
 		}
 
 		_, _ = HTTPJSON("/json/new?"+url.QueryEscape(targetURL), "PUT")
@@ -119,7 +127,15 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 			if cmd == "youtube" && strings.Contains(targetURL, "/watch") {
 				EnsureYTPlaying(newTabs[0])
 			}
-			return ReadTabSummary(newTabs[0], targetURL, "", expectedSub, ytTitle), 0
+			summary := ReadTabSummary(newTabs[0], targetURL, "", expectedSub, ytTitle)
+			if cmd == "search" {
+				if len(newTabs) > 1 {
+					_, _ = HTTPJSON("/json/close/"+newTabs[0].ID, "GET")
+				} else {
+					_, _ = WSCall(newTabs[0].WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": "about:blank"})
+				}
+			}
+			return summary, 0
 		}
 		return "Opened: " + targetURL, 0
 	}
