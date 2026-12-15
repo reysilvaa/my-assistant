@@ -10,7 +10,7 @@ const SOURCES := [
 	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY"},
 ]
 
-const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen"]
+const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen", "agnes"]
 
 var san_http: HTTPRequest
 var _san_pending_text := ""
