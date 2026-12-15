@@ -8,6 +8,7 @@ static func _store_path() -> String:
 
 var facts: Array[String] = []
 var history: Array[Dictionary] = []
+var summary := ""
 var user_mood := ""
 var bot_mood := "happy"
 var affection := 60
@@ -31,6 +32,7 @@ func load_disk() -> void:
 	for h in parsed.get("history", []):
 		if typeof(h) == TYPE_DICTIONARY and h.has("role") and h.has("content"):
 			history.append({"role": str(h["role"]), "content": str(h["content"])})
+	summary = str(parsed.get("summary", ""))
 	user_mood = str(parsed.get("user_mood", ""))
 	bot_mood = str(parsed.get("bot_mood", "happy"))
 	affection = clampi(int(parsed.get("affection", 60)), 0, 100)
@@ -42,6 +44,7 @@ func save_disk() -> void:
 	f.store_string(JSON.stringify({
 		"facts": facts,
 		"history": history,
+		"summary": summary,
 		"user_mood": user_mood,
 		"bot_mood": bot_mood,
 		"affection": affection,
@@ -88,12 +91,26 @@ func append_turn(user_msg: String, assistant_msg: String) -> void:
 		clean_user = clean_user.substr(u_idx + 7).strip_edges()
 	history.append({"role": "user", "content": clean_user})
 	history.append({"role": "assistant", "content": assistant_msg})
-	if history.size() > 24:
-		history = history.slice(history.size() - 24)
 	save_disk()
+
+func take_overflow_for_summary() -> Array[Dictionary]:
+	if history.size() <= 24:
+		return []
+	var old: Array[Dictionary] = history.slice(0, 12)
+	history = history.slice(12)
+	save_disk()
+	return old
+
+func set_summary(text: String) -> void:
+	var clean := text.strip_edges().replace("\n", " ").left(450)
+	if clean != "":
+		summary = clean
+		save_disk()
 
 func facts_prompt() -> String:
 	var out := ""
+	if summary != "":
+		out += "\n[Ringkasan obrolan lalu: " + summary + "]"
 	if not facts.is_empty():
 		out += "\n[Memori tentang user: " + "; ".join(facts) + "]"
 	if user_mood != "":

@@ -131,10 +131,10 @@ func ask_with_image(prompt: String, img_path: String) -> void:
 	if img_path != "" and FileAccess.file_exists(img_path):
 		var img := Image.load_from_file(img_path)
 		if img and not img.is_empty():
-			if img.get_width() > 960:
-				var h := int(round(img.get_height() * (960.0 / float(img.get_width()))))
-				img.resize(960, h, Image.INTERPOLATE_BILINEAR)
-			var jpg := img.save_jpg_to_buffer(0.75)
+			if img.get_width() > 640:
+				var h := int(round(img.get_height() * (640.0 / float(img.get_width()))))
+				img.resize(640, h, Image.INTERPOLATE_BILINEAR)
+			var jpg := img.save_jpg_to_buffer(0.65)
 			if jpg.size() > 0:
 				pending_image_b64 = Marshalls.raw_to_base64(jpg)
 	model_idx = sticky_idx
@@ -382,9 +382,55 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 
 	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
 		memory.append_turn(pending_prompt, LLMParser.strip_history_tags(text))
+		var overflow := memory.take_overflow_for_summary()
+		if not overflow.is_empty():
+			_summarize_async(overflow)
 
 	AppLogger.write("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
 	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})
+
+func _summarize_async(old_turns: Array[Dictionary]) -> void:
+	if providers.is_empty():
+		return
+	var prov: Dictionary = providers[sticky_idx % providers.size()]
+	var key := _pick_key(prov["key_env"])
+	if key == "":
+		return
+	var lines := PackedStringArray()
+	if memory.summary != "":
+		lines.append("Ringkasan sebelumnya: " + memory.summary)
+	for h in old_turns:
+		lines.append("%s: %s" % [h["role"], str(h["content"]).left(140)])
+	var body := JSON.stringify({
+		"model": prov["model"],
+		"max_tokens": 160,
+		"messages": [
+			{"role": "system", "content": "Ringkas percakapan berikut jadi 2-3 kalimat padat bahasa Indonesia (topik penting, emosi, rencana). Tanpa format lain."},
+			{"role": "user", "content": "\n".join(lines)},
+		],
+	})
+	var req_url: String = prov["url"]
+	WorkerThreadPool.add_task(func():
+		var out := []
+		var code := OS.execute("curl", PackedStringArray([
+			"-fsS", "--max-time", "12", "-X", "POST",
+			"-H", "Authorization: Bearer " + key,
+			"-H", "Content-Type: application/json",
+			"-d", body, req_url,
+		]), out)
+		if code != 0:
+			return
+		var parsed = JSON.parse_string("".join(out))
+		if typeof(parsed) == TYPE_DICTIONARY and parsed.has("choices") and parsed["choices"].size() > 0:
+			var raw_c = parsed["choices"][0]["message"].get("content")
+			if raw_c != null:
+				call_deferred("_on_summary_done", LLMParser.strip_think(str(raw_c)))
+	)
+
+func _on_summary_done(summary_text: String) -> void:
+	if summary_text != "":
+		memory.set_summary(summary_text)
+		AppLogger.write("MEMORY", "summary=%s" % summary_text.left(120))
 
 static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 	var c := cmd.strip_edges()
@@ -397,7 +443,7 @@ static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 		return true
 	if c.contains("browse.sh ") or c.begins_with("pactl set-sink-"):
 		return true
-	for flag in ["observe.sh --open", "observe.sh --minimize-all", "observe.sh --sleep"]:
+	for flag in ["observe.sh --open", "observe.sh --minimize-all", "observe.sh --sleep", "observe.sh --tg-"]:
 		if c.contains(flag):
 			return true
 	return false

@@ -11,12 +11,21 @@ const COMMENT_ANGLES := [
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
+const TG_IN_FILE := "/tmp/waifu_tg_in.txt"
+const TG_OUT_FILE := "/tmp/waifu_tg_out.txt"
+
 var busy := false
 var pending_followup := ""
 var cmd_retries := 0
 var recent_comments: Array[String] = []
 var angle_idx := 0
 var last_ai_ms := 0
+var _obs_vision_tick := 0
+var _last_obs_app := ""
+var _tg_poll_t := 0.0
+var _tg_pending := false
+var _tg_img_path := ""
+var _next_tg_auto_ms := 0
 var _rx_kind: RegEx
 var _rx_vision: RegEx
 
@@ -56,6 +65,8 @@ func ask(prompt: String) -> void:
 	memory.ignored_count = 0
 	var tone := _classify_user_tone(prompt)
 	var tone_note: String = sys_mon.try_parse_timer(prompt)
+	if _tg_pending:
+		tone_note += " | Channel=TELEGRAM (user sedang jauh dari laptop & chat dari HP, bukan duduk langsung di depan layar)"
 	if tone == "rude":
 		var m := "sad" if memory.affection < 35 else "angry"
 		memory.update_bot_state(-10, m)
@@ -75,11 +86,47 @@ func ask(prompt: String) -> void:
 	var want_vision := _rx_vision.search(prompt) != null
 	observer.snapshot_async(func(ctx: String):
 		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
-		if want_vision:
+		if _tg_img_path != "":
+			var p := _tg_img_path
+			_tg_img_path = ""
+			llm.ask_with_image(full_p, p)
+		elif want_vision:
 			_ask_with_screenshot(full_p)
 		else:
 			llm.ask(full_p)
 	)
+
+func poll_telegram(delta: float) -> void:
+	_tg_poll_t += delta
+	if _tg_poll_t < 0.4 or busy:
+		return
+	_tg_poll_t = 0.0
+	if not FileAccess.file_exists(TG_IN_FILE):
+		return
+	var f := FileAccess.open(TG_IN_FILE, FileAccess.READ)
+	if f == null:
+		return
+	var prompt := f.get_as_text().strip_edges()
+	f.close()
+	DirAccess.remove_absolute(TG_IN_FILE)
+	if prompt != "":
+		_tg_img_path = ""
+		if prompt.begins_with("[IMG:"):
+			var end_idx := prompt.find("]")
+			if end_idx != -1:
+				_tg_img_path = prompt.substr(5, end_idx - 5).strip_edges()
+				prompt = prompt.substr(end_idx + 1).strip_edges()
+		_tg_pending = true
+		ask(prompt)
+
+func _reply_telegram(text: String) -> void:
+	if not _tg_pending:
+		return
+	_tg_pending = false
+	var f := FileAccess.open(TG_OUT_FILE, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
@@ -96,12 +143,36 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		avatar.trigger_pose("knock_glass", 2.8)
 		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
-	AppLogger.write("OBSERVER", "ignored=%d ctx=%s" % [memory.ignored_count, ctx.replace("\n", " ")])
-	ask("[SYSTEM: Konteks layar: %s%s. Gaya kali ini: %s. Balas 1 kalimat singkat segar & ekspresif, DILARANG klise 'Lagi serius/santai di...' atau 'Semangat ya', DILARANG huruf Latin di sisi Jepang. Boleh sesekali ambil inisiatif aman pakai | CMD: (browse.sh, observe.sh --open/--minimize-all, pactl, pose:, outfit:), JANGAN tutup Antigravity IDE.]" % [ctx, avoid, angle])
+	var now_ms := Time.get_ticks_msec()
+	if _next_tg_auto_ms == 0:
+		_next_tg_auto_ms = now_ms + randi_range(300000, 720000)  # first random ping 5-12m after start
+	elif now_ms >= _next_tg_auto_ms:
+		_next_tg_auto_ms = now_ms + randi_range(720000, 1500000)  # next random ping 12-25m
+		var tg_acts := [
+			"tiba-tiba kangen & kirim selfie lucu ke Telegram user pakai | CMD: %s/observe.sh --tg-selfie \"<caption singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
+			"tiba-tiba kirim Voice Note (VN) suara manja/ceria ke Telegram user pakai | CMD: %s/observe.sh --tg-vn cute \"<teks_jepang_kana>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
+			"iseng fotoin layar laptop + lapor kondisi ke Telegram user pakai | CMD: %s/observe.sh --tg-screen \"<caption singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
+			"tiba-tiba chat perhatian/kangen ke Telegram user pakai | CMD: %s/observe.sh --tg-msg \"<pesan singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
+		]
+		angle = tg_acts[randi() % tg_acts.size()]
+	var cur_app := ctx.substr(4).split("|")[0].strip_edges() if ctx.begins_with("App=") else ""
+	_obs_vision_tick += 1
+	var want_vision := (_obs_vision_tick % 3 == 0) or (cur_app != "" and cur_app != _last_obs_app)
+	_last_obs_app = cur_app
+	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
+	var obs_prompt := "[SYSTEM: Konteks layar: %s%s. Gaya kali ini: %s. Balas 1 kalimat singkat segar & ekspresif, DILARANG klise 'Lagi serius/santai di...' atau 'Semangat ya', DILARANG huruf Latin di sisi Jepang. Boleh sesekali ambil inisiatif aman pakai | CMD: (browse.sh, observe.sh --open/--minimize-all, pactl, pose:, outfit:), JANGAN tutup Antigravity IDE.]" % [ctx, avoid, angle]
+	if want_vision:
+		busy = true
+		last_ai_ms = Time.get_ticks_msec()
+		bubble_ui.show("Thinking...", 15.0)
+		_ask_with_screenshot(obs_prompt)
+	else:
+		ask(obs_prompt)
 
 func on_llm_reply(res: Dictionary) -> void:
 	if not res["ok"]:
 		bubble_ui.show(res["display"], 8.0)
+		_reply_telegram(res["display"])
 		busy = false
 		return
 
@@ -128,6 +199,7 @@ func on_llm_reply(res: Dictionary) -> void:
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
 	bubble_ui.show(display, 8.0)
+	_reply_telegram(display)
 	recent_comments.append(display.left(75))
 	if recent_comments.size() > 5:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
@@ -139,6 +211,7 @@ func on_llm_reply(res: Dictionary) -> void:
 		_run_bg_cmd(cmd)
 
 func _run_bg_cmd(cmd: String) -> void:
+	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
 	var is_yt := cmd.contains("browse.sh youtube")
 	var summon_kw := "YouTube" if is_yt else ("Brave" if cmd.contains("browse.sh") else "")
@@ -148,7 +221,13 @@ func _run_bg_cmd(cmd: String) -> void:
 		var parts := cmd.split("--open", false, 1)
 		if parts.size() > 1:
 			summon_kw = parts[1].strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("'").trim_suffix("'")
-	if wants_summon:
+	if is_selfie:
+		bubble_ui.hide("selfie")
+		var sp := avatar.trigger_selfie_pose(2.8)
+		AppLogger.write("POSE", "selfie pose=%s" % sp)
+		_capture_selfie_and_send(cmd)
+		return
+	elif wants_summon:
 		AppLogger.write("POSE", "clap_summon keyword=%s dance=%s" % [summon_kw, str(is_yt)])
 		avatar.trigger_pose("clap_summon", 2.4)
 	WorkerThreadPool.add_task(func():
@@ -166,6 +245,33 @@ func _run_bg_cmd(cmd: String) -> void:
 				on_music_dance.call_deferred()
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
 			Callable(self, "_on_cmd_result").call_deferred(cmd, r["ok"], int(r.get("code", -1)), r["output"])
+	)
+
+func _capture_selfie_and_send(cmd: String) -> void:
+	var ui_root := bubble_ui.bubble_panel.get_parent() as Control
+	var tree := ui_root.get_tree() if ui_root else null
+	if tree == null:
+		return
+	await tree.create_timer(0.65).timeout
+	var vp := ui_root.get_viewport()
+	ui_root.visible = false
+	await RenderingServer.frame_post_draw
+	var fg := vp.get_texture().get_image()
+	ui_root.visible = true
+	if fg and not fg.is_empty():
+		fg.convert(Image.FORMAT_RGBA8)
+		var palette := [
+			Color("#FFE5EC"), Color("#E0F4FF"), Color("#EDE7F6"), Color("#FFF3D6"),
+			Color("#E2F6E9"), Color("#FCE4EC"), Color("#E8EAF6"), Color("#FFF0E5"),
+			Color("#DDF3F5"), Color("#F5F0FF"),
+		]
+		var bg := Image.create_empty(fg.get_width(), fg.get_height(), false, Image.FORMAT_RGBA8)
+		bg.fill(palette[randi() % palette.size()])
+		bg.blend_rect(fg, Rect2i(Vector2i.ZERO, fg.get_size()), Vector2i.ZERO)
+		bg.save_png("/tmp/waifu_tg_selfie.png")
+	WorkerThreadPool.add_task(func():
+		var r := Executor.run(cmd)
+		AppLogger.write("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
 	)
 
 func _ask_with_screenshot(full_p: String) -> void:

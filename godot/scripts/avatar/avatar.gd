@@ -81,7 +81,7 @@ func _pick_action(talking: bool) -> void:
 		_: action_dur = rng.randf_range(4.5, 7.5)
 
 func is_moving() -> bool:
-	return swap_state != "" or action_name in [
+	return swap_state != "" or action_name.begins_with("selfie_") or action_name in [
 		"wave_greet", "music_sway", "dance", "jump_cheer", "talk_gentle",
 		"touch_glass", "knock_glass", "clap_summon", "walk_side", "headpat", "cheek_poke", "tickle"
 	]
@@ -216,6 +216,15 @@ func trigger_pose(pose_name: String, dur := 3.5) -> void:
 	_sfx_stage = 0
 	walk_dir = 1.0 if pose_name == "walk_side" else 0.0
 
+func trigger_selfie_pose(dur := 2.8) -> String:
+	var poses := ["selfie_peace", "selfie_double_peace", "selfie_cheek", "selfie_wink_wave"]
+	var exprs := ["wink_l", "wink_r", "cheeky"]
+	var p: String = poses[rng.randi() % poses.size()]
+	set_mood("happy")
+	trigger_pose(p, dur)
+	face.trigger_micro(exprs[rng.randi() % exprs.size()], dur)
+	return p
+
 func set_mood(mood: String) -> void:
 	if mood in ["shy", "tease"]:
 		active_mood = mood
@@ -257,6 +266,10 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 		target_z = model_height * 0.36
 	elif action_name == "headpat":
 		target_z = model_height * 0.14
+	elif action_name.begins_with("selfie_"):
+		target_z = model_height * 0.72
+		target_y = base_y - model_height * 0.15
+		target_yaw = 0.06 if action_name in ["selfie_peace", "selfie_cheek"] else -0.06
 	elif action_name == "clap_summon":
 		var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
 		var hop1 := sin(clampf((p - 0.20) / 0.16, 0.0, 1.0) * PI)
@@ -301,13 +314,14 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 		target_yaw = sin(t * 1.7) * 0.055
 
 	if root:
-		root.position.x = lerpf(root.position.x, target_x, min(1.0, delta * 5.0))
-		root.position.y = lerpf(root.position.y, target_y, min(1.0, delta * 5.0))
-		root.position.z = lerpf(root.position.z, target_z, min(1.0, delta * 5.0))
-		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 4.0))
+		var root_dt: float = min(1.0, delta * (10.0 if action_name.begins_with("selfie_") else 5.0))
+		root.position.x = lerpf(root.position.x, target_x, root_dt)
+		root.position.y = lerpf(root.position.y, target_y, root_dt)
+		root.position.z = lerpf(root.position.z, target_z, root_dt)
+		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 5.0))
 
 	if skeleton:
-		var fast_pose := action_name in ["clap_summon", "dance", "jump_cheer", "knock_glass"]
+		var fast_pose := action_name.begins_with("selfie_") or action_name in ["clap_summon", "dance", "jump_cheer", "knock_glass"]
 		var dt_core: float = min(1.0, delta * (5.2 if fast_pose else 3.0))
 		var dt_arm: float = min(1.0, delta * (11.0 if action_name == "clap_summon" else (5.2 if fast_pose else 2.6)))
 		var dt_head: float = min(1.0, delta * (5.5 if fast_pose else 4.2))

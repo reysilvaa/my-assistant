@@ -39,6 +39,14 @@ func RunObserve(args []string) (string, int) {
 		return desktop.MinimizeAll()
 	case "--sleep":
 		return desktop.SleepLaptop()
+	case "--tg-msg":
+		return SendTelegramText(strings.Join(args[1:], " "))
+	case "--tg-screen":
+		return SendTelegramScreen(strings.Join(args[1:], " "))
+	case "--tg-selfie":
+		return SendTelegramSelfie(strings.Join(args[1:], " "))
+	case "--tg-vn":
+		return SendTelegramVoice(args[1:])
 	case "--duck":
 		return desktop.DuckAudio()
 	case "--unduck":
@@ -55,6 +63,7 @@ func RunBrowse(args []string) (string, int) {
 }
 
 func StartDaemon(addr string) error {
+	go startTelegramBridge()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
