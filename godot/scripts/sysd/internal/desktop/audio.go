@@ -1,43 +1,74 @@
 package desktop
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
+
+const duckStateFile = "/tmp/waifu_duck_vols.json"
 
 var (
 	duckMu    sync.Mutex
-	savedVols = map[string]string{}
+	duckTimer *time.Timer
 	rxStream  = regexp.MustCompile(`^\s*(\d+)\.\s+(.+?)\s*$`)
 )
+
+func loadSavedVols() map[string]string {
+	m := map[string]string{}
+	b, err := os.ReadFile(duckStateFile)
+	if err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func saveVols(m map[string]string) {
+	if len(m) == 0 {
+		_ = os.Remove(duckStateFile)
+		return
+	}
+	if b, err := json.Marshal(m); err == nil {
+		_ = os.WriteFile(duckStateFile, b, 0600)
+	}
+}
 
 func DuckAudio() (string, int) {
 	duckMu.Lock()
 	defer duckMu.Unlock()
 
+	saved := loadSavedVols()
 	for _, st := range listOtherAudioStreams() {
-		if _, exists := savedVols[st.id]; !exists {
+		if _, exists := saved[st.id]; !exists {
 			if vol, ok := getStreamVolume(st.id); ok {
-				savedVols[st.id] = vol
+				if v, err := strconv.ParseFloat(vol, 64); err == nil && v > 0.30 {
+					saved[st.id] = vol
+				}
 			}
 		}
-		if origStr, ok := savedVols[st.id]; ok {
-			if orig, err := strconv.ParseFloat(origStr, 64); err == nil && orig > 0.05 {
-				target := orig * 0.25
-				if target > 0.25 {
-					target = 0.25
-				}
-				if target < 0.05 {
-					target = 0.05
+		if origStr, ok := saved[st.id]; ok {
+			if orig, err := strconv.ParseFloat(origStr, 64); err == nil && orig > 0.40 {
+				target := orig * 0.72
+				if target < 0.55 {
+					target = 0.55
 				}
 				_ = exec.Command("wpctl", "set-volume", st.id, fmt.Sprintf("%.2f", target)).Run()
 			}
 		}
 	}
+	saveVols(saved)
+	if duckTimer != nil {
+		duckTimer.Stop()
+	}
+	duckTimer = time.AfterFunc(25*time.Second, func() {
+		UnduckAudio()
+	})
 	return "ducked", 0
 }
 
@@ -45,10 +76,15 @@ func UnduckAudio() (string, int) {
 	duckMu.Lock()
 	defer duckMu.Unlock()
 
-	for id, orig := range savedVols {
+	if duckTimer != nil {
+		duckTimer.Stop()
+		duckTimer = nil
+	}
+	saved := loadSavedVols()
+	for id, orig := range saved {
 		_ = exec.Command("wpctl", "set-volume", id, orig).Run()
 	}
-	savedVols = map[string]string{}
+	saveVols(nil)
 	return "unducked", 0
 }
 

@@ -7,8 +7,71 @@ var music_poll_t := 0.0
 var music_polling := false
 var bat_poll_t := 0.0
 var last_bat_status := ""
+var last_bat_cap := 100
 var low_bat_warned := false
 var _rx_timer: RegEx
+var perf_poll_t := 0.0
+var base_tier := 1  # 0=low, 1=mid, 2=high
+var cur_tier := -1
+var active_fps := 24
+var idle_fps := 10
+var _vp: Viewport
+
+func init_perf(vp: Viewport) -> void:
+	_vp = vp
+	var cores := maxi(1, OS.get_processor_count())
+	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	var is_sw := gpu.contains("llvmpipe") or gpu.contains("swiftshader") or gpu.contains("software")
+	var is_dgpu := gpu.contains("nvidia") or gpu.contains("geforce") or gpu.contains("rtx") or gpu.contains("gtx") or gpu.contains("radeon rx")
+	if is_sw or cores <= 4:
+		base_tier = 0
+	elif is_dgpu and cores >= 8:
+		base_tier = 2
+	elif cores >= 12:
+		base_tier = 2
+	else:
+		base_tier = 1
+	_apply_tier(base_tier, "init(cores=%d,gpu=%s)" % [cores, gpu.left(28)])
+
+func _apply_tier(tier: int, reason: String) -> void:
+	tier = clampi(tier, 0, 2)
+	if tier == cur_tier:
+		return
+	cur_tier = tier
+	match tier:
+		0:
+			active_fps = 18
+			idle_fps = 8
+			if _vp:
+				_vp.scaling_3d_scale = 0.72
+				_vp.msaa_3d = Viewport.MSAA_DISABLED
+		1:
+			active_fps = 24
+			idle_fps = 10
+			if _vp:
+				_vp.scaling_3d_scale = 0.85
+				_vp.msaa_3d = Viewport.MSAA_DISABLED
+		2:
+			active_fps = 30
+			idle_fps = 15
+			if _vp:
+				_vp.scaling_3d_scale = 1.0
+				_vp.msaa_3d = Viewport.MSAA_2X
+	AppLogger.write("PERF", "tier=%d fps=%d/%d reason=%s" % [cur_tier, active_fps, idle_fps, reason])
+
+func _check_perf() -> void:
+	var line := _read_sysfs_line("/proc/loadavg")
+	var load1 := float(line.split(" ")[0]) if line != "" else 0.0
+	var ratio := load1 / float(maxi(1, OS.get_processor_count()))
+	var on_low_bat := last_bat_status == "Discharging" and last_bat_cap <= 25
+	var target := base_tier
+	if on_low_bat or ratio >= 0.85:
+		target = maxi(0, base_tier - 1)
+	elif ratio < 0.50:
+		target = base_tier
+	else:
+		return
+	_apply_tier(target, "load=%.2f bat=%d%%" % [ratio, last_bat_cap])
 
 func tick(delta: float, can_poll_music: bool, on_timer_done: Callable, on_music: Callable, on_low_bat: Callable, on_charging: Callable) -> void:
 	for i in range(active_timers.size() - 1, -1, -1):
@@ -33,6 +96,11 @@ func tick(delta: float, can_poll_music: bool, on_timer_done: Callable, on_music:
 	if bat_poll_t >= 30.0:
 		bat_poll_t = 0.0
 		_check_battery(on_low_bat, on_charging)
+
+	perf_poll_t += delta
+	if perf_poll_t >= 6.0:
+		perf_poll_t = 0.0
+		_check_perf()
 
 func try_parse_timer(text: String) -> String:
 	var low := text.to_lower()
@@ -84,6 +152,7 @@ func _check_battery(on_low_bat: Callable, on_charging: Callable) -> void:
 			break
 	if cap < 0 or st == "":
 		return
+	last_bat_cap = cap
 	if st != last_bat_status:
 		AppLogger.write("BATTERY", "status=%s cap=%d%%" % [st, cap])
 	if st == "Discharging" and cap <= 20 and not low_bat_warned:

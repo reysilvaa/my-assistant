@@ -8,6 +8,8 @@ var bone_ids := {}
 var bone_rest := {}
 var bone_inv_rest := {}
 var finger_groups := {"L": {}, "R": {}}
+var _last_hand_shape := {"L": "", "R": ""}
+var _hand_settle := {"L": 0, "R": 0}
 var blend_targets := {
 	"blink": [], "blink_l": [], "blink_r": [], "joy_l": [], "joy_r": [],
 	"happy": [], "sad": [], "angry": [], "surprised": [], "relaxed": [],
@@ -733,17 +735,22 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 			* Quaternion((inv * Vector3.UP).normalized(), -s * wa)
 		skeleton.set_bone_pose_rotation(h_idx, skeleton.get_bone_pose_rotation(h_idx).slerp(q_h, weight))
 
-	# Per-finger hand shapes (relaxed, open, fist, point, peace, scratch, soft_cup)
-	var curls: Array = HAND_SHAPES.get(shape_name, HAND_SHAPES["relaxed"])
-	var fnames := ["Index", "Middle", "Ring", "Little", "Thumb"]
-	for fi in fnames.size():
-		var c: float = curls[fi]
-		var axis := Vector3.UP if fi == 4 else Vector3.BACK
-		var scale := 0.55 if fi == 4 else 1.0
-		for b_idx in finger_groups[side_key][fnames[fi]]:
-			var inv: Basis = bone_inv_rest[b_idx]
-			var q_f: Quaternion = bone_rest[b_idx] * Quaternion((inv * axis).normalized(), -s * c * scale)
-			skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, weight))
+	# Per-finger hand shapes — skip once settled so we don't slerp 30 finger bones every frame
+	if _last_hand_shape[side_key] != shape_name:
+		_last_hand_shape[side_key] = shape_name
+		_hand_settle[side_key] = 14
+	if _hand_settle[side_key] > 0:
+		_hand_settle[side_key] -= 1
+		var curls: Array = HAND_SHAPES.get(shape_name, HAND_SHAPES["relaxed"])
+		var fnames := ["Index", "Middle", "Ring", "Little", "Thumb"]
+		for fi in fnames.size():
+			var c: float = curls[fi]
+			var axis := Vector3.UP if fi == 4 else Vector3.BACK
+			var scale := 0.55 if fi == 4 else 1.0
+			for b_idx in finger_groups[side_key][fnames[fi]]:
+				var inv: Basis = bone_inv_rest[b_idx]
+				var q_f: Quaternion = bone_rest[b_idx] * Quaternion((inv * axis).normalized(), -s * c * scale)
+				skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, weight))
 
 func _pose_legs(p: Array, weight: float) -> void:
 	_look_bone("LeftUpperLeg", 0.0, p[0], 0.0, weight)

@@ -3,9 +3,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 set -a
 [ -f "$ROOT_DIR/.env" ] && . "$ROOT_DIR/.env"
 set +a
+[ -x "$ROOT_DIR/godot/scripts/system/sysd" ] && "$ROOT_DIR/godot/scripts/system/sysd" --unduck >/dev/null 2>&1 || true
 pkill -f "godot --path $ROOT_DIR/godot" 2>/dev/null || true
 pkill -f "$ROOT_DIR/godot/scripts/audio/piper_daemon.py" 2>/dev/null || true
 pkill -f "$ROOT_DIR/godot/scripts/system/sysd" 2>/dev/null || true
+sleep 0.3
 TTS_PY="$HOME/.local/share/voicevox_core/venv/bin/python"
 [ -x "$TTS_PY" ] || TTS_PY="$HOME/.local/share/pipx/venvs/piper-tts/bin/python"
 nohup "$TTS_PY" "$ROOT_DIR/godot/scripts/audio/piper_daemon.py" </dev/null >/dev/null 2>&1 &

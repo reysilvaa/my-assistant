@@ -51,6 +51,7 @@ func _ready() -> void:
 	win_ctrl.apply_wm_hints()
 
 	bubble_ui.setup(bubble_panel, bubble_label, input_box, mic_btn, bottom_bar)
+	sys_mon.init_perf(get_viewport())
 	tts_player.setup(player, voice, bubble_ui.extend, bubble_ui.sync_audio_chunk)
 	outfits.setup(avatar, memory, settings_ui, bubble_ui, tts_player)
 	router.setup(llm, memory, avatar, observer, sys_mon, outfits, bubble_ui, tts_player, player, _start_music_dance)
@@ -100,7 +101,7 @@ func _toggle_settings() -> void:
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, settings_ui.panel.visible)
 
 func _process(delta: float) -> void:
-	Engine.max_fps = 30 if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or (settings_ui.panel and settings_ui.panel.visible)) else 12
+	Engine.max_fps = sys_mon.active_fps if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or (settings_ui.panel and settings_ui.panel.visible)) else sys_mon.idle_fps
 	avatar.update(delta, get_viewport(), player.playing)
 	if avatar.action_name != _last_action or avatar.active_mood != _last_mood:
 		_last_action = avatar.action_name

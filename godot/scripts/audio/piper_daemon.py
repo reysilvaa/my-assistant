@@ -10,9 +10,14 @@ import urllib.parse
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-CPU_THREADS = min(4, os.cpu_count() or 4)
+_CORES = os.cpu_count() or 4
+CPU_THREADS = 2 if _CORES <= 4 else (3 if _CORES <= 8 else 4)
 os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", str(CPU_THREADS))
+try:
+    os.nice(10)
+except OSError:
+    pass
 
 HOME = os.path.expanduser("~")
 CACHE_DIR = os.path.join(HOME, ".cache", "anime-assist", "tts")
@@ -111,7 +116,7 @@ def _cache_path(text: str, speed: float) -> str:
 
 
 def _prewarm() -> None:
-    if BACKEND != "voicevox" or vv_syn is None:
+    if BACKEND != "voicevox" or vv_syn is None or os.environ.get("VOICEVOX_PREWARM") != "1":
         return
     for phrase in PREWARM_PHRASES:
         p = _cache_path(phrase, VV_SPEED)
