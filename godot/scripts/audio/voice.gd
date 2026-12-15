@@ -66,7 +66,7 @@ func transcribe_async(wav_path: String, on_done: Callable, delay_ms := 0) -> voi
 		var whisper_bin := home + "/.local/bin/whisper-cli"
 		var model_path := home + "/.local/share/whisper.cpp/models/ggml-base.bin"
 		var out := []
-		OS.execute(whisper_bin, PackedStringArray(["-m", model_path, "-l", "auto", "-t", "4", "-bo", "1", "-bs", "1", "-np", "--prompt", "Bahasa Indonesia, 日本語", "-nt", "-f", wav_path]), out)
+		OS.execute(whisper_bin, PackedStringArray(["-m", model_path, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav_path]), out)
 		var txt := _clean_transcript("".join(out))
 		on_done.call_deferred(txt)
 	)

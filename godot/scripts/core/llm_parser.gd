@@ -22,7 +22,7 @@ static func _ensure_rx() -> void:
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
 	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
-	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
+	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|nutup|beres(?:in|kan)?|bersih(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
 
 static func strip_think(s: String) -> String:
 	_ensure_rx()

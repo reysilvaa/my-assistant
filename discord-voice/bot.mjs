@@ -107,8 +107,8 @@ async function handleSpeech(pcmBuf) {
       "-ar", "16000", "-ac", "1", wavPath,
     ]);
     const { stdout } = await execFileAsync(WHISPER_BIN, [
-      "-m", WHISPER_MODEL, "-l", "auto", "-t", "4", "-bo", "1", "-bs", "1",
-      "-np", "--prompt", "Bahasa Indonesia, 日本語", "-nt", "-f", wavPath,
+      "-m", WHISPER_MODEL, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1",
+      "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wavPath,
     ]);
     const txt = stdout.trim();
     if (!txt || txt.includes("[BLANK_AUDIO]") || txt.length < 3 || /^(Bahasa\s+)?Indonesia,?\s*日本語$/i.test(txt)) return;

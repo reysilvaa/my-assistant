@@ -280,8 +280,8 @@ func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 	out, err := exec.Command(
 		home+"/.local/bin/whisper-cli",
 		"-m", home+"/.local/share/whisper.cpp/models/ggml-base.bin",
-		"-l", "auto", "-t", "4", "-bo", "1", "-bs", "1", "-np",
-		"--prompt", "Bahasa Indonesia, 日本語", "-nt", "-f", wav,
+		"-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np",
+		"--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav,
 	).Output()
 	if err != nil {
 		return ""
