@@ -4,10 +4,11 @@ const AppLogger := preload("res://scripts/core/logger.gd")
 
 const COMMENT_ANGLES := [
 	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
-	"godaan usil/playful ringan soal kecepatan ketikan atau gerak kursornya (tanpa bertanya)",
-	"inisiatif spontan di laptopmu sendiri: boleh putar/ganti lagu, joget/pose, atau minimize-all kalau user capek (pakai | CMD: jika mau bertindak)",
-	"celetukan perhatian singkat soal minum air, peregangan, atau kondisi laptop (tanpa bertanya)",
-	"reaksi spontan soal lagu/tab browser atau perpindahan aplikasinya di Flow (tanpa bertanya)",
+	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: browse.sh youtube \"<lagu baru>\" atau ganti pose joget",
+	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ganti baju sendiri pakai | CMD: outfit:next atau pose:touch_glass",
+	"inisiatif perhatian penjaga rumah: kalau sudah larut/lama fokus boleh kirim notifikasi | CMD: notify-send \"Chelsea\" \"...\" atau | CMD: observe.sh --minimize-all biar user minum air & istirahat mata",
+	"inisiatif bersih-bersih laptop: kalau RAM tinggi/tab numpuk boleh cek | CMD: free -h atau rapikan tab/app boros (JANGAN tutup Antigravity atau Callin?)",
+	"inisiatif rasa ingin tahu: boleh cari 1 fakta unik/cuaca/info menarik pakai | CMD: browse.sh search \"<topik>\" (tab auto-close) atau beri reaksi segar soal aktivitas di Flow",
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
@@ -180,7 +181,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	var want_vision := (_obs_vision_tick % 3 == 0) or (cur_app != "" and cur_app != _last_obs_app)
 	_last_obs_app = cur_app
 	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
-	var obs_prompt := "[SYSTEM: Konteks layar: %s%s. Gaya kali ini: %s. Balas 1 kalimat singkat segar & ekspresif, DILARANG klise 'Lagi serius/santai di...' atau 'Semangat ya', DILARANG huruf Latin di sisi Jepang. Boleh sesekali ambil inisiatif aman pakai | CMD: (browse.sh, observe.sh --open/--minimize-all, pactl, pose:, outfit:), JANGAN tutup Antigravity IDE.]" % [ctx, avoid, angle]
+	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all/--tg-selfie/--tg-vn/--tg-msg, notify-send, pactl, pose:, outfit:, free -h/df -h/uptime). NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle]
 	if want_vision:
 		busy = true
 		last_ai_ms = Time.get_ticks_msec()

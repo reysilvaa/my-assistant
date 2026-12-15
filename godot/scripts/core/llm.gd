@@ -444,11 +444,14 @@ static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n"]:
 		if c.contains(bad):
 			return false
-	if c.begins_with("outfit:") or c.begins_with("pose:"):
+	if c.begins_with("outfit:") or c.begins_with("pose:") or c.begins_with("dc:"):
 		return true
-	if c.contains("browse.sh ") or c.begins_with("pactl set-sink-"):
+	if c.contains("browse.sh ") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true
-	for flag in ["observe.sh --open", "observe.sh --minimize-all", "observe.sh --sleep", "observe.sh --tg-"]:
+	for flag in ["observe.sh --open", "observe.sh --close", "observe.sh --minimize-all", "observe.sh --sleep", "observe.sh --tg-"]:
 		if c.contains(flag):
+			return true
+	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi"]:
+		if c == ro or c.begins_with(ro + " "):
 			return true
 	return false
