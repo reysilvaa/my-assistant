@@ -11,10 +11,6 @@ const SOURCES := [
 
 const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen"]
 
-static func _root_dir() -> String:
-	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
-
-var http: HTTPRequest
 var san_http: HTTPRequest
 var _san_pending_text := ""
 var _san_pending_model := ""
@@ -55,15 +51,12 @@ func _init() -> void:
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
 	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
 
-func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
-	http = req_node
-	http.timeout = 18.0
+func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	memory = mem
 	on_reply = callback
-	http.request_completed.connect(_on_http_done)
 	san_http = HTTPRequest.new()
 	san_http.timeout = 3.0
-	req_node.get_parent().add_child(san_http)
+	parent_node.add_child(san_http)
 	san_http.request_completed.connect(_on_sanitize_done)
 	discover_models_async()
 
@@ -126,7 +119,7 @@ func _on_models_discovered(found: Array[Dictionary]) -> void:
 	if not found.is_empty():
 		providers = found
 		sticky_idx = 0
-		write_log("MODELS", "discovered=%d first=%s" % [providers.size(), providers[0]["model"]])
+		AppLogger.write("MODELS", "discovered=%d first=%s" % [providers.size(), providers[0]["model"]])
 	if _pending_send:
 		_pending_send = false
 		if providers.is_empty():
@@ -164,7 +157,7 @@ func ask_with_image(prompt: String, img_path: String) -> void:
 	_send()
 
 func _load_system_prompt() -> String:
-	var prompt_path := _root_dir().path_join("prompt.txt")
+	var prompt_path := AppLogger.root_dir().path_join("prompt.txt")
 	if FileAccess.file_exists(prompt_path):
 		var mtime := FileAccess.get_modified_time(prompt_path)
 		if _cached_prompt != "" and mtime == _cached_prompt_mtime:
@@ -255,7 +248,7 @@ func _load_env(name: String) -> String:
 		return val
 	if not _env_loaded:
 		_env_loaded = true
-		var env_path := _root_dir().path_join(".env")
+		var env_path := AppLogger.root_dir().path_join(".env")
 		if FileAccess.file_exists(env_path):
 			var f := FileAccess.open(env_path, FileAccess.READ)
 			if f:
@@ -267,10 +260,7 @@ func _load_env(name: String) -> String:
 						var v := s.substr(eq + 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
 						_env_cache[k] = v
 				f.close()
-	return str(_env_cache.get(name, _env_cache.get("HOWTOCODE_API_KEY", "")))
-
-static func write_log(tag: String, msg: String) -> void:
-	AppLogger.write(tag, msg)
+	return str(_env_cache.get(name, ""))
 
 func _strip_think(s: String) -> String:
 	var out := _rx_think.sub(s, "", true)
@@ -312,20 +302,11 @@ func _on_stream_done(raw_out: String) -> void:
 				text = str(raw_c).strip_edges() if raw_c != null else ""
 	_handle_llm_result(code, text)
 
-func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	var text := ""
-	if code == 200:
-		var json = JSON.parse_string(body.get_string_from_utf8())
-		if typeof(json) == TYPE_DICTIONARY and json.has("choices") and json["choices"].size() > 0:
-			var raw_c = json["choices"][0]["message"].get("content")
-			text = str(raw_c).strip_edges() if raw_c != null else ""
-	_handle_llm_result(code, text)
-
 func _handle_llm_result(code: int, text: String) -> void:
 
 	var cur_model: String = providers[model_idx]["model"] if model_idx < providers.size() else "unknown"
 	var cur_prov: String = str(providers[model_idx]["url"]).get_slice("/", 2) if model_idx < providers.size() else "unknown"
-	write_log("LLM_RAW", "provider=%s model=%s http=%d text=%s" % [cur_prov, cur_model, code, text.replace("\n", "\\n")])
+	AppLogger.write("LLM_RAW", "provider=%s model=%s http=%d text=%s" % [cur_prov, cur_model, code, text.replace("\n", "\\n")])
 
 	if text == "" and pending_image_b64 != "":
 		# Model rejected multimodal payload; retry text-only cleanly
@@ -393,7 +374,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	if _attempts < providers.size():
 		var left_seg := text.split("|")[0]
 		if _rx_cjk.search(left_seg) != null or text.find("|") == -1:
-			write_log("LLM_RETRY", "provider=%s model=%s reason=bad_lang_or_format" % [cur_prov, cur_model])
+			AppLogger.write("LLM_RETRY", "provider=%s model=%s reason=bad_lang_or_format" % [cur_prov, cur_model])
 			model_idx = (model_idx + 1) % providers.size()
 			_send()
 			return
@@ -440,7 +421,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	var mood_idx := main_text.find("MOOD:")
 	if mood_idx != -1:
 		var m := main_text.substr(mood_idx + 5).strip_edges().to_lower().split("\n")[0].split("|")[0].strip_edges()
-		if m in ["happy", "cute", "tease", "shy", "plead", "angry", "surprised", "sad", "scared", "sleepy", "flat", "serious", "whisper", "cynical", "relaxed", "blush", "flirt", "aggressive", "aggro", "dominant"]:
+		if m in ["happy", "cute", "tease", "shy", "plead", "angry", "surprised", "sad", "scared", "sleepy", "flat", "serious", "whisper", "cynical", "relaxed"]:
 			mood = m
 		main_text = main_text.substr(0, mood_idx).strip_edges().trim_suffix("|").strip_edges()
 
@@ -470,7 +451,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		cmd_retry_done = true
 		_fallback_reply = {"ok": true, "display": display, "tts": tts, "cmd": "", "mood": mood}
 		_attempts = 0
-		write_log("LLM_RETRY", "provider=%s model=%s reason=missing_cmd" % [cur_prov, cur_model])
+		AppLogger.write("LLM_RETRY", "provider=%s model=%s reason=missing_cmd" % [cur_prov, cur_model])
 		retry_hint = "[WAJIB: User meminta aksi tapi kamu lupa menulis | CMD: <perintah>. Ulangi jawabanmu DENGAN | CMD: yang tepat di akhir baris!]"
 		_send()
 		return
@@ -478,5 +459,5 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
 		memory.append_turn(pending_prompt, _rx_hist.sub(text, "", true).strip_edges())
 
-	write_log("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
+	AppLogger.write("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
 	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})

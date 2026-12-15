@@ -1,8 +1,10 @@
 class_name MemoryStore
 extends RefCounted
 
+const AppLogger := preload("res://scripts/core/logger.gd")
+
 static func _store_path() -> String:
-	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir().path_join("memory.json")
+	return AppLogger.root_dir().path_join("memory.json")
 
 var facts: Array[String] = []
 var history: Array[Dictionary] = []

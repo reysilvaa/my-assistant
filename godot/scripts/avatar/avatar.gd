@@ -42,8 +42,6 @@ var walk_dir := 0.0
 var _sfx_stage := 0
 var _pending_sfx := ""
 var music_playing := false
-var cover_mode := false
-var tease_mode := false
 var swap_state := ""
 var swap_t := 0.0
 var pending_model_path := ""
@@ -71,9 +69,7 @@ func _pick_action(talking: bool) -> void:
 	_sfx_stage = 0
 	var pool: Array[String] = []
 
-	if cover_mode:
-		pool = ["shy_cover"]
-	elif active_mood == "angry":
+	if active_mood == "angry":
 		pool = ["idle_pout", "knock_glass", "idle"]
 	elif active_mood == "shy":
 		pool = ["shy_cover", "idle_shy"]
@@ -242,18 +238,6 @@ func frame_camera(cam: Camera3D) -> void:
 		cam.position = Vector3(cx, cy, cz + dist)
 		cam.look_at(Vector3(cx, cy, cz))
 
-func set_cover_mode(enabled: bool) -> void:
-	if cover_mode == enabled:
-		return
-	cover_mode = enabled
-	if cover_mode:
-		_pick_action(false)
-
-func set_tease_mode(enabled: bool) -> void:
-	tease_mode = enabled
-	if tease_mode and not cover_mode:
-		_pick_action(false)
-
 func trigger_pose(pose_name: String, dur := 3.5) -> void:
 	action_name = pose_name
 	action_t = 0.0
@@ -263,17 +247,15 @@ func trigger_pose(pose_name: String, dur := 3.5) -> void:
 	walk_dir = 1.0 if pose_name == "walk_side" else 0.0
 
 func set_mood(mood: String) -> void:
-	if mood in ["shy", "blush"]:
-		active_mood = "shy"
-	elif mood in ["tease", "flirt"]:
-		active_mood = "tease"
+	if mood in ["shy", "tease"]:
+		active_mood = mood
 	elif mood == "cute":
 		active_mood = "happy"
 	elif mood in ["plead", "scared"]:
 		active_mood = "sad"
 	elif mood in ["sleepy", "whisper", "flat"]:
 		active_mood = "relaxed"
-	elif mood in ["serious", "cynical", "aggressive", "aggro", "dominant"]:
+	elif mood in ["serious", "cynical"]:
 		active_mood = "angry"
 	elif blend_targets.has(mood):
 		active_mood = mood
@@ -625,8 +607,7 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 
 	_set_blend("mouth", maxf(v_a, cheeky_w * 0.45), delta * 18.0)
 	_set_blend("mth_i", v_i, delta * 18.0)
-	var kiss_w := 0.65 if action_name == "tease_kiss" else 0.0
-	_set_blend("mth_u", maxf(v_u, maxf(pout_w * 0.65, kiss_w)), delta * 14.0)
+	_set_blend("mth_u", maxf(v_u, pout_w * 0.65), delta * 14.0)
 	_set_blend("mth_e", maxf(v_e, cheeky_w * 0.60), delta * 16.0)
 	_set_blend("mth_o", v_o, delta * 18.0)
 	_set_blend("mth_fun", maxf(wink_w * 0.75, cheeky_w * 0.50), delta * 12.0)

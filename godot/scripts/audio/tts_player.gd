@@ -70,11 +70,6 @@ func _play_next(my_seq: int) -> void:
 		if on_chunk_start.is_valid():
 			on_chunk_start.call(-1, _chunks.size(), 0.0)
 
-func speak_once(tts_text: String, style_id := 0) -> void:
-	voice.synthesize_async(tts_text, func(wav_path: String):
-		_play_wav(wav_path, 2.0, 0)
-	, style_id)
-
 func on_finished() -> void:
 	if _next_idx < _chunks.size():
 		if _ready_wavs.has(_next_idx):

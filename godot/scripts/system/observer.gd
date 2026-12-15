@@ -117,9 +117,6 @@ func _finish_tick(base_ctx: String, cur_text: String, cur_moved: bool, on_contex
 		last_context = base_ctx
 		on_context.call(full_ctx)
 
-func should_comment(_ctx: String) -> bool:
-	return true
-
 # Fast live context snapshot injected into every user prompt so she's always aware.
 func snapshot_async(on_done: Callable) -> void:
 	WorkerThreadPool.add_task(func():

@@ -10,7 +10,6 @@ const OutfitManager := preload("res://scripts/avatar/outfit_manager.gd")
 const ChatRouter := preload("res://scripts/core/chat_router.gd")
 
 @onready var cam: Camera3D = $Camera3D
-@onready var http: HTTPRequest = $HTTPRequest
 @onready var player: AudioStreamPlayer = $AudioPlayer
 @onready var bubble_panel: PanelContainer = $UI/Root/Bubble
 @onready var bubble_label: Label = $UI/Root/Bubble/BubbleLabel
@@ -53,7 +52,7 @@ func _ready() -> void:
 	bubble_ui.setup(bubble_panel, bubble_label, input_box, mic_btn, bottom_bar)
 	sys_mon.init_perf(get_viewport())
 	tts_player.setup(player, voice, bubble_ui.extend, bubble_ui.sync_audio_chunk)
-	outfits.setup(avatar, memory, settings_ui, bubble_ui, tts_player)
+	outfits.setup(avatar, settings_ui)
 	router.setup(llm, memory, avatar, observer, sys_mon, outfits, bubble_ui, tts_player, player, _start_music_dance)
 
 	settings_ui.build(
@@ -73,12 +72,11 @@ func _ready() -> void:
 	sfx_streams = SfxFactory.load_streams()
 	memory.load_disk()
 	avatar.set_mood(memory.bot_mood)
-	outfits.sync_cover()
 	voice.start_daemon()
 	if not avatar.load_model(self, cam, outfits.OUTFITS[outfits.current]):
 		bubble_label.text = "Gagal load " + outfits.OUTFITS[outfits.current]
 
-	llm.setup(http, memory, router.on_llm_reply)
+	llm.setup(self, memory, router.on_llm_reply)
 	input_box.text_submitted.connect(_on_submit)
 	mic_btn.pressed.connect(_on_mic_pressed)
 	close_btn.pressed.connect(func(): get_tree().quit())

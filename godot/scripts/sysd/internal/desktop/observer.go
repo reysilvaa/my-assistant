@@ -64,12 +64,6 @@ func MusicPlaying() (string, int) {
 		}
 		return "0", 0
 	}
-	if _, err := exec.LookPath("playerctl"); err == nil {
-		out, _ := exec.Command("playerctl", "status").Output()
-		if strings.EqualFold(strings.TrimSpace(string(out)), "Playing") {
-			return "1", 0
-		}
-	}
 	return "0", 0
 }
 

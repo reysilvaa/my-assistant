@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 import glob
 import hashlib
-import io
 import os
 import re
 import struct
 import threading
 import time
 import urllib.parse
-import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 _CORES = os.cpu_count() or 4
@@ -43,33 +41,16 @@ PREWARM_PHRASES = [
     "やったな！",
 ]
 
-BACKEND = "piper"
-vv_syn = None
-piper_voice = None
-piper_cfg = None
+from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
 
-try:
-    from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
-
-    ort_libs = glob.glob(f"{VV_ASSETS}/onnxruntime/lib/libvoicevox_onnxruntime.so*")
-    dict_dir = f"{VV_ASSETS}/dict/open_jtalk_dic_utf_8-1.11"
-    vvm_path = f"{VV_ASSETS}/models/vvms/0.vvm"
-    if ort_libs and os.path.isdir(dict_dir) and os.path.isfile(vvm_path):
-        ort = Onnxruntime.load_once(filename=ort_libs[0])
-        ojt = OpenJtalk(dict_dir)
-        vv_syn = Synthesizer(ort, ojt, cpu_num_threads=CPU_THREADS)
-        with VoiceModelFile.open(vvm_path) as m:
-            vv_syn.load_voice_model(m)
-        BACKEND = "voicevox"
-except Exception:
-    BACKEND = "piper"
-
-if BACKEND == "piper":
-    from piper import PiperVoice, SynthesisConfig
-
-    MODEL = os.environ.get("PIPER_MODEL", f"{HOME}/.local/share/piper-voices/ja_JP-hi_fi_captain-medium.onnx")
-    piper_voice = PiperVoice.load(MODEL)
-    piper_cfg = SynthesisConfig(length_scale=1.08, noise_scale=0.8, sentence_silence=0.15)
+ort_libs = glob.glob(f"{VV_ASSETS}/onnxruntime/lib/libvoicevox_onnxruntime.so*")
+dict_dir = f"{VV_ASSETS}/dict/open_jtalk_dic_utf_8-1.11"
+vvm_path = f"{VV_ASSETS}/models/vvms/0.vvm"
+if not (ort_libs and os.path.isdir(dict_dir) and os.path.isfile(vvm_path)):
+    raise RuntimeError(f"VOICEVOX assets missing under {VV_ASSETS}")
+vv_syn = Synthesizer(Onnxruntime.load_once(filename=ort_libs[0]), OpenJtalk(dict_dir), cpu_num_threads=CPU_THREADS)
+with VoiceModelFile.open(vvm_path) as m:
+    vv_syn.load_voice_model(m)
 
 
 def _clean_tts(text: str) -> str:
@@ -169,31 +150,26 @@ def _shape_mora_contour(q, mood: str) -> None:
             m.pitch *= sc
 
 
-def synthesize_bytes(text: str, style_id: int, speed: float = VV_SPEED, mood: str = "happy") -> bytes:
-    if BACKEND == "voicevox" and vv_syn is not None:
-        text = _clean_tts(text) or text[:60]
-        if mood == "angry" and not text.endswith(("！", "!", "？", "?")):
-            text += "！"
-        m_style, m_speed, m_pitch, m_into, m_vol = MOOD_PROSODY.get(mood, (DEFAULT_STYLE, speed, VV_PITCH, VV_INTONATION, 1.0))
-        with SYNTH_LOCK:
-            q = vv_syn.create_audio_query(text, m_style)
-            q.speed_scale = m_speed / PITCH_RATE_MULT
-            q.pitch_scale = m_pitch
-            q.intonation_scale = m_into
-            q.volume_scale = m_vol
-            q.pre_phoneme_length = 0.02
-            q.post_phoneme_length = 0.04
-            _shape_mora_contour(q, mood)
-            raw_wav = vv_syn.synthesis(q, m_style)
-        return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        piper_voice.synthesize_wav(text, wf, syn_config=piper_cfg)
-    return buf.getvalue()
+def synthesize_bytes(text: str, speed: float = VV_SPEED, mood: str = "happy") -> bytes:
+    text = _clean_tts(text) or text[:60]
+    if mood == "angry" and not text.endswith(("！", "!", "？", "?")):
+        text += "！"
+    m_style, m_speed, m_pitch, m_into, m_vol = MOOD_PROSODY.get(mood, (DEFAULT_STYLE, speed, VV_PITCH, VV_INTONATION, 1.0))
+    with SYNTH_LOCK:
+        q = vv_syn.create_audio_query(text, m_style)
+        q.speed_scale = m_speed / PITCH_RATE_MULT
+        q.pitch_scale = m_pitch
+        q.intonation_scale = m_into
+        q.volume_scale = m_vol
+        q.pre_phoneme_length = 0.02
+        q.post_phoneme_length = 0.04
+        _shape_mora_contour(q, mood)
+        raw_wav = vv_syn.synthesis(q, m_style)
+    return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
 
 
 CACHE_TTL_SEC = 7 * 86400
-CACHE_SIG = hashlib.md5(f"{BACKEND}:{PITCH_RATE_MULT}:{MOOD_PROSODY!r}".encode()).hexdigest()[:10]
+CACHE_SIG = hashlib.md5(f"voicevox:{PITCH_RATE_MULT}:{MOOD_PROSODY!r}".encode()).hexdigest()[:10]
 
 
 def _init_cache() -> None:
@@ -228,13 +204,13 @@ def _cache_path(text: str, speed: float, mood: str = "happy") -> str:
 
 
 def _prewarm() -> None:
-    if BACKEND != "voicevox" or vv_syn is None or os.environ.get("VOICEVOX_PREWARM") != "1":
+    if os.environ.get("VOICEVOX_PREWARM") != "1":
         return
     for phrase in PREWARM_PHRASES:
         p = _cache_path(phrase, VV_SPEED)
         if not os.path.exists(p):
             try:
-                wav_bytes = synthesize_bytes(phrase, DEFAULT_STYLE, VV_SPEED)
+                wav_bytes = synthesize_bytes(phrase, VV_SPEED)
                 with open(p, "wb") as f:
                     f.write(wav_bytes)
             except Exception:
@@ -250,7 +226,6 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        style_id = DEFAULT_STYLE
         try:
             speed = max(0.7, min(1.5, float(qs.get("speed", [str(VV_SPEED)])[0])))
         except ValueError:
@@ -261,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
         wav_path = _cache_path(text, speed, mood)
         try:
             if not os.path.exists(wav_path):
-                wav_bytes = synthesize_bytes(text, style_id, speed, mood)
+                wav_bytes = synthesize_bytes(text, speed, mood)
                 with open(wav_path, "wb") as f:
                     f.write(wav_bytes)
                 wavs = glob.glob(os.path.join(CACHE_DIR, "*.wav"))

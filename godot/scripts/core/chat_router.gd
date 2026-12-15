@@ -86,8 +86,6 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		return
 	if last_ai_ms > 0 and Time.get_ticks_msec() - last_ai_ms < 30000:
 		return
-	if not observer.should_comment(ctx):
-		return
 	memory.ignored_count += 1
 	var angle: String = COMMENT_ANGLES[angle_idx % COMMENT_ANGLES.size()]
 	angle_idx += 1
@@ -134,7 +132,6 @@ func on_llm_reply(res: Dictionary) -> void:
 	if recent_comments.size() > 5:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
 	busy = false
-	outfits.sync_cover()
 	avatar.trigger_reaction(2.0, mood)
 	tts_player.speak(res["tts"], 0, tts_speed, mood)
 

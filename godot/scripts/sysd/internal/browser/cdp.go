@@ -3,7 +3,6 @@ package browser
 import (
 	"bufio"
 	"crypto/rand"
-	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -15,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -302,7 +302,7 @@ func FindTab(tabs []Tab, query string) *Tab {
 	if query == "" {
 		return &tabs[0]
 	}
-	if idx := parseInt(query); idx >= 1 && idx <= len(tabs) {
+	if idx, err := strconv.Atoi(query); err == nil && idx >= 1 && idx <= len(tabs) {
 		return &tabs[idx-1]
 	}
 	q := strings.ToLower(query)
@@ -313,19 +313,3 @@ func FindTab(tabs []Tab, query string) *Tab {
 	}
 	return nil
 }
-
-func parseInt(s string) int {
-	n := 0
-	if s == "" {
-		return -1
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return -1
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
-}
-
-var _ = sha1.New
