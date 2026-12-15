@@ -72,7 +72,8 @@ if BACKEND == "piper":
 
 
 def _clean_tts(text: str) -> str:
-    text = re.sub(r'[A-Za-z0-9_"\'`]+', " ", text)
+    text = re.sub(r"[（(][^）)]{1,12}[）)]", "", text)
+    text = re.sub(r'[「」『』：:;・A-Za-z0-9_"\'`]+', " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:180]
 
