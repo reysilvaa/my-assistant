@@ -12,6 +12,8 @@ static var _rx_fence: RegEx
 static var _rx_tail: RegEx
 static var _rx_jp: RegEx
 static var _rx_promised_cmd: RegEx
+static var _rx_dsml_param: RegEx
+static var _rx_dsml_invoke: RegEx
 
 static func _ensure_rx() -> void:
 	if _rx_think != null:
@@ -22,7 +24,26 @@ static func _ensure_rx() -> void:
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
 	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM|LEARN):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
-	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti(?:in|kan)?|buka(?:in|kan)?|tutup(?:in|kan)?|nutup|beres(?:in|kan)?|bersih(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
+	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti(?:in|kan)?|buka(?:in|kan)?|tutup(?:in|kan)?|nutup|beres(?:in|kan)?|bersih(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|gali|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
+	_rx_dsml_param = RegEx.new(); _rx_dsml_param.compile("(?s)<[｜|]DSML[｜|]\\s*parameter[^>]*>(.*?)</[｜|]DSML[｜|]\\s*parameter>")
+	_rx_dsml_invoke = RegEx.new(); _rx_dsml_invoke.compile("(?s)<[｜|]DSML[｜|]\\s*invoke[^>]*>(.*?)</[｜|]DSML[｜|]\\s*(?:parameter|invoke)>")
+
+static func recover_dsml_cmd(s: String) -> String:
+	_ensure_rx()
+	if not s.contains("DSML"):
+		return s
+	var m := _rx_dsml_param.search(s)
+	if m == null:
+		m = _rx_dsml_invoke.search(s)
+	if m == null:
+		return s
+	var cmd := m.get_string(1).strip_edges().split("\n")[0].strip_edges()
+	if cmd == "" or cmd.begins_with("<"):
+		return s
+	var before := s.substr(0, s.find("<")).strip_edges()
+	if before.contains("|"):
+		return before + " | CMD: " + cmd
+	return "Lanjut gali data berikutnya ya! | つぎのデータもみるぞ！ | MOOD: serious | CMD: " + cmd
 
 static func strip_think(s: String) -> String:
 	_ensure_rx()

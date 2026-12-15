@@ -27,6 +27,7 @@ var _attempts := 0
 var pending_prompt := ""
 var retry_hint := ""
 var pending_image_b64 := ""
+var _req_effort := ""
 var cmd_retry_done := false
 var _fallback_reply := {}
 var _model_cooldown := {}
@@ -113,20 +114,22 @@ func _on_models_discovered(found: Array[Dictionary]) -> void:
 		else:
 			_send()
 
-func ask(prompt: String) -> void:
+func ask(prompt: String, effort := "") -> void:
 	pending_prompt = prompt
 	retry_hint = ""
 	pending_image_b64 = ""
+	_req_effort = effort
 	cmd_retry_done = false
 	_fallback_reply = {}
 	model_idx = sticky_idx
 	_attempts = 0
 	_send()
 
-func ask_with_image(prompt: String, img_path: String) -> void:
+func ask_with_image(prompt: String, img_path: String, effort := "") -> void:
 	pending_prompt = prompt
 	retry_hint = ""
 	pending_image_b64 = ""
+	_req_effort = effort
 	cmd_retry_done = false
 	_fallback_reply = {}
 	if img_path != "" and FileAccess.file_exists(img_path):
@@ -141,6 +144,62 @@ func ask_with_image(prompt: String, img_path: String) -> void:
 	model_idx = sticky_idx
 	_attempts = 0
 	_send()
+
+func plan_job(user_prompt: String, callback: Callable) -> void:
+	if providers.is_empty():
+		callback.call({})
+		return
+	var targets: Array[Dictionary] = []
+	for i in providers.size():
+		var prov: Dictionary = providers[(sticky_idx + i) % providers.size()]
+		var key := _pick_key(prov["key_env"])
+		if key != "":
+			targets.append({"url": prov["url"], "model": prov["model"], "key": key})
+	if targets.is_empty():
+		callback.call({})
+		return
+	var sys_p := "Classify the user request for an autonomous Linux/dev assistant with shell, gh CLI, and browse.sh tools. Output ONLY compact valid JSON (no markdown, no prose): {\"difficulty\":\"simple|medium|hard\",\"effort\":\"none|low|medium|high\",\"max_steps\":1,\"jobs\":[]}. Rules: simple (chat, greeting, single action like play music/pose/open app/selfie/quick check) -> effort=\"none\", max_steps=1, jobs=[]; medium (check 1-2 sources, quick lookup, simple debug) -> effort=\"low\" or \"medium\", max_steps=2..4, jobs=[2-4 concise steps]; hard (deep research, repo/codebase comparison, multi-file audit, investigation) -> effort=\"high\", max_steps=5..8, jobs=[3-6 ordered steps from discovery to deep code/content inspection]."
+	var req_prompt := user_prompt.left(400)
+	WorkerThreadPool.add_task(func():
+		var plan := {}
+		for t in targets:
+			var body := JSON.stringify({
+				"model": t["model"],
+				"max_tokens": 600,
+				"reasoning_effort": "none",
+				"thinking": {"type": "disabled"},
+				"messages": [
+					{"role": "system", "content": sys_p},
+					{"role": "user", "content": req_prompt},
+				],
+			})
+			var out := []
+			var code := OS.execute("curl", PackedStringArray([
+				"-fsS", "--max-time", "8", "-X", "POST",
+				"-H", "Authorization: Bearer " + str(t["key"]),
+				"-H", "Content-Type: application/json",
+				"-d", body, str(t["url"]),
+			]), out)
+			if code != 0:
+				continue
+			var parsed = JSON.parse_string("".join(out))
+			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("choices") and parsed["choices"].size() > 0:
+				var raw_c = parsed["choices"][0]["message"].get("content")
+				if raw_c != null:
+					var s := LLMParser.strip_think(str(raw_c))
+					var l := s.find("{")
+					var r := s.rfind("}")
+					if l != -1 and r > l:
+						var jp = JSON.parse_string(s.substr(l, r - l + 1))
+						if typeof(jp) == TYPE_DICTIONARY:
+							plan = jp
+							break
+		call_deferred("_finish_plan", callback, plan)
+	)
+
+func _finish_plan(callback: Callable, plan: Dictionary) -> void:
+	if callback.is_valid():
+		callback.call(plan)
 
 func _load_system_prompt() -> String:
 	var prompt_path := AppLogger.root_dir().path_join("prompt.txt")
@@ -201,7 +260,13 @@ func _send() -> void:
 	model_idx = model_idx % providers.size()
 	var prov: Dictionary = providers[model_idx]
 	_attempts += 1
-	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 900, "stream": true, "reasoning_effort": "none"})
+	var max_tok := 1000 if _req_effort == "none" else (1800 if _req_effort == "low" else (3200 if _req_effort == "high" else 2400))
+	var req_dict := {"model": prov["model"], "messages": msgs, "max_tokens": max_tok, "stream": true}
+	if _req_effort != "":
+		req_dict["reasoning_effort"] = _req_effort
+		if _req_effort == "none":
+			req_dict["thinking"] = {"type": "disabled"}
+	var body := JSON.stringify(req_dict)
 	var key := _pick_key(prov["key_env"])
 	var req_url: String = prov["url"]
 	var req_path := "/tmp/waifu_llm_req.json"
@@ -213,6 +278,7 @@ func _send() -> void:
 		var out := []
 		OS.execute("curl", PackedStringArray([
 			"-sS", "-N",
+			"--retry", "1", "--retry-delay", "1",
 			"--connect-timeout", "5",
 			"--speed-limit", "1",
 			"--speed-time", "7",
@@ -301,8 +367,9 @@ func _handle_llm_result(code: int, text: String) -> void:
 	AppLogger.write("LLM_RAW", "provider=%s model=%s http=%d text=%s" % [cur_prov, cur_model, code, text.replace("\n", "\\n")])
 
 	if text == "" and pending_image_b64 != "":
-		# Model rejected multimodal payload; retry text-only cleanly
+		# Model rejected multimodal payload; retry text-only without burning failover budget
 		pending_image_b64 = ""
+		_attempts = maxi(0, _attempts - 1)
 		_send()
 		return
 
@@ -324,7 +391,8 @@ func _handle_llm_result(code: int, text: String) -> void:
 
 	sticky_idx = model_idx
 	text = LLMParser.strip_think(text)
-	var needs_san := text.contains("\n") or text.contains("RDHX") or text.contains("free-pi") or text.contains("DSML") or text.contains("Powered by")
+	text = LLMParser.recover_dsml_cmd(text)
+	var needs_san := text.contains("\n") or text.contains("RDHX") or text.contains("free-pi") or text.contains("DSML") or text.contains("Powered by") or text.contains("</")
 	var san_url := _load_env("SANITATOR_URL").trim_suffix("/")
 	var san_key := _load_env("SANITATOR_API_KEY")
 	if needs_san and san_url != "" and san_key != "" and san_http != null:
@@ -337,6 +405,7 @@ func _handle_llm_result(code: int, text: String) -> void:
 				{"pattern": "(?:\\r?\\n)+\\s*(?:-\\s*Free AI access by RDHX|[\\u2060-\\u206f]*Using free-pi|Powered by|Generated by)[\\s\\S]*$", "to": "", "flags": "i"},
 				{"pattern": "\\s*(?:-\\s*Free AI access by RDHX|[\\u2060-\\u206f]*Using free-pi)[^\\r\\n]*$", "to": "", "flags": "i"},
 				{"pattern": "\\s*</?[｜|]DSML[｜|][\\s\\S]*$", "to": "", "flags": "i"},
+				{"pattern": "\\s*</?(?:parameter|invoke|function_calls|tool_call|arg_value|arg_key)[^>]*>[\\s\\S]*$", "to": "", "flags": "i"},
 			],
 		})
 		var headers := PackedStringArray([
@@ -388,10 +457,11 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		raw_user_only = raw_user_only.substr(u_pos + 7)
 	var is_system_turn := pending_prompt.begins_with("[SYSTEM:")
 	var is_cmd_retry := pending_prompt.begins_with("[CMD_RETRY:")
+	var is_tool_res := pending_prompt.begins_with("[TOOL_RESULT")
 	if is_system_turn:
 		if not _is_safe_autonomous_cmd(run_cmd):
 			run_cmd = ""
-	elif not is_cmd_retry and run_cmd == "" and not cmd_retry_done and (LLMParser.promised_cmd(raw_user_only) or LLMParser.promised_cmd(display)):
+	elif not is_cmd_retry and run_cmd == "" and not cmd_retry_done and ((not is_tool_res and (pending_prompt.contains("[AGENT_QUEUE") or LLMParser.promised_cmd(raw_user_only))) or LLMParser.promised_cmd(display)):
 		cmd_retry_done = true
 		_fallback_reply = {"ok": true, "display": display, "tts": tts, "cmd": "", "mood": mood}
 		_attempts = 0
@@ -400,7 +470,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		_send()
 		return
 
-	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
+	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:") and not pending_prompt.begins_with("[TOOL_RESULT"):
 		memory.append_turn(pending_prompt, "%s | %s" % [display, tts])
 		var overflow := memory.take_overflow_for_summary()
 		if not overflow.is_empty():

@@ -45,8 +45,8 @@ static func run(cmd: String) -> Dictionary:
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
 		text = "Command timed out (%s)" % limit
-	elif text.length() > 800:
-		text = text.substr(0, 800) + "..."
+	elif text.length() > 2400:
+		text = text.substr(0, 2400) + "..."
 	return {"ok": code == 0, "code": code, "blocked": false, "output": text}
 
 static func run_async(cmd: String) -> bool:

@@ -17,9 +17,18 @@ const TG_OUT_FILE := "/tmp/waifu_tg_out.txt"
 const DC_IN_FILE := "/tmp/waifu_dc_in.txt"
 const DC_OUT_FILE := "/tmp/waifu_dc_out.json"
 
+const MAX_TOOL_STEPS := 8
+
 var busy := false
 var pending_followup := ""
 var cmd_retries := 0
+var _tool_steps := 0
+var _tool_goal := ""
+var _tool_trace: Array[String] = []
+var _job_diff := "simple"
+var _job_effort := ""
+var _job_max_steps := MAX_TOOL_STEPS
+var _job_queue: Array[String] = []
 var recent_comments: Array[String] = []
 var angle_idx := 0
 var last_ai_ms := 0
@@ -60,12 +69,28 @@ func ask(prompt: String) -> void:
 	busy = true
 	last_ai_ms = Time.get_ticks_msec()
 	AppLogger.write("ASK", "prompt=%s" % prompt.replace("\n", "\\n").left(240))
-	bubble_ui.show("Thinking...", 15.0)
-	if prompt.begins_with("[SYSTEM:") or prompt.begins_with("[CMD_RETRY:"):
-		llm.ask(prompt)
+	if prompt.begins_with("[TOOL_RESULT"):
+		bubble_ui.show("Step %d/%d..." % [mini(_tool_steps + 1, _job_max_steps), _job_max_steps], 15.0)
+		llm.ask(prompt, _job_effort)
 		return
+	if prompt.begins_with("[CMD_RETRY:"):
+		bubble_ui.show("Retrying...", 15.0)
+		llm.ask(prompt, _job_effort)
+		return
+	if prompt.begins_with("[SYSTEM:"):
+		bubble_ui.show("Thinking...", 15.0)
+		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
+		return
+	bubble_ui.show("Thinking...", 15.0)
 	pending_followup = ""
 	cmd_retries = 0
+	_tool_steps = 0
+	_tool_goal = prompt.left(200)
+	_tool_trace.clear()
+	_job_diff = "simple"
+	_job_effort = ""
+	_job_max_steps = MAX_TOOL_STEPS
+	_job_queue.clear()
 	memory.ignored_count = 0
 	var tone := _classify_user_tone(prompt)
 	var tone_note: String = sys_mon.try_parse_timer(prompt)
@@ -95,11 +120,18 @@ func ask(prompt: String) -> void:
 		if _tg_img_path != "":
 			var p := _tg_img_path
 			_tg_img_path = ""
-			llm.ask_with_image(full_p, p)
+			llm.ask_with_image(full_p, p, "none")
 		elif want_vision:
 			_ask_with_screenshot(full_p)
 		else:
-			llm.ask(full_p)
+			llm.plan_job(prompt, func(plan: Dictionary):
+				_apply_job_plan(plan)
+				var q_ctx := ""
+				if not _job_queue.is_empty():
+					bubble_ui.show("Job 1/%d (%s)..." % [_job_queue.size(), _job_diff], 15.0)
+					q_ctx = "\n[AGENT_QUEUE | diff=%s | max_steps=%d\n%s\nKerjakan job #1 via | CMD: sekarang.]" % [_job_diff, _job_max_steps, _format_job_queue()]
+				llm.ask(full_p + q_ctx, _job_effort)
+			)
 	)
 
 func poll_telegram(delta: float) -> void:
@@ -232,7 +264,7 @@ func on_llm_reply(res: Dictionary) -> void:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
 	busy = false
 	avatar.trigger_reaction(2.0, mood)
-	if not was_remote:
+	if not was_remote and not (run_in_bg and _tool_steps > 0):
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
@@ -340,11 +372,50 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String) -> void:
 		var err_txt := out if out != "" else "(tanpa output)"
 		prompt = "[SYSTEM: Perintah '%s' gagal (exit=%d): %s. Jelaskan singkat penyebabnya dalam 1 kalimat santai, tanpa CMD.]" % [cmd, code, err_txt]
 	else:
-		prompt = "[SYSTEM: Hasil dari perintah '%s' adalah: %s. Laporkan singkat dalam 1 kalimat santai, JANGAN bertanya balik dan JANGAN tanya apakah ada yang bisa dibantu lagi, tanpa CMD.]" % [cmd, out]
+		_tool_steps += 1
+		_tool_trace.append("Step %d (`%s`): %s" % [_tool_steps, cmd.left(100), out.left(1400)])
+		var trace_txt := "\n".join(_tool_trace)
+		var q_block := ("\nQueue:\n" + _format_job_queue()) if not _job_queue.is_empty() else ""
+		if _tool_steps < _job_max_steps:
+			prompt = "[TOOL_RESULT %d/%d | diff=%s | Goal: %s%s\n%s\nJangan berhenti di data permukaan kalau masih ada job/bukti yang belum digali (isi file/kode/README/halaman web). Jika masih perlu menggali atau lanjut ke job berikutnya, langsung emit | CMD:. Jika semua job & bukti sudah lengkap, tulis SELURUH kesimpulan analisa di sisi KIRI sebelum | dalam 1 baris padat (TANPA markdown/tabel/newline, tanpa CMD).]" % [_tool_steps, _job_max_steps, _job_diff, _tool_goal, q_block, trace_txt]
+		else:
+			prompt = "[SYSTEM: Goal: %s%s\n%s\nBatas langkah tercapai. Tulis SELURUH kesimpulan analisa mendalam di sisi KIRI sebelum | dalam 1 baris padat (TANPA markdown/tabel/newline, tanpa CMD).]" % [_tool_goal, q_block, trace_txt]
 	if busy or player.playing:
 		pending_followup = prompt
 	else:
 		ask(prompt)
+
+func _apply_job_plan(plan: Dictionary) -> void:
+	if plan.is_empty():
+		_job_diff = "simple"
+		_job_effort = ""
+		_job_max_steps = MAX_TOOL_STEPS
+		_job_queue.clear()
+		AppLogger.write("PLAN", "fallback=true max_steps=%d" % _job_max_steps)
+		return
+	var d := str(plan.get("difficulty", "simple")).to_lower()
+	_job_diff = d if d in ["simple", "medium", "hard"] else "simple"
+	var e := str(plan.get("effort", "none")).to_lower()
+	_job_effort = e if e in ["none", "low", "medium", "high"] else "none"
+	_job_queue.clear()
+	var raw_jobs = plan.get("jobs", [])
+	if typeof(raw_jobs) == TYPE_ARRAY:
+		for j in raw_jobs:
+			var js := str(j).strip_edges()
+			if js != "" and _job_queue.size() < 8:
+				_job_queue.append(js)
+	var ms := int(plan.get("max_steps", 1))
+	if not _job_queue.is_empty():
+		ms = maxi(ms, _job_queue.size() + 1)
+	_job_max_steps = clampi(ms, 1, 10)
+	AppLogger.write("PLAN", "diff=%s effort=%s max_steps=%d jobs=%s" % [_job_diff, _job_effort, _job_max_steps, " -> ".join(_job_queue)])
+
+func _format_job_queue() -> String:
+	var lines := PackedStringArray()
+	for i in _job_queue.size():
+		var mark := "[v]" if i < _tool_steps else ("[->]" if i == _tool_steps else "[ ]")
+		lines.append("%s %d. %s" % [mark, i + 1, _job_queue[i]])
+	return "\n".join(lines)
 
 func _classify_user_tone(text: String) -> String:
 	if _rx_kind == null:
