@@ -219,7 +219,7 @@ func SendTelegramVoice(args []string) (string, int) {
 		return "Missing voice text", 1
 	}
 	ttsURL := "http://127.0.0.1:5055/tts?mood=" + url.QueryEscape(mood)
-	c := &http.Client{Timeout: 20 * time.Second}
+	c := &http.Client{Timeout: 60 * time.Second}
 	resp, err := c.Post(ttsURL, "text/plain", strings.NewReader(text))
 	if err != nil {
 		return "TTS daemon unreachable", 1

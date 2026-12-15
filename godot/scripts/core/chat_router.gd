@@ -221,7 +221,7 @@ func on_llm_reply(res: Dictionary) -> void:
 			run_in_bg = true
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
-	var was_remote := _dc_pending or _tg_pending
+	var was_remote := _dc_pending or _tg_pending or cmd.contains("--tg-vn")
 	var defer_remote := run_in_bg and _needs_explanation(cmd)
 	bubble_ui.show(display, 8.0)
 	if not defer_remote:

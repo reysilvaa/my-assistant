@@ -16,7 +16,7 @@ CPU_THREADS = 2 if _CORES <= 4 else (3 if _CORES <= 8 else 4)
 os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", str(CPU_THREADS))
 try:
-    os.nice(10)
+    os.nice(2)
 except OSError:
     pass
 
@@ -57,8 +57,8 @@ with VoiceModelFile.open(vvm_path) as m:
 
 def _clean_tts(text: str) -> str:
     text = re.sub(r"[（(][^）)]{1,12}[）)]", "", text)
-    text = re.sub(r'[「」『』：:;・A-Za-z0-9_"\'`]+', " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r'[「」『』：:;・A-Za-z0-9_"\'`]+', "", text)
+    text = re.sub(r"\s+", "", text).strip()
     return text[:180]
 
 
@@ -76,11 +76,38 @@ def _shift_wav_rate(raw_wav: bytes, mult: float) -> bytes:
     return bytes(buf)
 
 
-def synthesize_bytes(text: str, speed: float = VV_SPEED, mood: str = "happy") -> bytes:
-    text = _clean_tts(text) or text[:60]
-    if mood == "angry" and not text.endswith(("！", "!", "？", "?")):
-        text += "！"
-    m_style, m_speed, m_pitch, m_into, m_vol = MOOD_PROSODY.get(mood, (DEFAULT_STYLE, speed, VV_PITCH, VV_INTONATION, 1.0))
+def _split_long_tts(text: str, max_len: int = 52) -> list[str]:
+    if len(text) <= max_len:
+        return [text]
+    parts, s = [], text
+    while s:
+        if len(s) <= max_len:
+            parts.append(s)
+            break
+        cut = -1
+        for sep in ("。", "！", "？", "、", " "):
+            idx = s.rfind(sep, 12, max_len + 1)
+            if idx != -1:
+                cut = idx + 1
+                break
+        if cut == -1:
+            cut = max_len
+        parts.append(s[:cut].strip())
+        s = s[cut:].strip()
+    return [p for p in parts if p]
+
+
+def _concat_wavs(wavs: list[bytes]) -> bytes:
+    if len(wavs) == 1:
+        return wavs[0]
+    hdr = bytearray(wavs[0][:44])
+    pcm = b"".join(w[44:] for w in wavs if len(w) > 44)
+    struct.pack_into("<I", hdr, 4, 36 + len(pcm))
+    struct.pack_into("<I", hdr, 40, len(pcm))
+    return bytes(hdr) + pcm
+
+
+def _synth_one(text: str, m_style: int, m_speed: float, m_pitch: float, m_into: float, m_vol: float, mood: str) -> bytes:
     with SYNTH_LOCK:
         q = vv_syn.create_audio_query(text, m_style)
         q.speed_scale = m_speed / PITCH_RATE_MULT
@@ -88,10 +115,20 @@ def synthesize_bytes(text: str, speed: float = VV_SPEED, mood: str = "happy") ->
         q.intonation_scale = m_into
         q.volume_scale = m_vol
         q.pre_phoneme_length = 0.02
-        q.post_phoneme_length = 0.04
+        q.post_phoneme_length = 0.06
         shape_mora_contour(q, mood)
         raw_wav = vv_syn.synthesis(q, m_style)
     return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
+
+
+def synthesize_bytes(text: str, speed: float = VV_SPEED, mood: str = "happy") -> bytes:
+    text = _clean_tts(text) or text[:60]
+    if mood == "angry" and not text.endswith(("！", "!", "？", "?")):
+        text += "！"
+    m_style, m_speed, m_pitch, m_into, m_vol = MOOD_PROSODY.get(mood, (DEFAULT_STYLE, speed, VV_PITCH, VV_INTONATION, 1.0))
+    chunks = _split_long_tts(text)
+    wavs = [_synth_one(c, m_style, m_speed, m_pitch, m_into, m_vol, mood) for c in chunks]
+    return _concat_wavs(wavs)
 
 
 CACHE_TTL_SEC = 7 * 86400

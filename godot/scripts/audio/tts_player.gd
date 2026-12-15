@@ -110,9 +110,9 @@ func _split_chunks(txt: String) -> Array[String]:
 	var out: Array[String] = []
 	while s != "":
 		var first := out.is_empty()
-		var max_len := 18 if first else 38
-		var min_sep := 4 if first else 12
-		var max_sep := 20 if first else 44
+		var max_len := 24 if first else 38
+		var min_sep := 2 if first else 12
+		var max_sep := 24 if first else 44
 		if s.length() <= max_len:
 			out.append(s)
 			break
@@ -121,12 +121,15 @@ func _split_chunks(txt: String) -> Array[String]:
 			var idx := s.find(sep, min_sep)
 			if idx != -1 and idx <= max_sep and (cut == -1 or idx < cut):
 				cut = idx
-		if cut == -1 and not first:
+		if cut == -1:
 			var comma := s.rfind("、", 38)
-			if comma >= 14:
+			if comma >= 10:
 				cut = comma
 		if cut == -1:
-			cut = 15 if first else 35
+			if s.length() <= 38:
+				out.append(s)
+				break
+			cut = 35
 		out.append(s.substr(0, cut + 1).strip_edges())
 		s = s.substr(cut + 1).strip_edges()
 	return out
