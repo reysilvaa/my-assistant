@@ -9,6 +9,7 @@ var on_chunk_start: Callable
 var _chunks: Array[String] = []
 var _next_idx := 0
 var _ready_wavs := {}
+var _fetched := {}
 var _style_id := 0
 var _speed := 0.94
 var seq := 0
@@ -25,6 +26,7 @@ func speak(tts_text: String, style_id := 0, speed := 0.94) -> void:
 	_chunks = _split_chunks(tts_text)
 	_next_idx = 0
 	_ready_wavs.clear()
+	_fetched.clear()
 	_style_id = style_id
 	_speed = speed
 	seq += 1
@@ -35,15 +37,16 @@ func speak(tts_text: String, style_id := 0, speed := 0.94) -> void:
 	_fetch_chunk(0, seq)
 
 func _fetch_chunk(idx: int, my_seq: int) -> void:
-	if my_seq != seq or idx >= _chunks.size():
+	if my_seq != seq or idx >= _chunks.size() or _fetched.has(idx):
 		return
+	_fetched[idx] = true
 	voice.synthesize_async(_chunks[idx], func(wav_path: String):
 		if my_seq != seq:
 			return
 		_ready_wavs[idx] = wav_path
 		if idx == _next_idx and not player.playing:
 			_play_next(my_seq)
-		elif idx + 1 < _chunks.size() and not _ready_wavs.has(idx + 1):
+		elif idx + 1 < _chunks.size():
 			_fetch_chunk(idx + 1, my_seq)
 	, _style_id, _speed)
 
@@ -55,7 +58,7 @@ func _play_next(my_seq: int) -> void:
 		var path: String = _ready_wavs[idx]
 		_ready_wavs.erase(idx)
 		_next_idx += 1
-		if idx + 1 < _chunks.size() and not _ready_wavs.has(idx + 1):
+		if idx + 1 < _chunks.size():
 			_fetch_chunk(idx + 1, my_seq)
 		if path != "" and FileAccess.file_exists(path):
 			_play_wav(path, 3.5 if idx == 0 else 2.5, idx)

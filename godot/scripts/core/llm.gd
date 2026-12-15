@@ -57,7 +57,7 @@ func _init() -> void:
 
 func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 	http = req_node
-	http.timeout = 10.0
+	http.timeout = 18.0
 	memory = mem
 	on_reply = callback
 	http.request_completed.connect(_on_http_done)
@@ -268,7 +268,8 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 	if code == 200:
 		var json = JSON.parse_string(raw_body)
 		if typeof(json) == TYPE_DICTIONARY and json.has("choices") and json["choices"].size() > 0:
-			text = str(json["choices"][0]["message"]["content"]).strip_edges()
+			var raw_c = json["choices"][0]["message"].get("content")
+			text = str(raw_c).strip_edges() if raw_c != null else ""
 
 	var cur_model: String = providers[model_idx]["model"] if model_idx < providers.size() else "unknown"
 	var cur_prov: String = str(providers[model_idx]["url"]).get_slice("/", 2) if model_idx < providers.size() else "unknown"
