@@ -362,6 +362,9 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	var mood: String = parsed["mood"]
 	if parsed["fact"] != "":
 		memory.add_fact(parsed["fact"])
+	if parsed["learn"] != "":
+		memory.add_lesson(parsed["learn"])
+		AppLogger.write("LEARN", parsed["learn"])
 	if parsed["feel"] != "":
 		memory.set_user_mood(parsed["feel"])
 

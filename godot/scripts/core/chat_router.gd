@@ -331,6 +331,10 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 
 func _on_cmd_result(cmd: String, ok: bool, code: int, out: String) -> void:
 	var prompt := ""
+	if not ok:
+		var err_line := (out if out != "" else "exit=%d" % code).split("\n")[0].strip_edges().left(60)
+		if not err_line.contains("timed out"):
+			memory.add_lesson("Hindari '%s' (%s)" % [cmd.left(45), err_line])
 	if not ok and cmd_retries < 1:
 		cmd_retries += 1
 		var err_txt := out if out != "" else "(tanpa output)"

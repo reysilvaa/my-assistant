@@ -7,6 +7,7 @@ static func _store_path() -> String:
 	return AppLogger.root_dir().path_join("memory.json")
 
 var facts: Array[String] = []
+var lessons: Array[String] = []
 var history: Array[Dictionary] = []
 var summary := ""
 var user_mood := ""
@@ -28,6 +29,9 @@ func load_disk() -> void:
 	facts.clear()
 	for x in parsed.get("facts", []):
 		facts.append(str(x))
+	lessons.clear()
+	for l in parsed.get("lessons", []):
+		lessons.append(str(l))
 	history.clear()
 	for h in parsed.get("history", []):
 		if typeof(h) == TYPE_DICTIONARY and h.has("role") and h.has("content"):
@@ -43,6 +47,7 @@ func save_disk() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"facts": facts,
+		"lessons": lessons,
 		"history": history,
 		"summary": summary,
 		"user_mood": user_mood,
@@ -84,6 +89,19 @@ func add_fact(fact: String) -> void:
 		facts = facts.slice(facts.size() - 30)
 	save_disk()
 
+func add_lesson(lesson: String) -> void:
+	var clean := lesson.strip_edges().replace("\n", " ").left(120)
+	if clean == "":
+		return
+	var low := clean.to_lower()
+	for cur in lessons:
+		if cur.to_lower() == low or cur.to_lower().contains(low):
+			return
+	lessons.append(clean)
+	if lessons.size() > 15:
+		lessons = lessons.slice(lessons.size() - 15)
+	save_disk()
+
 func append_turn(user_msg: String, assistant_msg: String) -> void:
 	var clean_user := user_msg
 	var u_idx := clean_user.find("\nUser: ")
@@ -113,6 +131,8 @@ func facts_prompt() -> String:
 		out += "\n[Ringkasan obrolan lalu: " + summary + "]"
 	if not facts.is_empty():
 		out += "\n[Memori tentang user: " + "; ".join(facts) + "]"
+	if not lessons.is_empty():
+		out += "\n[Pelajaran dari kesalahan lalu — JANGAN ULANGI: " + "; ".join(lessons) + "]"
 	if user_mood != "":
 		out += "\n[Perasaan user saat ini: " + user_mood + "]"
 	out += "\n[Mood kamu saat ini: %s | Kedekatan: %d/100 | Diabaikan berturut-turut: %dx]" % [bot_mood, affection, ignored_count]

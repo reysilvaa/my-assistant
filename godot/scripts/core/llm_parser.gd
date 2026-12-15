@@ -18,9 +18,9 @@ static func _ensure_rx() -> void:
 		return
 	_rx_think = RegEx.new(); _rx_think.compile("(?s)<think>.*?</think>")
 	_rx_cjk = RegEx.new(); _rx_cjk.compile("[\\x{4e00}-\\x{9fff}\\x{3040}-\\x{30ff}]")
-	_rx_hist = RegEx.new(); _rx_hist.compile("\\s*\\|\\s*(CMD|MEM):[^|]*")
+	_rx_hist = RegEx.new(); _rx_hist.compile("\\s*\\|\\s*(CMD|MEM|LEARN):[^|]*")
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
-	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM):")
+	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM|LEARN):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
 	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(puter(?:in|kan)?|putar(?:in|kan)?|play|ganti\\s+(?:baju|outfit|model|lagu)|buka(?:in|kan)?|tutup(?:in|kan)?|nutup|beres(?:in|kan)?|bersih(?:in|kan)?|close|cari(?:in|kan)?|search|pose|cek|check|liat(?:in)?|lihat(?:in)?|isi\\s+folder|folder|joget|dance|ketuk|tepuk|volume|suara|jalankan|run)\\b")
 
@@ -50,6 +50,7 @@ static func parse_reply(text: String) -> Dictionary:
 	var mood := "happy"
 	var fact := ""
 	var feel := ""
+	var learn := ""
 	var main_text := text
 
 	var fence_m := _rx_fence.search(main_text)
@@ -73,6 +74,11 @@ static func parse_reply(text: String) -> Dictionary:
 	run_cmd = run_cmd.split("\n")[0].strip_edges()
 	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
 		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
+
+	var learn_idx := main_text.find("LEARN:")
+	if learn_idx != -1:
+		learn = main_text.substr(learn_idx + 6).strip_edges().split("\n")[0].split("|")[0].strip_edges()
+		main_text = main_text.substr(0, learn_idx).strip_edges().trim_suffix("|").strip_edges()
 
 	var mem_idx := main_text.find("MEM:")
 	if mem_idx != -1:
@@ -108,4 +114,4 @@ static func parse_reply(text: String) -> Dictionary:
 			display = main_text.substr(0, m.get_start()).strip_edges()
 			tts = main_text.substr(m.get_start()).strip_edges()
 
-	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel}
+	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel, "learn": learn}
