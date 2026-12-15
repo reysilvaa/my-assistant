@@ -3,9 +3,6 @@ extends RefCounted
 const OUTFITS := {
 	"old": "res://model.vrm",
 	"normal": "res://models/backup/ミヤコ（通常）.vrm",
-	"swimsuit": "res://models/backup/miyako_ps.vrm",
-	"nude": "res://models/backup/ミヤコ（通常ヌード）.vrm",
-	"blush": "res://models/backup/ミヤコ（通常ヌード赤面）.vrm",
 }
 
 var current := "old"

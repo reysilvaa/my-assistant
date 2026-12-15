@@ -7,10 +7,6 @@ const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CA
 
 const SOURCES := [
 	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY"},
-	{"base": "https://api.howtofix.id/v1", "key_env": "HOWTOFIX_API_KEY"},
-	{"base": "https://haruhiro.my.id/v1", "key_env": "HARUHIRO_API_KEY"},
-	{"base": "https://inference.dahl.global/v1", "key_env": "DAHL_API_KEYS"},
-	{"base": "https://api.sitedew.web.id/v1", "key_env": "SITEDEW_API_KEY"},
 ]
 
 const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen"]
@@ -61,7 +57,7 @@ func _init() -> void:
 
 func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 	http = req_node
-	http.timeout = 18.0
+	http.timeout = 10.0
 	memory = mem
 	on_reply = callback
 	http.request_completed.connect(_on_http_done)
@@ -81,7 +77,7 @@ func discover_models_async() -> void:
 		if k != "":
 			specs.append({"base": s["base"], "key_env": s["key_env"], "key": k})
 	WorkerThreadPool.add_task(func():
-		var found: Array[Dictionary] = []
+		var buckets: Array = []
 		for sp in specs:
 			var out := []
 			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "4", "-H", "Authorization: Bearer " + sp["key"], sp["base"] + "/models"]), out)
@@ -108,8 +104,20 @@ func discover_models_async() -> void:
 					fast.append(mid)
 				else:
 					rest.append(mid)
+			var b: Array[Dictionary] = []
 			for mid in fast + rest:
-				found.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid})
+				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid})
+			if not b.is_empty():
+				buckets.append(b)
+		# Interleave across providers so failover hits a different host immediately
+		var found: Array[Dictionary] = []
+		var max_len := 0
+		for b in buckets:
+			max_len = maxi(max_len, b.size())
+		for i in max_len:
+			for b in buckets:
+				if i < b.size():
+					found.append(b[i])
 		call_deferred("_on_models_discovered", found)
 	)
 
@@ -201,7 +209,7 @@ func _send() -> void:
 	model_idx = model_idx % providers.size()
 	var prov: Dictionary = providers[model_idx]
 	_attempts += 1
-	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 256})
+	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 900})
 	var key := _pick_key(prov["key_env"])
 	var headers := PackedStringArray([
 		"Authorization: Bearer " + key,
@@ -273,11 +281,6 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		return
 
 	if text == "" and _attempts < providers.size():
-		if code == 402:
-			var bad_url: String = providers[model_idx]["url"]
-			while _attempts < providers.size() and providers[(model_idx + 1) % providers.size()]["url"] == bad_url:
-				model_idx = (model_idx + 1) % providers.size()
-				_attempts += 1
 		model_idx = (model_idx + 1) % providers.size()
 		_send()
 		return

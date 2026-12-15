@@ -43,10 +43,6 @@ var sfx_streams := {}
 var _last_action := ""
 var _last_mood := ""
 var _last_music := false
-var _last_vad_speaking := false
-
-func switch_outfit(outfit_name: String, announce := false) -> void:
-	outfits.switch_outfit(outfit_name, announce)
 
 func _ready() -> void:
 	get_viewport().transparent_bg = true
@@ -55,7 +51,7 @@ func _ready() -> void:
 	win_ctrl.apply_wm_hints()
 
 	bubble_ui.setup(bubble_panel, bubble_label, input_box, mic_btn, bottom_bar)
-	tts_player.setup(player, voice, bubble_ui.extend)
+	tts_player.setup(player, voice, bubble_ui.extend, bubble_ui.sync_audio_chunk)
 	outfits.setup(avatar, memory, settings_ui, bubble_ui, tts_player)
 	router.setup(llm, memory, avatar, observer, sys_mon, outfits, bubble_ui, tts_player, player, _start_music_dance)
 
@@ -84,10 +80,7 @@ func _ready() -> void:
 	llm.setup(http, memory, router.on_llm_reply)
 	input_box.text_submitted.connect(_on_submit)
 	mic_btn.pressed.connect(_on_mic_pressed)
-	close_btn.pressed.connect(func():
-		voice.stop_auto_listen()
-		get_tree().quit()
-	)
+	close_btn.pressed.connect(func(): get_tree().quit())
 	quiet_btn.pressed.connect(_on_quiet_toggled)
 	size_btn.pressed.connect(_on_size_toggled)
 	music_btn.pressed.connect(func(): Executor.run_async(ProjectSettings.globalize_path("res://scripts/system/browse.sh") + " toggle"))
@@ -99,7 +92,6 @@ func _exit_tree() -> void:
 	tts_player.set_duck(false)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
-	voice.stop_auto_listen()
 
 func _toggle_settings() -> void:
 	settings_ui.panel.visible = not settings_ui.panel.visible
@@ -114,9 +106,6 @@ func _process(delta: float) -> void:
 		_last_action = avatar.action_name
 		_last_mood = avatar.active_mood
 		AppLogger.write("ACTIVITY", "action=%s mood=%s outfit=%s" % [_last_action, _last_mood, outfits.current])
-	if voice.vad_speaking != _last_vad_speaking:
-		_last_vad_speaking = voice.vad_speaking
-		AppLogger.write("VOICE", "vad_speaking=%s" % str(_last_vad_speaking))
 
 	var sfx_id := avatar.pop_sfx()
 	if sfx_id != "" and sfx_player and sfx_streams.has(sfx_id):
@@ -133,16 +122,10 @@ func _process(delta: float) -> void:
 		avatar.action_dur = 0.4
 	elif avatar.needs_window_walk():
 		if can_walk:
-			var is_wander := avatar.action_name == "wander_away"
-			if not win_ctrl.walk_step(avatar.walk_dir, delta, 165.0 if is_wander else 135.0, 0 if is_wander else 8):
-				if is_wander:
-					avatar.notify_at_edge()
-				else:
-					avatar.walk_dir *= -1.0
+			if not win_ctrl.walk_step(avatar.walk_dir, delta, 135.0, 8):
+				avatar.walk_dir *= -1.0
 		else:
 			avatar.stop_walking()
-	if input_box.has_focus() and avatar.recall_from_wander():
-		bubble_ui.show("Eh dipanggil! Bentar aku balik~", 3.0)
 
 	ptt.poll(delta, _on_mic_pressed)
 	bubble_ui.tick(delta, not router.busy and not player.playing and not voice.recording)
@@ -199,12 +182,9 @@ func _input(event: InputEvent) -> void:
 	win_ctrl.handle_input(event, get_viewport(), func(rel_pos: Vector2):
 		memory.ignored_count = 0
 		memory.update_bot_state(3, "happy")
-		if avatar.recall_from_wander():
-			bubble_ui.show("Eh dipanggil! Aku balik nih~", 3.0)
-		else:
-			var quip := avatar.trigger_tap_react(rel_pos)
-			if not router.busy and not player.playing:
-				bubble_ui.show(quip, 3.5)
+		var quip := avatar.trigger_tap_react(rel_pos)
+		if not router.busy and not player.playing:
+			bubble_ui.show(quip, 3.5)
 	)
 
 func _on_quiet_toggled() -> void:

@@ -8,7 +8,7 @@ import struct
 import threading
 import urllib.parse
 import wave
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CPU_THREADS = min(4, os.cpu_count() or 4)
 os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
@@ -27,14 +27,14 @@ PITCH_RATE_MULT = 1.16  # +2.6st & +16% formants via zero-cost WAV header rate s
 VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", f"{HOME}/.local/share/voicevox_core/assets")
 
 PREWARM_PHRASES = [
-    "うん、お兄ちゃん！",
-    "わあ、お兄ちゃん！",
-    "オッケー！",
     "えへへ！",
-    "ちょっと待ってね！",
-    "できたよ！",
-    "ごめんね！",
-    "やったあ！",
+    "おいおい！",
+    "了解だぞ！",
+    "ちょっと待ってな！",
+    "オイラに任せろ！",
+    "むっ！",
+    "すげー！",
+    "やったな！",
 ]
 
 BACKEND = "piper"
@@ -69,14 +69,7 @@ if BACKEND == "piper":
 def _clean_tts(text: str) -> str:
     text = re.sub(r'[A-Za-z0-9_"\'`]+', " ", text)
     text = re.sub(r"\s+", " ", text).strip()
-    if len(text) > 90:
-        cut = text[:90]
-        for sep in ("。", "！", "？", "、"):
-            idx = cut.rfind(sep)
-            if idx >= 25:
-                return cut[: idx + 1]
-        return cut
-    return text
+    return text[:180]
 
 
 def _shift_wav_rate(raw_wav: bytes, mult: float) -> bytes:
@@ -118,7 +111,7 @@ def _cache_path(text: str, speed: float) -> str:
 
 
 def _prewarm() -> None:
-    if BACKEND != "voicevox" or vv_syn is None or os.environ.get("VOICEVOX_PREWARM") != "1":
+    if BACKEND != "voicevox" or vv_syn is None:
         return
     for phrase in PREWARM_PHRASES:
         p = _cache_path(phrase, VV_SPEED)
@@ -148,18 +141,17 @@ class Handler(BaseHTTPRequestHandler):
         wav_path = _cache_path(text, speed)
         try:
             if not os.path.exists(wav_path):
-                files = sorted(
-                    (os.path.join(CACHE_DIR, f) for f in os.listdir(CACHE_DIR)),
-                    key=os.path.getmtime,
-                )
-                for old in files[:-399]:
-                    try:
-                        os.remove(old)
-                    except OSError:
-                        pass
                 wav_bytes = synthesize_bytes(text, style_id, speed)
                 with open(wav_path, "wb") as f:
                     f.write(wav_bytes)
+                entries = os.listdir(CACHE_DIR)
+                if len(entries) > 400:
+                    files = sorted((os.path.join(CACHE_DIR, f) for f in entries), key=os.path.getmtime)
+                    for old in files[:-399]:
+                        try:
+                            os.remove(old)
+                        except OSError:
+                            pass
         except Exception:
             self.send_response(500)
             self.end_headers()
@@ -175,4 +167,4 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=_prewarm, daemon=True).start()
-    HTTPServer(("127.0.0.1", 5055), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", 5055), Handler).serve_forever()

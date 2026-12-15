@@ -128,12 +128,6 @@ func needs_window_walk() -> bool:
 func stop_walking() -> void:
 	walk_dir = 0.0
 
-func notify_at_edge() -> void:
-	walk_dir *= -1.0
-
-func recall_from_wander() -> bool:
-	return false
-
 func trigger_tap_react(rel_pos := Vector2(0.5, 0.5)) -> String:
 	var picks: Array = []
 	if rel_pos.y < 0.38:
@@ -543,43 +537,6 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 				h_yaw_off = 0.10
 				la = [0.75, 0.70, 0.20, 1.55, 0.25, "open"]
 				ra = [1.25, 0.45, -0.15, 0.95, 0.10, "open"]
-			"tease_kiss":
-				c_pitch = 0.10
-				h_pitch = -0.05
-				h_tilt = 0.06
-				la = [1.05, 0.35, 0.15, 0.85, 0.10, "soft_cup"]
-				ra = [1.05, 0.35, 0.15, 0.85, 0.10, "soft_cup"]
-			"tease_lean":
-				c_pitch = 0.12
-				h_pitch = -0.08
-				h_tilt = -0.08
-				la = [1.10, 0.25, 0.12, 0.55, 0.08, "open"]
-				ra = [1.10, 0.25, 0.12, 0.55, 0.08, "open"]
-			"tease_show":
-				c_pitch = -0.05
-				h_pitch = 0.04
-				h_tilt = 0.08
-				la = [1.20, -0.25, 0.45, 0.40, -0.15, "open"]
-				ra = [1.20, -0.25, 0.45, 0.40, -0.15, "open"]
-			"tease_armpit":
-				c_pitch = -0.04
-				h_pitch = 0.03
-				h_tilt = 0.06
-				la = [-0.85, 0.25, 0.45, 1.65, 0.0, "open"]
-				ra = [-0.85, 0.25, 0.45, 1.65, 0.0, "open"]
-			"tease_crotch":
-				c_pitch = -0.10
-				h_pitch = 0.08
-				h_tilt = -0.06
-				la = [1.15, -0.15, 0.35, 0.50, -0.10, "open"]
-				ra = [1.15, -0.15, 0.35, 0.50, -0.10, "open"]
-				legs_pose = [0.15, 0.0, 0.28, 0.0, 0.0, 0.0]
-			"aggro_pin":
-				c_pitch = 0.14
-				h_pitch = -0.10
-				h_tilt = 0.05
-				la = [0.65, 0.85, 0.25, 0.35, 0.15, "open"]
-				ra = [0.65, 0.85, 0.25, 0.35, 0.15, "open"]
 
 		_look_bone("Hips", hip_yaw, 0.0, hip_roll, dt_core)
 		_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
@@ -709,23 +666,6 @@ func _find_rig(node: Node) -> void:
 	for c in node.get_children():
 		_find_rig(c)
 
-func _relax_arms() -> void:
-	if skeleton == null:
-		return
-	for bname in ["LeftUpperArm", "RightUpperArm", "J_Bip_L_UpperArm", "J_Bip_R_UpperArm"]:
-		var idx := skeleton.find_bone(bname)
-		if idx != -1:
-			var rest := skeleton.get_bone_global_rest(idx)
-			var dir_sign := -1.0 if rest.origin.x >= 0.0 else 1.0
-			var local_z := (rest.basis.inverse() * Vector3(0, 0, 1)).normalized()
-			skeleton.set_bone_pose_rotation(idx, skeleton.get_bone_pose_rotation(idx) * Quaternion(local_z, dir_sign * 1.22))
-	for pair in [["LeftLowerArm", 0.25], ["RightLowerArm", -0.25]]:
-		var idx := skeleton.find_bone(pair[0])
-		if idx != -1:
-			var rest := skeleton.get_bone_global_rest(idx)
-			var local_y := (rest.basis.inverse() * Vector3(0, 1, 0)).normalized()
-			skeleton.set_bone_pose_rotation(idx, skeleton.get_bone_pose_rotation(idx) * Quaternion(local_y, pair[1]))
-
 func _cache_bone_rests() -> void:
 	if skeleton == null:
 		return
@@ -825,13 +765,6 @@ func _look_bone_idx(idx: int, yaw: float, pitch: float, roll: float, weight := 1
 	var q_roll := Quaternion((inv * Vector3.BACK).normalized(), roll)
 	var target_q: Quaternion = bone_rest[idx] * q_yaw * q_pitch * q_roll
 	skeleton.set_bone_pose_rotation(idx, skeleton.get_bone_pose_rotation(idx).slerp(target_q, weight))
-
-func _rot_bone(bname: String, euler: Vector3, weight := 1.0) -> void:
-	if skeleton == null or not bone_ids.has(bname):
-		return
-	var idx: int = bone_ids[bname]
-	var rest: Quaternion = bone_rest[idx]
-	skeleton.set_bone_pose_rotation(idx, skeleton.get_bone_pose_rotation(idx).slerp(rest * Quaternion.from_euler(euler), weight))
 
 func _set_blend(key: String, value: float, speed := 12.0) -> void:
 	var next_val := lerpf(last_blend[key], value, minf(1.0, speed))

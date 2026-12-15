@@ -1,7 +1,6 @@
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
-const SLIDE_INTERVAL := 2.4
 
 var bubble_panel: PanelContainer
 var bubble_label: Label
@@ -10,6 +9,11 @@ var mic_btn: Button
 var bottom_bar: HBoxContainer
 var bubble_timer := 6.0
 var slide_timer := 0.0
+var _pages: Array[String] = []
+var _page_idx := 0
+var _audio_synced := false
+var _chunk_end_page := 0
+var _chunk_step_dur := 0.0
 
 func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Button, p_bar: HBoxContainer) -> void:
 	bubble_panel = p_panel
@@ -48,15 +52,85 @@ func _style() -> void:
 	mic_btn.add_theme_color_override("font_color", Color.WHITE)
 
 func show(msg: String, duration := 8.0) -> void:
-	bubble_label.text = msg
-	bubble_label.lines_skipped = 0
-	slide_timer = SLIDE_INTERVAL
-	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
+	_pages = _split_pages(msg)
+	_page_idx = 0
+	_audio_synced = false
+	_render_page()
 	bubble_panel.visible = true
-	bubble_timer = duration
-	AppLogger.write("BUBBLE", "visible=true dur=%.1f text=%s" % [duration, msg.replace("\n", "\\n")])
-	if bubble_label.max_lines_visible > 0:
-		call_deferred("_fit_slide_duration")
+	var total_dur := duration
+	if _pages.size() > 1:
+		var est := 0.0
+		for pg in _pages:
+			est += _page_duration(pg)
+		total_dur = maxf(duration, est + 1.5)
+	bubble_timer = total_dur
+	AppLogger.write("BUBBLE", "visible=true dur=%.1f pages=%d text=%s" % [total_dur, _pages.size(), msg.replace("\n", "\\n")])
+
+func _page_duration(pg: String) -> float:
+	return clampf(1.8 + float(pg.length()) * 0.042, 2.6, 5.2)
+
+func _render_page() -> void:
+	if _pages.is_empty():
+		bubble_label.text = ""
+		return
+	var txt := _pages[_page_idx]
+	if _pages.size() > 1:
+		txt += " (%d/%d)" % [_page_idx + 1, _pages.size()]
+	bubble_label.text = txt
+	bubble_label.lines_skipped = 0
+	slide_timer = _page_duration(_pages[_page_idx])
+	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
+
+func _split_pages(msg: String) -> Array[String]:
+	var s := msg.strip_edges()
+	var max_chars := 68 if bubble_label.max_lines_visible == 2 else 105
+	if s.length() <= max_chars:
+		return [s]
+	var out: Array[String] = []
+	while s != "":
+		if s.length() <= max_chars:
+			out.append(s)
+			break
+		var cut := -1
+		for sep in [". ", "! ", "? ", "; ", "—", ", "]:
+			var idx := s.rfind(sep, max_chars)
+			if idx >= int(max_chars * 0.45):
+				cut = idx + sep.length()
+				break
+		if cut == -1:
+			var sp := s.rfind(" ", max_chars)
+			cut = (sp + 1) if sp >= int(max_chars * 0.4) else max_chars
+		out.append(s.substr(0, cut).strip_edges())
+		s = s.substr(cut).strip_edges()
+	return out
+
+func sync_audio_chunk(chunk_idx: int, total_chunks: int, dur_sec: float) -> void:
+	if not bubble_panel.visible or _pages.is_empty():
+		return
+	if chunk_idx < 0:
+		_audio_synced = false
+		_chunk_end_page = _pages.size() - 1
+		if _page_idx < _pages.size() - 1:
+			_page_idx = _pages.size() - 1
+			_render_page()
+		return
+	_audio_synced = true
+	if dur_sec <= 0.0:
+		# Synthesis started: hold current page until audio actually plays
+		_chunk_end_page = _page_idx
+		_chunk_step_dur = 0.0
+		return
+	var tc := maxf(float(total_chunks), 1.0)
+	var n := _pages.size()
+	var start_p := clampi(int(floor(float(chunk_idx) * float(n) / tc)), 0, n - 1)
+	var end_p := clampi(int(ceil(float(chunk_idx + 1) * float(n) / tc)) - 1, start_p, n - 1)
+	_page_idx = start_p
+	_chunk_end_page = end_p
+	var span := maxi(1, end_p - start_p + 1)
+	_chunk_step_dur = maxf(0.8, dur_sec / float(span))
+	_render_page()
+	slide_timer = _chunk_step_dur
+	bubble_timer = maxf(bubble_timer, dur_sec + 3.0)
 
 func extend(min_dur: float) -> void:
 	bubble_timer = maxf(bubble_timer, min_dur)
@@ -64,28 +138,27 @@ func extend(min_dur: float) -> void:
 func hide(reason := "manual") -> void:
 	if bubble_panel.visible:
 		bubble_panel.visible = false
+		_pages.clear()
+		_page_idx = 0
+		_audio_synced = false
+		_chunk_end_page = 0
 		AppLogger.write("BUBBLE", "visible=false reason=%s" % reason)
 
-func _fit_slide_duration() -> void:
-	var page := bubble_label.max_lines_visible
-	if page <= 0:
-		return
-	var total := bubble_label.get_line_count()
-	if total > page:
-		var slides := ceilf(float(total) / float(page))
-		bubble_timer = maxf(bubble_timer, slides * SLIDE_INTERVAL + 1.0)
-
 func tick(delta: float, can_hide: bool) -> void:
-	if bubble_panel.visible and bubble_label.max_lines_visible > 0:
-		var total_lines := bubble_label.get_line_count()
-		var page := bubble_label.max_lines_visible
-		if total_lines > page:
+	if bubble_panel.visible and _pages.size() > 1:
+		if _audio_synced:
+			if _page_idx < _chunk_end_page and _chunk_step_dur > 0.0:
+				slide_timer -= delta
+				if slide_timer <= 0.0:
+					_page_idx += 1
+					_render_page()
+					slide_timer = _chunk_step_dur
+		elif _page_idx + 1 < _pages.size():
 			slide_timer -= delta
 			if slide_timer <= 0.0:
-				slide_timer = SLIDE_INTERVAL
-				var next_skip := bubble_label.lines_skipped + page
-				if next_skip < total_lines:
-					bubble_label.lines_skipped = next_skip
+				_page_idx += 1
+				_render_page()
+				bubble_timer = maxf(bubble_timer, slide_timer + 1.5)
 
 	if bubble_panel.visible and can_hide:
 		bubble_timer -= delta
@@ -108,11 +181,8 @@ func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelCon
 	var mini := s < 0.75
 	var tiny := s <= 0.44
 	bubble_label.add_theme_font_size_override("font_size", 10 if tiny else clampi(int(round(14.0 * s)), 11, 15))
-	bubble_label.max_lines_visible = 2 if mini else -1
-	if not mini:
-		bubble_label.lines_skipped = 0
-	else:
-		slide_timer = SLIDE_INTERVAL
+	bubble_label.max_lines_visible = 2 if mini else 3
+	bubble_label.lines_skipped = 0
 	var card := bubble_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	if card:
 		var pad := 4 if tiny else (5 if mini else 10)

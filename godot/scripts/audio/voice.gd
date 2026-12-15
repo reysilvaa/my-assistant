@@ -4,16 +4,8 @@ extends RefCounted
 const AppLogger := preload("res://scripts/core/logger.gd")
 
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
-const VAD_PAUSE_FLAG := "/tmp/waifu_vad_pause"
-const VAD_SPEAKING_FLAG := "/tmp/waifu_vad_speaking"
-const VAD_READY_WAV := "/tmp/waifu_vad_ready.wav"
-const VAD_WORK_WAV := "/tmp/waifu_vad_work.wav"
 
 var recording := false
-var auto_listen := false
-var vad_speaking := false
-var vad_paused := false
-var vad_pid := -1
 var rec_pid := -1
 var rec_wav := "/tmp/waifu_rec.wav"
 
@@ -68,56 +60,6 @@ func transcribe_async(wav_path: String, on_done: Callable, delay_ms := 0) -> voi
 		on_done.call_deferred(txt)
 	)
 
-func start_auto_listen() -> bool:
-	if auto_listen and vad_pid != -1:
-		return true
-	_rm(VAD_READY_WAV)
-	_rm(VAD_SPEAKING_FLAG)
-	_rm(VAD_PAUSE_FLAG)
-	vad_paused = false
-	vad_speaking = false
-	var script_path := ProjectSettings.globalize_path("res://scripts/audio/vad_listen.py")
-	vad_pid = OS.create_process("python3", PackedStringArray([script_path]))
-	auto_listen = vad_pid != -1
-	return auto_listen
-
-func stop_auto_listen() -> void:
-	auto_listen = false
-	vad_speaking = false
-	recording = false
-	if vad_pid != -1:
-		OS.execute("kill", PackedStringArray(["-TERM", str(vad_pid)]))
-		vad_pid = -1
-	_rm(VAD_PAUSE_FLAG)
-	_rm(VAD_SPEAKING_FLAG)
-	_rm(VAD_READY_WAV)
-	vad_paused = false
-
-func set_vad_paused(paused: bool) -> void:
-	if not auto_listen or paused == vad_paused:
-		return
-	vad_paused = paused
-	if paused:
-		var f := FileAccess.open(VAD_PAUSE_FLAG, FileAccess.WRITE)
-		if f:
-			f.close()
-		vad_speaking = false
-		recording = false
-	else:
-		_rm(VAD_PAUSE_FLAG)
-
-func poll_vad(on_wav_ready: Callable) -> void:
-	if not auto_listen:
-		return
-	vad_speaking = not vad_paused and FileAccess.file_exists(VAD_SPEAKING_FLAG)
-	recording = vad_speaking
-	if not vad_paused and FileAccess.file_exists(VAD_READY_WAV):
-		_rm(VAD_WORK_WAV)
-		if DirAccess.rename_absolute(VAD_READY_WAV, VAD_WORK_WAV) == OK:
-			vad_speaking = false
-			recording = false
-			on_wav_ready.call(VAD_WORK_WAV)
-
 static var _tag_rx: RegEx
 static var _alpha_rx: RegEx
 
@@ -135,10 +77,6 @@ static func _clean_transcript(raw: String) -> String:
 	if _alpha_rx.search_all(txt).size() < 2:
 		return ""
 	return txt
-
-static func _rm(path: String) -> void:
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
 
 static func _sh_quote(s: String) -> String:
 	return "'" + s.replace("'", "'\\''") + "'"

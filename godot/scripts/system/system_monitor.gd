@@ -62,6 +62,14 @@ func try_parse_timer(text: String) -> String:
 	AppLogger.write("TIMER", "set label=%s secs=%.0f" % [label, secs])
 	return " | Event=timer diset untuk %d %s (%s), konfirmasi singkat" % [n, unit, label]
 
+func _read_sysfs_line(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return ""
+	var line := f.get_line().strip_edges()
+	f.close()
+	return line
+
 func _check_battery(on_low_bat: Callable, on_charging: Callable) -> void:
 	var cap := -1
 	var st := ""
@@ -69,8 +77,10 @@ func _check_battery(on_low_bat: Callable, on_charging: Callable) -> void:
 		var cp := "/sys/class/power_supply/%s/capacity" % b
 		var sp := "/sys/class/power_supply/%s/status" % b
 		if FileAccess.file_exists(cp):
-			cap = int(FileAccess.get_file_as_string(cp).strip_edges())
-			st = FileAccess.get_file_as_string(sp).strip_edges() if FileAccess.file_exists(sp) else ""
+			var cap_s := _read_sysfs_line(cp)
+			if cap_s.is_valid_int():
+				cap = int(cap_s)
+			st = _read_sysfs_line(sp)
 			break
 	if cap < 0 or st == "":
 		return

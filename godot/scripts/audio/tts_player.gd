@@ -5,35 +5,65 @@ const AppLogger := preload("res://scripts/core/logger.gd")
 var player: AudioStreamPlayer
 var voice: Voice
 var on_extend_bubble: Callable
-var queued_wav := ""
+var on_chunk_start: Callable
+var _chunks: Array[String] = []
+var _next_idx := 0
+var _ready_wavs := {}
+var _style_id := 0
+var _speed := 0.94
 var seq := 0
 var _ducked := false
 
-func setup(p_player: AudioStreamPlayer, p_voice: Voice, p_extend_cb: Callable) -> void:
+func setup(p_player: AudioStreamPlayer, p_voice: Voice, p_extend_cb: Callable, p_chunk_cb := Callable()) -> void:
 	player = p_player
 	voice = p_voice
 	on_extend_bubble = p_extend_cb
+	on_chunk_start = p_chunk_cb
 	player.finished.connect(on_finished)
 
 func speak(tts_text: String, style_id := 0, speed := 0.94) -> void:
-	var chunks := _split_chunks(tts_text)
+	_chunks = _split_chunks(tts_text)
+	_next_idx = 0
+	_ready_wavs.clear()
+	_style_id = style_id
+	_speed = speed
 	seq += 1
-	var my_seq := seq
-	queued_wav = ""
-	voice.synthesize_async(chunks[0] if chunks.size() > 0 else "", func(wav_path: String):
+	if _chunks.is_empty():
+		return
+	if on_chunk_start.is_valid():
+		on_chunk_start.call(0, _chunks.size(), 0.0)
+	_fetch_chunk(0, seq)
+
+func _fetch_chunk(idx: int, my_seq: int) -> void:
+	if my_seq != seq or idx >= _chunks.size():
+		return
+	voice.synthesize_async(_chunks[idx], func(wav_path: String):
 		if my_seq != seq:
 			return
-		_play_wav(wav_path, 3.5, 0)
-	, style_id, speed)
-	if chunks.size() > 1:
-		voice.synthesize_async(chunks[1], func(wav2: String):
-			if my_seq != seq or wav2 == "" or not FileAccess.file_exists(wav2):
-				return
-			if player.playing:
-				queued_wav = wav2
-			else:
-				_play_wav(wav2, 2.5, 1)
-		, style_id, speed)
+		_ready_wavs[idx] = wav_path
+		if idx == _next_idx and not player.playing:
+			_play_next(my_seq)
+		elif idx + 1 < _chunks.size() and not _ready_wavs.has(idx + 1):
+			_fetch_chunk(idx + 1, my_seq)
+	, _style_id, _speed)
+
+func _play_next(my_seq: int) -> void:
+	if my_seq != seq:
+		return
+	while _next_idx < _chunks.size() and _ready_wavs.has(_next_idx):
+		var idx := _next_idx
+		var path: String = _ready_wavs[idx]
+		_ready_wavs.erase(idx)
+		_next_idx += 1
+		if idx + 1 < _chunks.size() and not _ready_wavs.has(idx + 1):
+			_fetch_chunk(idx + 1, my_seq)
+		if path != "" and FileAccess.file_exists(path):
+			_play_wav(path, 3.5 if idx == 0 else 2.5, idx)
+			return
+	if _next_idx >= _chunks.size():
+		set_duck(false)
+		if on_chunk_start.is_valid():
+			on_chunk_start.call(-1, _chunks.size(), 0.0)
 
 func speak_once(tts_text: String, style_id := 0) -> void:
 	voice.synthesize_async(tts_text, func(wav_path: String):
@@ -41,12 +71,13 @@ func speak_once(tts_text: String, style_id := 0) -> void:
 	, style_id)
 
 func on_finished() -> void:
-	if queued_wav != "" and FileAccess.file_exists(queued_wav):
-		var path := queued_wav
-		queued_wav = ""
-		_play_wav(path, 2.0, 1)
+	if _next_idx < _chunks.size():
+		if _ready_wavs.has(_next_idx):
+			_play_next(seq)
 	else:
 		set_duck(false)
+		if on_chunk_start.is_valid():
+			on_chunk_start.call(-1, _chunks.size(), 0.0)
 
 func set_duck(enabled: bool) -> void:
 	if enabled == _ducked:
@@ -69,21 +100,29 @@ func _play_wav(wav_path: String, pad_sec: float, chunk_idx: int) -> void:
 		player.pitch_scale = 1.0
 		player.play()
 		AppLogger.write("AUDIO", "play chunk=%d len=%.2fs wav=%s" % [chunk_idx, stream.get_length(), wav_path])
+		if on_chunk_start.is_valid():
+			on_chunk_start.call(chunk_idx, max(1, _chunks.size()), stream.get_length())
 		if on_extend_bubble.is_valid():
 			on_extend_bubble.call(stream.get_length() + pad_sec)
 
 func _split_chunks(txt: String) -> Array[String]:
 	var s := txt.strip_edges()
-	if s.length() <= 16:
-		return [s]
-	var best := -1
-	for sep in ["！", "？", "。", "、"]:
-		var idx := s.find(sep, 3)
-		if idx != -1 and idx <= 18 and (best == -1 or idx < best):
-			best = idx
-	if best != -1 and best + 1 < s.length():
-		var c1 := s.substr(0, best + 1).strip_edges()
-		var c2 := s.substr(best + 1).strip_edges()
-		if c2 != "":
-			return [c1, c2]
-	return [s]
+	var out: Array[String] = []
+	while s != "":
+		if s.length() <= 38:
+			out.append(s)
+			break
+		var cut := -1
+		for sep in ["。", "！", "？"]:
+			var idx := s.find(sep, 12)
+			if idx != -1 and idx <= 44 and (cut == -1 or idx < cut):
+				cut = idx
+		if cut == -1:
+			var comma := s.rfind("、", 38)
+			if comma >= 14:
+				cut = comma
+		if cut == -1:
+			cut = 35
+		out.append(s.substr(0, cut + 1).strip_edges())
+		s = s.substr(cut + 1).strip_edges()
+	return out
