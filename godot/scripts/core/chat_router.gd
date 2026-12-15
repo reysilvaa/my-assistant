@@ -221,7 +221,7 @@ func on_llm_reply(res: Dictionary) -> void:
 			run_in_bg = true
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
-	var was_dc := _dc_pending
+	var was_remote := _dc_pending or _tg_pending
 	var defer_remote := run_in_bg and _needs_explanation(cmd)
 	bubble_ui.show(display, 8.0)
 	if not defer_remote:
@@ -231,7 +231,7 @@ func on_llm_reply(res: Dictionary) -> void:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
 	busy = false
 	avatar.trigger_reaction(2.0, mood)
-	if not was_dc:
+	if not was_remote:
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
@@ -352,7 +352,7 @@ func _classify_user_tone(text: String) -> String:
 	return "kind" if _rx_kind.search(text) != null else "normal"
 
 func _needs_explanation(cmd: String) -> bool:
-	for simple in ["observe.sh --open-file", "observe.sh --open", "browse.sh youtube", "browse.sh play", "browse.sh pause", "browse.sh toggle", "browse.sh next", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
+	for simple in ["observe.sh --tg-", "observe.sh --open-file", "observe.sh --open", "browse.sh youtube", "browse.sh play", "browse.sh pause", "browse.sh toggle", "browse.sh next", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
 		if cmd.contains(simple):
 			return false
 	return true

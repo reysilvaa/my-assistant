@@ -39,7 +39,7 @@ static func run(cmd: String) -> Dictionary:
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
 	var wrapped := "export PATH=\"$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
-	var limit := "22s" if cmd.contains("browse.sh") else "15s"
+	var limit := "25s" if (cmd.contains("browse.sh") or cmd.contains("--tg-vn")) else "15s"
 	var b64 := Marshalls.utf8_to_base64(wrapped)
 	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]), out, true)
 	var text := ("".join(out)).strip_edges()
