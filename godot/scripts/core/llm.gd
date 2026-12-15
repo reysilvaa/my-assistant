@@ -5,31 +5,29 @@ const AppLogger := preload("res://scripts/core/logger.gd")
 
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
-const PROVIDERS := [
-	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4.1-flash-1017"},
-	{"url": "https://haruhiro.my.id/v1/chat/completions", "key_env": "HARUHIRO_API_KEY", "model": "haruhiro/deepseek-v4.1-flash"},
-	{"url": "https://haruhiro.my.id/v1/chat/completions", "key_env": "HARUHIRO_API_KEY", "model": "haruhiro/mimo-v2.6-flash"},
-	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "deepseek-ai/DeepSeek-V4-Flash-0731"},
-	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "zai-org/GLM-5.3-Flash"},
-	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "mercury-3"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "mimo-v2.6-flash-free"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "minimax-m3.1-flash-free"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "nemotron-3.5-lightning-free"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "big-pickle"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "sitedew-xk"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "hy3"},
-	{"url": "https://api.sitedew.web.id/v1/chat/completions", "key_env": "SITEDEW_API_KEY", "model": "deepseek-v4-flash"},
-	{"url": "https://inference.dahl.global/v1/chat/completions", "key_env": "DAHL_API_KEYS", "model": "MiniMaxAI/MiniMax-M2.7"},
-	{"url": "https://api.rdhx.tech/v1/chat/completions", "key_env": "RDHX_API_KEY", "model": "minimax-m2.7"},
-	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "deepseek-v4-flash-0731"},
-	{"url": "https://api.howtofix.id/v1/chat/completions", "key_env": "HOWTOFIX_API_KEY", "model": "glm-5.3-flash"},
+const SOURCES := [
+	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY"},
+	{"base": "https://api.howtofix.id/v1", "key_env": "HOWTOFIX_API_KEY"},
+	{"base": "https://haruhiro.my.id/v1", "key_env": "HARUHIRO_API_KEY"},
+	{"base": "https://inference.dahl.global/v1", "key_env": "DAHL_API_KEYS"},
+	{"base": "https://api.sitedew.web.id/v1", "key_env": "SITEDEW_API_KEY"},
 ]
+
+const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen"]
 
 static func _root_dir() -> String:
 	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 
 var http: HTTPRequest
+var san_http: HTTPRequest
+var _san_pending_text := ""
+var _san_pending_model := ""
+var _san_pending_prov := ""
+var _crypto := Crypto.new()
 var memory: MemoryStore
+var providers: Array[Dictionary] = []
+var _discovering := false
+var _pending_send := false
 var model_idx := 0
 var sticky_idx := 0
 var _attempts := 0
@@ -67,6 +65,66 @@ func setup(req_node: HTTPRequest, mem: MemoryStore, callback: Callable) -> void:
 	memory = mem
 	on_reply = callback
 	http.request_completed.connect(_on_http_done)
+	san_http = HTTPRequest.new()
+	san_http.timeout = 3.0
+	req_node.get_parent().add_child(san_http)
+	san_http.request_completed.connect(_on_sanitize_done)
+	discover_models_async()
+
+func discover_models_async() -> void:
+	if _discovering:
+		return
+	_discovering = true
+	var specs: Array[Dictionary] = []
+	for s in SOURCES:
+		var k := _pick_key(s["key_env"])
+		if k != "":
+			specs.append({"base": s["base"], "key_env": s["key_env"], "key": k})
+	WorkerThreadPool.add_task(func():
+		var found: Array[Dictionary] = []
+		for sp in specs:
+			var out := []
+			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "4", "-H", "Authorization: Bearer " + sp["key"], sp["base"] + "/models"]), out)
+			if code != 0:
+				continue
+			var parsed = JSON.parse_string("".join(out))
+			if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("data") or typeof(parsed["data"]) != TYPE_ARRAY:
+				continue
+			var fast: Array[String] = []
+			var rest: Array[String] = []
+			for m in parsed["data"]:
+				if typeof(m) != TYPE_DICTIONARY or not m.has("id"):
+					continue
+				var mid := str(m["id"]).strip_edges()
+				var low := mid.to_lower()
+				var skip := mid == ""
+				for bad in SKIP_MODEL_TOKENS:
+					if low.contains(bad):
+						skip = true
+						break
+				if skip:
+					continue
+				if low.contains("flash") or low.contains("free"):
+					fast.append(mid)
+				else:
+					rest.append(mid)
+			for mid in fast + rest:
+				found.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid})
+		call_deferred("_on_models_discovered", found)
+	)
+
+func _on_models_discovered(found: Array[Dictionary]) -> void:
+	_discovering = false
+	if not found.is_empty():
+		providers = found
+		sticky_idx = 0
+		write_log("MODELS", "discovered=%d first=%s" % [providers.size(), providers[0]["model"]])
+	if _pending_send:
+		_pending_send = false
+		if providers.is_empty():
+			on_reply.call({"ok": false, "display": "Gagal mengambil daftar model API.", "tts": "", "cmd": ""})
+		else:
+			_send()
 
 func ask(prompt: String) -> void:
 	pending_prompt = prompt
@@ -127,14 +185,21 @@ func _send() -> void:
 	else:
 		msgs.append({"role": "user", "content": user_text})
 
-	while _attempts < PROVIDERS.size() and _load_env(PROVIDERS[model_idx]["key_env"]) == "":
-		model_idx = (model_idx + 1) % PROVIDERS.size()
+	if providers.is_empty():
+		_pending_send = true
+		if not _discovering:
+			discover_models_async()
+		return
+
+	while _attempts < providers.size() and _load_env(providers[model_idx % providers.size()]["key_env"]) == "":
+		model_idx = (model_idx + 1) % providers.size()
 		_attempts += 1
-	if _attempts >= PROVIDERS.size():
+	if _attempts >= providers.size():
 		on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
 		return
 
-	var prov: Dictionary = PROVIDERS[model_idx]
+	model_idx = model_idx % providers.size()
+	var prov: Dictionary = providers[model_idx]
 	_attempts += 1
 	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 256})
 	var key := _pick_key(prov["key_env"])
@@ -197,8 +262,8 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		if typeof(json) == TYPE_DICTIONARY and json.has("choices") and json["choices"].size() > 0:
 			text = str(json["choices"][0]["message"]["content"]).strip_edges()
 
-	var cur_model: String = PROVIDERS[model_idx]["model"] if model_idx < PROVIDERS.size() else "unknown"
-	var cur_prov: String = str(PROVIDERS[model_idx]["url"]).get_slice("/", 2) if model_idx < PROVIDERS.size() else "unknown"
+	var cur_model: String = providers[model_idx]["model"] if model_idx < providers.size() else "unknown"
+	var cur_prov: String = str(providers[model_idx]["url"]).get_slice("/", 2) if model_idx < providers.size() else "unknown"
 	write_log("LLM_RAW", "provider=%s model=%s http=%d text=%s" % [cur_prov, cur_model, code, text.replace("\n", "\\n")])
 
 	if text == "" and pending_image_b64 != "":
@@ -207,13 +272,13 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		_send()
 		return
 
-	if text == "" and _attempts < PROVIDERS.size():
+	if text == "" and _attempts < providers.size():
 		if code == 402:
-			var bad_url: String = PROVIDERS[model_idx]["url"]
-			while _attempts < PROVIDERS.size() and PROVIDERS[(model_idx + 1) % PROVIDERS.size()]["url"] == bad_url:
-				model_idx = (model_idx + 1) % PROVIDERS.size()
+			var bad_url: String = providers[model_idx]["url"]
+			while _attempts < providers.size() and providers[(model_idx + 1) % providers.size()]["url"] == bad_url:
+				model_idx = (model_idx + 1) % providers.size()
 				_attempts += 1
-		model_idx = (model_idx + 1) % PROVIDERS.size()
+		model_idx = (model_idx + 1) % providers.size()
 		_send()
 		return
 
@@ -229,16 +294,50 @@ func _on_http_done(_result: int, code: int, _headers: PackedStringArray, body: P
 
 	sticky_idx = model_idx
 	text = _strip_think(text)
-	var footer_idx := text.find("\n- Free AI access by RDHX Bansos")
-	if footer_idx != -1:
-		text = text.substr(0, footer_idx).strip_edges()
+	var san_url := _load_env("SANITATOR_URL").trim_suffix("/")
+	var san_key := _load_env("SANITATOR_API_KEY")
+	if san_url != "" and san_key != "" and san_http != null:
+		_san_pending_text = text
+		_san_pending_model = cur_model
+		_san_pending_prov = cur_prov
+		var payload := JSON.stringify({
+			"input": text,
+			"examples": [
+				{"pattern": "(?:\\r?\\n)+\\s*(?:-\\s*Free AI access by RDHX|[\\u2060-\\u206f]*Using free-pi|Powered by|Generated by)[\\s\\S]*$", "to": "", "flags": "i"},
+				{"pattern": "\\s*(?:-\\s*Free AI access by RDHX|[\\u2060-\\u206f]*Using free-pi)[^\\r\\n]*$", "to": "", "flags": "i"},
+			],
+		})
+		var headers := PackedStringArray([
+			"Origin: " + san_url,
+			"X-API-Key: " + san_key,
+			"Content-Type: application/json",
+		])
+		var san_hmac := _load_env("SANITATOR_HMAC_SECRET")
+		if san_hmac != "":
+			var ts := str(int(Time.get_unix_time_from_system()))
+			var sig := _crypto.hmac_digest(HashingContext.HASH_SHA256, san_hmac.to_utf8_buffer(), (ts + "." + payload).to_utf8_buffer()).hex_encode()
+			headers.append("X-Timestamp: " + ts)
+			headers.append("X-Signature: sha256=" + sig)
+		if san_http.request(san_url + "/sanitize", headers, HTTPClient.METHOD_POST, payload) == OK:
+			return
+	_finalize_reply(text, cur_model, cur_prov)
+
+func _on_sanitize_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var cleaned := _san_pending_text
+	if code == 200:
+		var parsed = JSON.parse_string(body.get_string_from_utf8())
+		if typeof(parsed) == TYPE_DICTIONARY and parsed.get("ok", false) and typeof(parsed.get("output")) == TYPE_STRING:
+			cleaned = str(parsed["output"]).strip_edges()
+	_finalize_reply(cleaned, _san_pending_model, _san_pending_prov)
+
+func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 
 	# Guard against leaking Chinese/Japanese into the Indonesian side or dropping '|'
-	if _attempts < PROVIDERS.size():
+	if _attempts < providers.size():
 		var left_seg := text.split("|")[0]
 		if _rx_cjk.search(left_seg) != null or text.find("|") == -1:
 			write_log("LLM_RETRY", "provider=%s model=%s reason=bad_lang_or_format" % [cur_prov, cur_model])
-			model_idx = (model_idx + 1) % PROVIDERS.size()
+			model_idx = (model_idx + 1) % providers.size()
 			_send()
 			return
 
