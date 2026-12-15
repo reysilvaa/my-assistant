@@ -74,6 +74,8 @@ static func parse_reply(text: String) -> Dictionary:
 	run_cmd = run_cmd.split("\n")[0].strip_edges()
 	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
 		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
+	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):
+		run_cmd = ""
 
 	var learn_idx := main_text.find("LEARN:")
 	if learn_idx != -1:

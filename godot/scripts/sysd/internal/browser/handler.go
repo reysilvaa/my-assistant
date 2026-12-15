@@ -189,6 +189,12 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 		return "Fullscreen: " + res, 0
 	case "read":
 		return ReadTabSummary(*tab, tab.URL, "", "", ""), 0
+	case "links":
+		res, _ := EvalJS(*tab, `(() => { const out=[]; const seen=new Set(); document.querySelectorAll('a[href^="http"]').forEach(a=>{ const t=a.innerText.replace(/\s+/g,' ').trim(); if(t.length>2 && !seen.has(a.href) && out.length<10){ seen.add(a.href); out.push(t.slice(0,40)+' -> '+a.href.slice(0,90)); }}); return out.join(' | '); })()`, false).(string)
+		if res == "" {
+			return "No links found", 0
+		}
+		return "Links: " + res, 0
 	case "back":
 		EvalJS(*tab, "history.back()", false)
 		return "Navigated back", 0

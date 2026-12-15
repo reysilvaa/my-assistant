@@ -10,7 +10,7 @@ const SOURCES := [
 	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY"},
 ]
 
-const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen", "agnes"]
+const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen", "agnes", "minimax", "lfm", "muse", "mercury", "astra", "luna", "flint", "mimo"]
 
 var san_http: HTTPRequest
 var _san_pending_text := ""
@@ -29,6 +29,7 @@ var retry_hint := ""
 var pending_image_b64 := ""
 var cmd_retry_done := false
 var _fallback_reply := {}
+var _model_cooldown := {}
 var on_reply: Callable
 var _env_cache := {}
 var _env_loaded := false
@@ -178,12 +179,24 @@ func _send() -> void:
 			discover_models_async()
 		return
 
-	while _attempts < providers.size() and _load_env(providers[model_idx % providers.size()]["key_env"]) == "":
+	var now_ms := Time.get_ticks_msec()
+	while _attempts < providers.size():
+		var cand: Dictionary = providers[model_idx % providers.size()]
+		var has_key := _load_env(cand["key_env"]) != ""
+		var cooling := int(_model_cooldown.get(cand["model"], 0)) > now_ms
+		if has_key and not cooling:
+			break
 		model_idx = (model_idx + 1) % providers.size()
 		_attempts += 1
 	if _attempts >= providers.size():
-		on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
-		return
+		# All models cooling down -> clear cooldown once and retry from first
+		if not _model_cooldown.is_empty():
+			_model_cooldown.clear()
+			_attempts = 0
+			model_idx = 0
+		else:
+			on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
+			return
 
 	model_idx = model_idx % providers.size()
 	var prov: Dictionary = providers[model_idx]
@@ -294,6 +307,7 @@ func _handle_llm_result(code: int, text: String) -> void:
 		return
 
 	if text == "" and _attempts < providers.size():
+		_model_cooldown[cur_model] = Time.get_ticks_msec() + 300000  # skip broken model for 5m
 		model_idx = (model_idx + 1) % providers.size()
 		_send()
 		return
@@ -373,10 +387,11 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	if u_pos != -1:
 		raw_user_only = raw_user_only.substr(u_pos + 7)
 	var is_system_turn := pending_prompt.begins_with("[SYSTEM:")
+	var is_cmd_retry := pending_prompt.begins_with("[CMD_RETRY:")
 	if is_system_turn:
 		if not _is_safe_autonomous_cmd(run_cmd):
 			run_cmd = ""
-	elif run_cmd == "" and not cmd_retry_done and (LLMParser.promised_cmd(raw_user_only) or LLMParser.promised_cmd(display)):
+	elif not is_cmd_retry and run_cmd == "" and not cmd_retry_done and (LLMParser.promised_cmd(raw_user_only) or LLMParser.promised_cmd(display)):
 		cmd_retry_done = true
 		_fallback_reply = {"ok": true, "display": display, "tts": tts, "cmd": "", "mood": mood}
 		_attempts = 0
@@ -386,7 +401,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		return
 
 	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:"):
-		memory.append_turn(pending_prompt, LLMParser.strip_history_tags(text))
+		memory.append_turn(pending_prompt, "%s | %s" % [display, tts])
 		var overflow := memory.take_overflow_for_summary()
 		if not overflow.is_empty():
 			_summarize_async(overflow)
@@ -451,7 +466,7 @@ static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 	for flag in ["observe.sh --open", "observe.sh --close", "observe.sh --minimize-all", "observe.sh --sleep", "observe.sh --tg-"]:
 		if c.contains(flag):
 			return true
-	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi"]:
-		if c == ro or c.begins_with(ro + " "):
+	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh api ", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git "]:
+		if c == ro or c.begins_with(ro + " ") or (ro.ends_with(" ") and c.begins_with(ro)):
 			return true
 	return false

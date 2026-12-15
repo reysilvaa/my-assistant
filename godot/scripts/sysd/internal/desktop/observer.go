@@ -107,7 +107,18 @@ func Observe(snapshot bool) (string, int) {
 				br := strings.TrimSpace(string(brOut))
 				proj = filepath.Base(cwd)
 				if br != "" {
-					proj += "(" + br + ")"
+					stOut, _ := exec.Command("git", "-C", cwd, "status", "--porcelain").Output()
+					dirty := 0
+					for _, l := range strings.Split(strings.TrimSpace(string(stOut)), "\n") {
+						if l != "" {
+							dirty++
+						}
+					}
+					if dirty > 0 {
+						proj += fmt.Sprintf("(%s,%dM)", br, dirty)
+					} else {
+						proj += "(" + br + ")"
+					}
 				}
 			}
 		}
@@ -116,6 +127,8 @@ func Observe(snapshot bool) (string, int) {
 	if snapshot {
 		bat, st := readBattery()
 		ram := readRAM()
+		temp := readCPUTemp()
+		topProc := readTopProc()
 		t := time.Now().Format("15:04")
 		if app == "" {
 			app = "?"
@@ -130,7 +143,14 @@ func Observe(snapshot bool) (string, int) {
 		if proj != "" {
 			projSeg = " | Proj=" + proj
 		}
-		return fmt.Sprintf("Time=%s | Bat=%s%%(%s) | RAM=%s | App=%s | Active=%s%s | BrowserTabs=%s", t, bat, st, ram, app, act, projSeg, tabs), 0
+		extra := ""
+		if temp != "" {
+			extra += " | Temp=" + temp
+		}
+		if topProc != "" {
+			extra += " | Top=" + topProc
+		}
+		return fmt.Sprintf("Time=%s | Bat=%s%%(%s) | RAM=%s%s | App=%s | Active=%s%s | BrowserTabs=%s", t, bat, st, ram, extra, app, act, projSeg, tabs), 0
 	}
 
 	cur := currentDesktop()
@@ -221,4 +241,40 @@ func readRAM() string {
 		return "?"
 	}
 	return fmt.Sprintf("%.0f%%", ((total-avail)/total)*100.0)
+}
+
+func readCPUTemp() string {
+	zones, _ := filepath.Glob("/sys/class/thermal/thermal_zone*/temp")
+	maxC := 0
+	for _, z := range zones {
+		if b, err := os.ReadFile(z); err == nil {
+			if v, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && v > 1000 && v < 130000 {
+				if c := v / 1000; c > maxC {
+					maxC = c
+				}
+			}
+		}
+	}
+	if maxC <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%dC", maxC)
+}
+
+func readTopProc() string {
+	out, err := exec.Command("ps", "-eo", "comm,%mem", "--sort=-%mem", "--no-headers").Output()
+	if err != nil {
+		return ""
+	}
+	var top []string
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[0] != "ps" {
+			top = append(top, f[0]+"("+f[1]+"%)")
+			if len(top) >= 2 {
+				break
+			}
+		}
+	}
+	return strings.Join(top, ",")
 }

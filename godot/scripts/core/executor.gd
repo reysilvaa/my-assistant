@@ -38,7 +38,7 @@ static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
-	var wrapped := "export PATH=\"$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
+	var wrapped := "set -o pipefail; export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
 	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("browse.sh") else "15s")
 	var b64 := Marshalls.utf8_to_base64(wrapped)
 	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]), out, true)
@@ -52,6 +52,6 @@ static func run(cmd: String) -> Dictionary:
 static func run_async(cmd: String) -> bool:
 	if is_dangerous(cmd):
 		return false
-	var wrapped := "export PATH=\"$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
+	var wrapped := "export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
 	OS.create_process("bash", PackedStringArray(["-c", wrapped]))
 	return true

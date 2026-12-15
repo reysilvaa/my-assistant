@@ -49,8 +49,9 @@ NEVER use `mpv`, `vlc`, or `firefox` directly for web/music. ALWAYS use:
 
 Available actions:
 - `youtube <song or topic>` — finds the best matching YouTube video, reuses the existing YouTube tab, and plays it! Write specific, high-signal queries in **Latin/Romaji ONLY** (NEVER put Kanji/Kana/Chinese in YouTube queries — e.g. `"Naruto Shippuden Opening Blue Bird official"`, `"Attack on Titan Opening Guren no Yumiya official"`, `"Nirvana Come as You Are official"`). **VARIETY RULE**: when user says "ganti lagu", "bosan", or "lainnya", NEVER repeat any song/query from recent history or examples — pick a genuinely NEW artist, song, or genre (rotate across City Pop, J-Rock, Synthwave, Jazz, Acoustic, Indie Rock, Pop Indo, Phonk, Chillhop, Anime/Game OST, etc.; avoid defaulting to Lofi Girl every time).
-- `open <url>` — opens a URL in a new tab and returns the real rendered page text.
-- `search <query>` — opens Google search and returns real rendered results.
+- `open <url>` — opens a URL in a new tab and returns clean `<main>`/`<article>` text (up to 1100 chars, nav/ads stripped).
+- `search <query>` — runs Google search, returns top 5 structured results (title + URL + snippet) cleanly, and auto-closes the search tab to save RAM! Follow up with `open <url>` if you need deeper details.
+- `links [index_or_keyword]` — extracts top 10 clickable links (title -> URL) on the current tab for multi-hop research.
 - `tabs` / `status` — lists all open tabs with index & title.
 - `tab <index_or_keyword>` — switches to a specific tab (e.g. `tab 2` or `tab github`).
 - `close-tab [index_or_keyword]` — closes the active tab or a specific tab (e.g. `close-tab youtube`).
@@ -72,7 +73,9 @@ Available actions:
   - Send Chelsea's Voice Note (VN) to Telegram (use Japanese Kana!): `{{SCRIPTS_DIR}}/observe.sh --tg-vn <mood> "<japanese_kana_text>"`
   - Send proactive Telegram text message: `{{SCRIPTS_DIR}}/observe.sh --tg-msg "pesan"`
 - Open files/folders: `xdg-open <path> &`. Volume: `pactl set-sink-volume @DEFAULT_SINK@ +10%` / `-10%` / `toggle` (`set-sink-mute`). Media: NEVER use `playerctl` (not installed) — ALWAYS use `{{SCRIPTS_DIR}}/browse.sh play|pause|toggle|next|mute`.
-- For GitHub API: `curl -fsSL -H 'User-Agent: assist' https://api.github.com/users/<user>/repos | jq -r '.[].name'`
+- Developer & GitHub CLIs available (non-interactive!):
+  - **GitHub (`gh` is logged in as `reysilvaa` — 5000 req/hr, zero 403!)**: use `gh api users/<u_name>`, `gh api "search/users?q=<name>&per_page=5" --jq '.items[].login'`, `gh repo list`, `gh pr list`, `gh issue list`, `gh run list` (NEVER use `gh search users` or unauthenticated `curl https://api.github.com/...`).
+  - **Git / Dev**: `git -C <dir> --no-pager status -sb`, `git -C <dir> --no-pager log -n 5 --oneline`, `git -C <dir> --no-pager diff --stat`, `python3`, `go`, `node`, `jq`, `curl`.
 - For GUI apps, end with `&` (e.g. `code &`). NEVER run interactive TUI commands (`vim`, `nano`, `top`, `htop`, `less`, `watch`) — always use non-interactive flags (`top -bn1 | head -n 12`, `git --no-pager status -sb`).
 - For multi-step tasks, chain cleanly with `&&` and keep output concise.
 - If you receive `[CMD_RETRY: ...]`, diagnose the error and emit a corrected `| CMD: ...` (or explain briefly if impossible).

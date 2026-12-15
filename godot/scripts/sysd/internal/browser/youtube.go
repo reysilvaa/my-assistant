@@ -103,7 +103,25 @@ func ReadTabSummary(tab Tab, fallbackURL, prevTitle, expectedSub, fallbackTitle 
 	if curURL == "" {
 		curURL = fallbackURL
 	}
-	raw, _ := EvalJS(tab, "(document.body && document.body.innerText ? document.body.innerText.replace(/\\s+/g,' ').trim().slice(0,420) : '')", false).(string)
+	jsExtract := `(() => {
+		if (location.hostname.includes('google.') && location.pathname === '/search') {
+			const items = [];
+			document.querySelectorAll('h3').forEach(h => {
+				if (items.length >= 5) return;
+				const a = h.closest('a');
+				const box = h.closest('div[data-snhf], div.g, div.MjjYud') || h.parentElement?.parentElement;
+				const snip = box ? box.innerText.replace(/\s+/g, ' ').replace(h.innerText, '').trim().slice(0, 140) : '';
+				if (h.innerText.trim()) items.push((items.length+1) + '. ' + h.innerText.trim() + (a ? ' [' + a.href.slice(0,80) + ']' : '') + (snip ? ' — ' + snip : ''));
+			});
+			if (items.length) return items.join(' | ').slice(0, 1100);
+		}
+		const root = document.querySelector('article, main, [role="main"]') || document.body;
+		if (!root) return '';
+		const clone = root.cloneNode(true);
+		clone.querySelectorAll('script,style,nav,header,footer,aside,noscript,svg').forEach(e => e.remove());
+		return clone.innerText.replace(/\s+/g, ' ').trim().slice(0, 1100);
+	})()`
+	raw, _ := EvalJS(tab, jsExtract, false).(string)
 	if raw != "" {
 		return fmt.Sprintf("Opened: %s (%s) | %s", title, curURL, raw)
 	}
