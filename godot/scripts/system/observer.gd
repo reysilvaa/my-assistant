@@ -12,6 +12,8 @@ var recent_flow: Array[String] = []
 var last_active_label := ""
 var active_since_sec := 0
 var idle_ticks := 0
+var _last_snap := ""
+var _last_snap_ms := 0
 
 func _record_flow(base_ctx: String) -> String:
 	var m_start := base_ctx.find("Active=")
@@ -119,6 +121,10 @@ func _finish_tick(base_ctx: String, cur_text: String, cur_moved: bool, on_contex
 
 # Fast live context snapshot injected into every user prompt so she's always aware.
 func snapshot_async(on_done: Callable) -> void:
+	var now_ms := Time.get_ticks_msec()
+	if _last_snap != "" and now_ms - _last_snap_ms < 5000:
+		on_done.call(_last_snap)
+		return
 	WorkerThreadPool.add_task(func():
 		var out := []
 		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--snapshot"]), out)
@@ -130,4 +136,6 @@ func _finish_snapshot(snap: String, on_done: Callable) -> void:
 	var flow := _record_flow(snap)
 	if flow != "":
 		snap += " | " + flow
+	_last_snap = snap
+	_last_snap_ms = Time.get_ticks_msec()
 	on_done.call(snap)

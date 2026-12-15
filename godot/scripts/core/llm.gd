@@ -160,8 +160,9 @@ func _load_system_prompt() -> String:
 
 func _send() -> void:
 	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt()}]
-	for h in memory.history:
-		msgs.append(h)
+	var hist_start := maxi(0, memory.history.size() - 12)
+	for i in range(hist_start, memory.history.size()):
+		msgs.append(memory.history[i])
 	var user_text := pending_prompt + (("\n" + retry_hint) if retry_hint != "" else "")
 	if pending_image_b64 != "":
 		msgs.append({"role": "user", "content": [
@@ -187,7 +188,7 @@ func _send() -> void:
 	model_idx = model_idx % providers.size()
 	var prov: Dictionary = providers[model_idx]
 	_attempts += 1
-	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 900, "stream": true})
+	var body := JSON.stringify({"model": prov["model"], "messages": msgs, "max_tokens": 900, "stream": true, "reasoning_effort": "none"})
 	var key := _pick_key(prov["key_env"])
 	var req_url: String = prov["url"]
 	var req_path := "/tmp/waifu_llm_req.json"
@@ -309,9 +310,10 @@ func _handle_llm_result(code: int, text: String) -> void:
 
 	sticky_idx = model_idx
 	text = LLMParser.strip_think(text)
+	var needs_san := text.contains("\n") or text.contains("RDHX") or text.contains("free-pi") or text.contains("DSML") or text.contains("Powered by")
 	var san_url := _load_env("SANITATOR_URL").trim_suffix("/")
 	var san_key := _load_env("SANITATOR_API_KEY")
-	if san_url != "" and san_key != "" and san_http != null:
+	if needs_san and san_url != "" and san_key != "" and san_http != null:
 		_san_pending_text = text
 		_san_pending_model = cur_model
 		_san_pending_prov = cur_prov

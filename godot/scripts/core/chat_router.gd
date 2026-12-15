@@ -299,6 +299,8 @@ func _capture_selfie_and_send(cmd: String) -> void:
 	WorkerThreadPool.add_task(func():
 		var r := Executor.run(cmd)
 		AppLogger.write("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
+		if not r["ok"]:
+			Callable(self, "_on_cmd_result").call_deferred(cmd, false, int(r.get("code", -1)), r["output"])
 	)
 
 func _ask_with_screenshot(full_p: String) -> void:

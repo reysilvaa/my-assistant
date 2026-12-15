@@ -94,9 +94,14 @@ static func parse_reply(text: String) -> Dictionary:
 	var display := main_text
 	var tts := main_text
 	var segs := main_text.split("|")
+	if segs.size() >= 3 and run_cmd == "":
+		var tail_cmd := segs[segs.size() - 1].strip_edges()
+		if tail_cmd.begins_with("/") or tail_cmd.begins_with("pose:") or tail_cmd.begins_with("outfit:") or tail_cmd.begins_with("dc:"):
+			run_cmd = tail_cmd
+			segs = segs.slice(0, segs.size() - 1)
 	if segs.size() >= 2:
 		display = segs[0].strip_edges()
-		tts = segs[segs.size() - 1].strip_edges()
+		tts = segs[1].strip_edges()
 	else:
 		var m := _rx_jp.search(main_text)
 		if m and m.get_start() > 4:
