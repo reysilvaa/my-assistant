@@ -267,8 +267,14 @@ func set_mood(mood: String) -> void:
 		active_mood = "shy"
 	elif mood in ["tease", "flirt"]:
 		active_mood = "tease"
-	elif mood in ["aggressive", "aggro", "dominant"]:
-		active_mood = "aggressive"
+	elif mood == "cute":
+		active_mood = "happy"
+	elif mood in ["plead", "scared"]:
+		active_mood = "sad"
+	elif mood in ["sleepy", "whisper", "flat"]:
+		active_mood = "relaxed"
+	elif mood in ["serious", "cynical", "aggressive", "aggro", "dominant"]:
+		active_mood = "angry"
 	elif blend_targets.has(mood):
 		active_mood = mood
 

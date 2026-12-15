@@ -440,7 +440,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	var mood_idx := main_text.find("MOOD:")
 	if mood_idx != -1:
 		var m := main_text.substr(mood_idx + 5).strip_edges().to_lower().split("\n")[0].split("|")[0].strip_edges()
-		if m in ["happy", "sad", "angry", "surprised", "relaxed", "shy", "blush", "tease", "flirt", "aggressive", "aggro", "dominant"]:
+		if m in ["happy", "cute", "tease", "shy", "plead", "angry", "surprised", "sad", "scared", "sleepy", "flat", "serious", "whisper", "cynical", "relaxed", "blush", "flirt", "aggressive", "aggro", "dominant"]:
 			mood = m
 		main_text = main_text.substr(0, mood_idx).strip_edges().trim_suffix("|").strip_edges()
 

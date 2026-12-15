@@ -35,6 +35,10 @@ func RunObserve(args []string) (string, int) {
 		return "", 0
 	case "--close":
 		return desktop.CloseWindows(strings.Join(args[1:], " "))
+	case "--minimize-all":
+		return desktop.MinimizeAll()
+	case "--sleep":
+		return desktop.SleepLaptop()
 	case "--duck":
 		return desktop.DuckAudio()
 	case "--unduck":

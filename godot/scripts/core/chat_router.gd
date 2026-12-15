@@ -136,7 +136,7 @@ func on_llm_reply(res: Dictionary) -> void:
 	busy = false
 	outfits.sync_cover()
 	avatar.trigger_reaction(2.0, mood)
-	tts_player.speak(res["tts"], 0, tts_speed)
+	tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
 		_run_bg_cmd(cmd)

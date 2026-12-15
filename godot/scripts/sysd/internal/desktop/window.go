@@ -59,6 +59,39 @@ func isWaifuWindow(pidStr string) bool {
 	return false
 }
 
+func MinimizeAll() (string, int) {
+	cur := currentDesktop()
+	out, err := exec.Command("wmctrl", "-l").Output()
+	if err != nil {
+		return "Failed to list windows", 1
+	}
+	count := 0
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 || f[1] != cur {
+			continue
+		}
+		wid := f[0]
+		title := strings.Join(f[3:], " ")
+		tl := strings.ToLower(title)
+		if strings.Contains(tl, "desktop waifu") || strings.HasPrefix(tl, "xfce4-panel") || tl == "desktop" || strings.HasPrefix(tl, "datetimeconky") {
+			continue
+		}
+		if exec.Command("xdotool", "windowminimize", wid).Run() == nil {
+			count++
+		}
+	}
+	return "Minimized " + strconv.Itoa(count) + " windows", 0
+}
+
+func SleepLaptop() (string, int) {
+	go func() {
+		time.Sleep(2500 * time.Millisecond)
+		_ = exec.Command("systemctl", "suspend").Run()
+	}()
+	return "Sleeping laptop in 2.5s", 0
+}
+
 func currentDesktop() string {
 	out, err := exec.Command("wmctrl", "-d").Output()
 	if err != nil {

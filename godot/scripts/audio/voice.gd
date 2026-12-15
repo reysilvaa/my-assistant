@@ -17,13 +17,13 @@ func start_daemon() -> void:
 	var cmd := "ss -tln | grep -q ':5055 ' || nohup nice -n 15 %s %s </dev/null >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(daemon_script)]
 	OS.create_process("bash", PackedStringArray(["-c", cmd]))
 
-func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed := 0.94) -> void:
+func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed := 0.94, mood := "happy") -> void:
 	if tts_text.strip_edges() == "":
 		on_done.call("")
 		return
 	var t0 := Time.get_ticks_msec()
-	AppLogger.write("TTS", "req style=%d speed=%.2f text=%s" % [style_id, speed, tts_text.replace("\n", " ")])
-	var url := "%s?style=%d&speed=%.2f" % [DAEMON_URL, style_id, speed]
+	AppLogger.write("TTS", "req style=%d speed=%.2f mood=%s text=%s" % [style_id, speed, mood, tts_text.replace("\n", " ")])
+	var url := "%s?style=%d&speed=%.2f&mood=%s" % [DAEMON_URL, style_id, speed, mood.uri_encode()]
 	WorkerThreadPool.add_task(func():
 		var out := []
 		var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "20", "-X", "POST", "--data-binary", tts_text, url]), out)

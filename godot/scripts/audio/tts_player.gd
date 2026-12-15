@@ -12,6 +12,7 @@ var _ready_wavs := {}
 var _fetched := {}
 var _style_id := 0
 var _speed := 0.94
+var _mood := "happy"
 var seq := 0
 var _ducked := false
 
@@ -22,13 +23,14 @@ func setup(p_player: AudioStreamPlayer, p_voice: Voice, p_extend_cb: Callable, p
 	on_chunk_start = p_chunk_cb
 	player.finished.connect(on_finished)
 
-func speak(tts_text: String, style_id := 0, speed := 0.94) -> void:
+func speak(tts_text: String, style_id := 0, speed := 0.94, mood := "happy") -> void:
 	_chunks = _split_chunks(tts_text)
 	_next_idx = 0
 	_ready_wavs.clear()
 	_fetched.clear()
 	_style_id = style_id
 	_speed = speed
+	_mood = mood
 	seq += 1
 	if _chunks.is_empty():
 		return
@@ -48,7 +50,7 @@ func _fetch_chunk(idx: int, my_seq: int) -> void:
 			_play_next(my_seq)
 		elif idx + 1 < _chunks.size():
 			_fetch_chunk(idx + 1, my_seq)
-	, _style_id, _speed)
+	, _style_id, _speed, _mood)
 
 func _play_next(my_seq: int) -> void:
 	if my_seq != seq:
