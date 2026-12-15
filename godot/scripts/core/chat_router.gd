@@ -5,9 +5,9 @@ const AppLogger := preload("res://scripts/core/logger.gd")
 const COMMENT_ANGLES := [
 	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
 	"godaan usil/playful ringan soal kecepatan ketikan atau gerak kursornya (tanpa bertanya)",
+	"inisiatif spontan di laptopmu sendiri: boleh putar/ganti lagu, joget/pose, atau minimize-all kalau user capek (pakai | CMD: jika mau bertindak)",
 	"celetukan perhatian singkat soal minum air, peregangan, atau kondisi laptop (tanpa bertanya)",
 	"reaksi spontan soal lagu/tab browser atau perpindahan aplikasinya di Flow (tanpa bertanya)",
-	"komentar akrab 1 kalimat yang bikin user merasa ditemani (pernyataan, bukan pertanyaan)",
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
@@ -97,7 +97,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
 	AppLogger.write("OBSERVER", "ignored=%d ctx=%s" % [memory.ignored_count, ctx.replace("\n", " ")])
-	ask("[SYSTEM: Konteks layar: %s%s. Gaya komentar kali ini: %s. Balas 1 kalimat singkat yang segar, ekspresif, DILARANG pakai klise 'Lagi serius/santai di...' atau 'Semangat ya', DILARANG huruf Latin di sisi Jepang, tanpa CMD.]" % [ctx, avoid, angle])
+	ask("[SYSTEM: Konteks layar: %s%s. Gaya kali ini: %s. Balas 1 kalimat singkat segar & ekspresif, DILARANG klise 'Lagi serius/santai di...' atau 'Semangat ya', DILARANG huruf Latin di sisi Jepang. Boleh sesekali ambil inisiatif aman pakai | CMD: (browse.sh, observe.sh --open/--minimize-all, pactl, pose:, outfit:), JANGAN tutup Antigravity IDE.]" % [ctx, avoid, angle])
 
 func on_llm_reply(res: Dictionary) -> void:
 	if not res["ok"]:

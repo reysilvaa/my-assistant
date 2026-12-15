@@ -369,7 +369,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		raw_user_only = raw_user_only.substr(u_pos + 7)
 	var is_system_turn := pending_prompt.begins_with("[SYSTEM:")
 	if is_system_turn:
-		if not run_cmd.contains("outfit:") and not run_cmd.contains("pose:"):
+		if not _is_safe_autonomous_cmd(run_cmd):
 			run_cmd = ""
 	elif run_cmd == "" and not cmd_retry_done and (LLMParser.promised_cmd(raw_user_only) or LLMParser.promised_cmd(display)):
 		cmd_retry_done = true
@@ -385,3 +385,19 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 
 	AppLogger.write("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
 	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})
+
+static func _is_safe_autonomous_cmd(cmd: String) -> bool:
+	var c := cmd.strip_edges()
+	if c == "":
+		return false
+	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n"]:
+		if c.contains(bad):
+			return false
+	if c.begins_with("outfit:") or c.begins_with("pose:"):
+		return true
+	if c.contains("browse.sh ") or c.begins_with("pactl set-sink-"):
+		return true
+	for flag in ["observe.sh --open", "observe.sh --minimize-all", "observe.sh --sleep"]:
+		if c.contains(flag):
+			return true
+	return false

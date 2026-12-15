@@ -212,6 +212,9 @@ func CloseWindows(query string) (string, int) {
 }
 
 func isProtectedTitle(tl string) bool {
+	if strings.Contains(tl, "antigravity") {
+		return true
+	}
 	for _, p := range []string{"xfce4-panel", "desktop", "datetimeconky", "cloudflare one client"} {
 		if strings.HasPrefix(tl, p) {
 			return true
