@@ -11,8 +11,12 @@ pkill -f "$ROOT_DIR/discord-voice/bot.mjs" 2>/dev/null || true
 sleep 0.3
 TTS_PY="$HOME/.local/share/voicevox_core/venv/bin/python"
 [ -x "$TTS_PY" ] || TTS_PY="$HOME/.local/share/pipx/venvs/piper-tts/bin/python"
+SYSD_BIN="$ROOT_DIR/godot/scripts/system/sysd"
+if command -v go >/dev/null 2>&1 && { [ ! -x "$SYSD_BIN" ] || [ -n "$(find "$ROOT_DIR/godot/scripts/sysd" -name '*.go' -newer "$SYSD_BIN" -print -quit 2>/dev/null)" ]; }; then
+  (cd "$ROOT_DIR/godot/scripts/sysd" && go build -o "$SYSD_BIN" ./cmd/sysd) >/dev/null 2>&1 || true
+fi
 nohup "$TTS_PY" "$ROOT_DIR/godot/scripts/audio/piper_daemon.py" </dev/null >/dev/null 2>&1 &
-nohup "$ROOT_DIR/godot/scripts/system/sysd" daemon </dev/null >/dev/null 2>&1 &
+nohup "$SYSD_BIN" daemon </dev/null >/dev/null 2>&1 &
 NODE_BIN="$(command -v node 2>/dev/null || echo "$HOME/.local/share/lerd/bin/node")"
 [ -n "${DISCORD_BOT_TOKEN:-}" ] && [ -x "$NODE_BIN" ] && [ -f "$ROOT_DIR/discord-voice/bot.mjs" ] && nohup "$NODE_BIN" "$ROOT_DIR/discord-voice/bot.mjs" </dev/null >/tmp/waifu_discord.log 2>&1 &
 [ ! -d "$ROOT_DIR/godot/.godot/imported" ] && "$HOME/.local/bin/godot" --headless --import --path "$ROOT_DIR/godot" >/dev/null 2>&1 || true
