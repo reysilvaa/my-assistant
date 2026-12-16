@@ -92,22 +92,54 @@ func set_user_mood(mood: String) -> void:
 		_mark_dirty()
 
 func add_fact(fact: String) -> void:
-	var clean := fact.strip_edges()
+	var clean := fact.strip_edges().replace("\n", " ")
 	if clean == "":
 		return
-	var low := clean.to_lower()
-	for i in facts.size():
-		var cur := facts[i].to_lower()
-		if cur == low or cur.contains(low):
+	var eq := clean.find("=")
+	if eq > 0 and not clean.substr(0, eq).strip_edges().contains(" "):
+		var k := clean.substr(0, eq).strip_edges().to_lower() + "="
+		var v := clean.substr(eq + 1).strip_edges()
+		for i in facts.size():
+			if facts[i].to_lower().begins_with(k):
+				if v == "":
+					facts.remove_at(i)
+				elif facts[i] == k + v:
+					return
+				else:
+					facts[i] = k + v
+				_mark_dirty()
+				return
+		if v == "":
 			return
-		if low.contains(cur):
-			facts[i] = clean
-			_mark_dirty()
-			return
+		clean = k + v
+	else:
+		var low := clean.to_lower()
+		for i in facts.size():
+			var cur := facts[i].to_lower()
+			if cur == low or cur.contains(low):
+				return
+			if low.contains(cur) or (not cur.contains("=") and _jaccard(cur, low) >= 0.6):
+				facts[i] = clean
+				_mark_dirty()
+				return
 	facts.append(clean)
 	if facts.size() > 30:
 		facts = facts.slice(facts.size() - 30)
 	_mark_dirty()
+
+static func _jaccard(a: String, b: String) -> float:
+	var wa := {}
+	var wb := {}
+	for t in a.split(" ", false):
+		if t.length() > 2: wa[t] = true
+	for t in b.split(" ", false):
+		if t.length() > 2: wb[t] = true
+	if wa.is_empty() or wb.is_empty():
+		return 0.0
+	var hit := 0
+	for k in wa:
+		if wb.has(k): hit += 1
+	return float(hit) / float(wa.size() + wb.size() - hit)
 
 func add_lesson(lesson: String) -> void:
 	var clean := lesson.strip_edges().replace("\n", " ").left(120)

@@ -59,7 +59,18 @@ func _init() -> void:
 	var p_null := r_ipc._parse_ipc_payload('{"id":null,"prompt":null}')
 	_check(p_null[0] == "" and p_null[1] == "", "IPC null parse failed: " + str(p_null))
 
-	# 7. Compile check on refactored scripts
+	# 7. MemoryStore key=value upsert & delete
+	var mem := MemoryStore.new()
+	mem.add_fact("panggilan=sayang")
+	mem.add_fact("Panggilan = Kakak")
+	_check(mem.facts.size() == 1 and mem.facts[0] == "panggilan=Kakak", "kv upsert failed: " + str(mem.facts))
+	mem.add_fact("panggilan=")
+	_check(mem.facts.is_empty(), "kv delete failed: " + str(mem.facts))
+	mem.add_fact("user baru putus sama ceweknya")
+	mem.add_fact("user baru putus dan diselingkuhin sama ceweknya")
+	_check(mem.facts.size() == 1, "fuzzy dedup failed: " + str(mem.facts))
+
+	# 8. Compile check on refactored scripts
 	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null and SysMonScript != null and MainScript != null, "preload failed")
 
 	print("SELF_CHECK_OK")
