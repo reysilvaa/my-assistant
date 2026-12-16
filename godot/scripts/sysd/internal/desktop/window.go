@@ -67,7 +67,7 @@ func MinimizeAll() (string, int) {
 		wid := f[0]
 		title := strings.Join(f[3:], " ")
 		tl := strings.ToLower(title)
-		if strings.Contains(tl, "desktop waifu") || strings.HasPrefix(tl, "xfce4-panel") || tl == "desktop" || strings.HasPrefix(tl, "datetimeconky") {
+		if isProtectedTitle(tl) || strings.Contains(tl, "desktop waifu") {
 			continue
 		}
 		if exec.Command("xdotool", "windowminimize", wid).Run() == nil {

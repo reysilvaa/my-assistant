@@ -107,35 +107,13 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 			prevTitle := tab.Title
 			_, _ = HTTPJSON("/json/activate/"+tab.ID, "GET")
 			_, _ = WSCall(tab.WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": targetURL})
-			if cmd == "youtube" && strings.Contains(targetURL, "/watch") {
-				EnsureYTPlaying(*tab)
-			}
-			summary := ReadTabSummary(*tab, targetURL, prevTitle, expectedSub, ytTitle)
-			if cmd == "search" {
-				if len(tabs) > 1 {
-					_, _ = HTTPJSON("/json/close/"+tab.ID, "GET")
-				} else {
-					_, _ = WSCall(tab.WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": "about:blank"})
-				}
-			}
-			return summary, 0
+			return finishOpenTab(cmd, *tab, len(tabs), targetURL, prevTitle, expectedSub, ytTitle), 0
 		}
 
 		_, _ = HTTPJSON("/json/new?"+url.QueryEscape(targetURL), "PUT")
 		newTabs := PageTabs()
 		if len(newTabs) > 0 {
-			if cmd == "youtube" && strings.Contains(targetURL, "/watch") {
-				EnsureYTPlaying(newTabs[0])
-			}
-			summary := ReadTabSummary(newTabs[0], targetURL, "", expectedSub, ytTitle)
-			if cmd == "search" {
-				if len(newTabs) > 1 {
-					_, _ = HTTPJSON("/json/close/"+newTabs[0].ID, "GET")
-				} else {
-					_, _ = WSCall(newTabs[0].WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": "about:blank"})
-				}
-			}
-			return summary, 0
+			return finishOpenTab(cmd, newTabs[0], len(newTabs), targetURL, "", expectedSub, ytTitle), 0
 		}
 		return "Opened: " + targetURL, 0
 	}
@@ -212,4 +190,19 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 		return "Scrolled up", 0
 	}
 	return "Unknown command: " + cmd, 1
+}
+
+func finishOpenTab(cmd string, tab Tab, tabCount int, targetURL, prevTitle, expectedSub, ytTitle string) string {
+	if cmd == "youtube" && strings.Contains(targetURL, "/watch") {
+		EnsureYTPlaying(tab)
+	}
+	summary := ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
+	if cmd == "search" {
+		if tabCount > 1 {
+			_, _ = HTTPJSON("/json/close/"+tab.ID, "GET")
+		} else {
+			_, _ = WSCall(tab.WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": "about:blank"})
+		}
+	}
+	return summary
 }
