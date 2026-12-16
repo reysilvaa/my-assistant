@@ -57,17 +57,17 @@ func _pick_action(talking: bool) -> void:
 	var pool: Array[String] = []
 
 	if active_mood == "angry":
-		pool = ["idle_pout", "knock_glass", "idle"]
+		pool = ["arms_cross", "idle_pout", "knock_glass", "idle"]
 	elif active_mood == "shy":
-		pool = ["shy_cover", "idle_shy"]
+		pool = ["shy_cover", "idle_shy", "bow_sorry"]
 	elif active_mood == "sad":
-		pool = ["idle_shy", "touch_glass", "idle"]
+		pool = ["bow_sorry", "idle_shy", "touch_glass", "idle"]
 	elif talking:
-		pool = ["talk_nod", "talk_nod", "talk_gentle", "hands_front", "wave_greet", "jump_cheer"]
+		pool = ["talk_nod", "talk_gentle", "hands_front", "point_up", "wave_greet", "salute", "jump_cheer"]
 	elif music_playing:
 		pool = ["dance", "dance", "music_sway", "jump_cheer"]
 	else:
-		pool = ["idle", "idle", "idle", "hands_front", "head_tilt", "idle_sway", "touch_glass", "walk_side"]
+		pool = ["idle", "idle", "hands_front", "head_tilt", "idle_sway", "stretch", "sit_swing", "sleepy_nod", "think", "touch_glass", "walk_side"]
 
 	var next_act := pool[rng.randi() % pool.size()]
 	if next_act == action_name and next_act != "idle" and pool.size() > 1:
@@ -93,7 +93,8 @@ func _pick_action(talking: bool) -> void:
 func is_moving() -> bool:
 	return swap_state != "" or action_name.begins_with("selfie_") or action_name in [
 		"wave_greet", "music_sway", "dance", "jump_cheer", "talk_gentle",
-		"touch_glass", "knock_glass", "clap_summon", "walk_side", "headpat", "cheek_poke", "tickle"
+		"touch_glass", "knock_glass", "clap_summon", "walk_side", "headpat", "cheek_poke", "tickle",
+		"stretch", "sleepy_nod", "sit_swing", "salute", "point_up", "bow_sorry"
 	]
 
 func set_music_playing(playing: bool) -> void:
@@ -305,6 +306,10 @@ func _update_root_transform(delta: float, talking: bool) -> void:
 	elif action_name == "jump_cheer":
 		target_y = base_y + maxf(0.0, sin(t * 7.8)) * model_height * 0.055
 		target_yaw = sin(t * 3.9) * 0.08
+	elif action_name == "sit_swing":
+		target_y = base_y - model_height * 0.08
+	elif action_name == "bow_sorry":
+		target_z = model_height * 0.05
 	if swap_state == "leaving":
 		swap_t += delta
 		target_x = base_x + model_height * 1.3

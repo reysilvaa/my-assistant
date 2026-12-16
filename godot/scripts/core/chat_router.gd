@@ -89,6 +89,7 @@ func ask(prompt: String) -> void:
 		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
 		return
 	bubble_ui.show("Thinking...", 15.0)
+	avatar.trigger_pose("think", 8.0)
 	_reset_turn_state(prompt)
 	var tone_note := _build_tone_note(prompt)
 	var want_vision := _wants_vision(prompt)

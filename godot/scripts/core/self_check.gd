@@ -76,7 +76,13 @@ func _init() -> void:
 	mem.add_fact("user baru putus dan diselingkuhin sama ceweknya")
 	_check(mem.facts.size() == 1, "fuzzy dedup failed: " + str(mem.facts))
 
-	# 8. Compile check on refactored scripts
+	# 8. Split AvatarPoses dispatch across all 4 modules
+	var ps := {"hip_roll": 0.0, "hip_yaw": 0.0, "c_pitch": 0.0, "c_roll": 0.0, "h_pitch": 0.0, "h_yaw_off": 0.0, "h_tilt": 0.0, "la": [0, 0, 0, 0, 0, "relaxed"], "ra": [0, 0, 0, 0, 0, "relaxed"], "legs": [0, 0, 0, 0, 0, 0], "sfx_stage": 0, "sfx": ""}
+	for pname in ["stretch", "sleepy_nod", "sit_swing", "think", "salute", "point_up", "arms_cross", "bow_sorry", "dance", "selfie_peace"]:
+		AvatarScript.AvatarPoses.apply_pose(pname, 1.0, 0.5, 2.0, ps)
+	_check(AvatarScript.AvatarPoses.HAND_SHAPES.has("point"), "missing point hand shape")
+
+	# 9. Compile check on refactored scripts
 	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null and SysMonScript != null and MainScript != null, "preload failed")
 
 	print("SELF_CHECK_OK")
