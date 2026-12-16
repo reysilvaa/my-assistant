@@ -1,5 +1,9 @@
 extends RefCounted
 
+const EyesPose := preload("res://scripts/avatar/poses/eyes.gd")
+const MouthPose := preload("res://scripts/avatar/poses/mouth.gd")
+const BrowsPose := preload("res://scripts/avatar/poses/brows.gd")
+
 const BLEND_ALIASES := [
 	["blink", ["blink", "Blink", "Fcl_EYE_Close"]],
 	["blink_l", ["blinkLeft", "Blink_L", "Fcl_EYE_Close_L"]],
@@ -21,6 +25,10 @@ const BLEND_ALIASES := [
 	["mth_up", ["Fcl_MTH_Up"]],
 	["fang", ["Fcl_HA_Fung1", "Fcl_MTH_SkinFung"]],
 	["brw_angry", ["Fcl_BRW_Angry"]],
+	["brw_sad", ["Fcl_BRW_Sorrow"]],
+	["brw_up", ["Fcl_BRW_Surprised"]],
+	["brw_fun", ["Fcl_BRW_Fun"]],
+	["blush", ["blush", "Blush", "Fcl_MTH_Blush", "Fcl_EYE_Blush"]],
 ]
 
 var blend_targets := {}
@@ -55,7 +63,7 @@ func trigger_micro(kind: String, dur: float) -> void:
 	micro_t = 0.0
 	micro_dur = dur
 
-func update(delta: float, t: float, active_mood: String, action_name: String, react_timer: float, is_playing: bool, rng: RandomNumberGenerator) -> void:
+func update(delta: float, t: float, active_mood: String, action_name: String, react_timer: float, is_playing: bool, rng: RandomNumberGenerator, eyes_ov: Dictionary = {}, mouth_ov: Dictionary = {}, brows_ov: Dictionary = {}) -> void:
 	if micro_dur > 0.0:
 		micro_t += delta
 		if micro_t >= micro_dur:
@@ -82,20 +90,20 @@ func update(delta: float, t: float, active_mood: String, action_name: String, re
 			next_blink = 2.6 + fmod(t * 1.37, 2.8)
 		else:
 			blink_val = sin(phase * PI)
-	var is_headpat := action_name == "headpat"
-	var is_winking := (micro_expr in ["wink_l", "wink_r", "cheeky"] and micro_env > 0.05) or is_headpat
-	_set_blend("blink", 0.0 if is_winking else blink_val, delta * 18.0)
-	_set_blend("blink_l", micro_env if micro_expr == "wink_l" else 0.0, delta * 16.0)
-	_set_blend("blink_r", micro_env if micro_expr == "wink_r" else 0.0, delta * 16.0)
-	_set_blend("joy_l", 0.90 if is_headpat else (micro_env * 0.95 if micro_expr == "cheeky" else 0.0), delta * 14.0)
-	_set_blend("joy_r", 0.90 if is_headpat else 0.0, delta * 14.0)
+	var eb := EyesPose.blend(eyes_ov, blink_val, micro_expr, micro_env, false)
+	var is_winking: bool = eb["is_wink"]
+	_set_blend("blink", eb["blink"], delta * 18.0)
+	_set_blend("blink_l", eb["blink_l"], delta * 16.0)
+	_set_blend("blink_r", eb["blink_r"], delta * 16.0)
+	_set_blend("joy_l", eb["joy_l"], delta * 14.0)
+	_set_blend("joy_r", eb["joy_r"], delta * 14.0)
 
 	var idle_expr := 0.15
 	if active_mood in ["angry", "sad"]:
 		idle_expr = 0.55
-	elif action_name in ["dance", "jump_cheer", "headpat", "tickle", "clap_summon"]:
+	elif action_name.contains("body=dance") or action_name.contains("body=jump") or action_name.contains("body=tickle") or action_name.contains("sfx=clap"):
 		idle_expr = 0.65
-	elif action_name == "music_sway":
+	elif action_name.contains("body=sway"):
 		idle_expr = 0.42
 	elif active_mood == "happy":
 		idle_expr = 0.25
@@ -104,28 +112,28 @@ func update(delta: float, t: float, active_mood: String, action_name: String, re
 		var target_m := expr_val if mood_key == active_mood else 0.0
 		if is_winking and mood_key == "happy":
 			target_m = minf(target_m, 0.30)
+		if float(eb["wide"]) > 0.0 and mood_key == "surprised":
+			target_m = maxf(target_m, float(eb["wide"]))
 		_set_blend(mood_key, target_m, delta * 8.0)
 
 	var talk_vol := clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(0, 0)) * 3.5, 0.0, 1.0) if is_playing else 0.0
-	var v_a := talk_vol * (0.65 + 0.35 * maxf(0.0, sin(t * 11.0)))
-	var v_i := talk_vol * 0.45 * maxf(0.0, sin(t * 9.3 + 1.4))
-	var v_u := talk_vol * 0.42 * maxf(0.0, sin(t * 8.1 + 2.7))
-	var v_e := talk_vol * 0.48 * maxf(0.0, sin(t * 10.4 + 4.1))
-	var v_o := talk_vol * 0.50 * maxf(0.0, sin(t * 7.6 + 5.2))
+	var vowels := {
+		"a": talk_vol * (0.65 + 0.35 * maxf(0.0, sin(t * 11.0))),
+		"i": talk_vol * 0.45 * maxf(0.0, sin(t * 9.3 + 1.4)),
+		"u": talk_vol * 0.42 * maxf(0.0, sin(t * 8.1 + 2.7)),
+		"e": talk_vol * 0.48 * maxf(0.0, sin(t * 10.4 + 4.1)),
+		"o": talk_vol * 0.50 * maxf(0.0, sin(t * 7.6 + 5.2)),
+	}
 	var cheeky_w := micro_env if micro_expr == "cheeky" else 0.0
 	var wink_w := micro_env if micro_expr in ["wink_l", "wink_r"] else 0.0
 	var pout_w := micro_env if micro_expr == "pout" else 0.0
 
-	_set_blend("mouth", maxf(v_a, cheeky_w * 0.45), delta * 18.0)
-	_set_blend("mth_i", v_i, delta * 18.0)
-	_set_blend("mth_u", maxf(v_u, pout_w * 0.65), delta * 14.0)
-	_set_blend("mth_e", maxf(v_e, cheeky_w * 0.60), delta * 16.0)
-	_set_blend("mth_o", v_o, delta * 18.0)
-	_set_blend("mth_fun", maxf(wink_w * 0.75, cheeky_w * 0.50), delta * 12.0)
-	_set_blend("mth_up", cheeky_w * 0.70, delta * 12.0)
-	_set_blend("mth_down", pout_w * 0.75, delta * 12.0)
-	_set_blend("fang", maxf(cheeky_w * 0.95, wink_w * 0.55), delta * 14.0)
-	_set_blend("brw_angry", pout_w * 0.65, delta * 10.0)
+	var mb := MouthPose.blend(mouth_ov, vowels, cheeky_w, wink_w, pout_w)
+	for mk in mb:
+		_set_blend(mk, mb[mk], delta * 16.0)
+	var bb := BrowsPose.blend(brows_ov, pout_w)
+	for bk in bb:
+		_set_blend(bk, bb[bk], delta * 10.0)
 
 func _set_blend(key: String, value: float, speed := 12.0) -> void:
 	var next_val := lerpf(last_blend[key], value, minf(1.0, speed))

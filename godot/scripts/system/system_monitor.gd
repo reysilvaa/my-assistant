@@ -3,7 +3,7 @@ extends RefCounted
 const AppLogger := preload("res://scripts/core/logger.gd")
 
 signal timer_done(label: String)
-signal music_state_changed(playing: bool)
+signal music_state_changed(playing: bool, vibe: String)
 signal low_battery(cap: int)
 signal charging_started()
 
@@ -93,8 +93,10 @@ func tick(delta: float, can_poll_music: bool) -> void:
 		WorkerThreadPool.add_task(func():
 			var out := []
 			OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--music"]), out)
-			var playing := ("".join(out)).strip_edges() == "1"
-			call_deferred("_emit_music_state", playing)
+			var raw := ("".join(out)).strip_edges()
+			var playing := raw.begins_with("1")
+			var vibe := raw.substr(2) if raw.begins_with("1|") and raw.length() > 2 else "upbeat"
+			call_deferred("_emit_music_state", playing, vibe)
 		)
 
 	bat_poll_t += delta
@@ -107,9 +109,9 @@ func tick(delta: float, can_poll_music: bool) -> void:
 		perf_poll_t = 0.0
 		_check_perf()
 
-func _emit_music_state(playing: bool) -> void:
+func _emit_music_state(playing: bool, vibe: String) -> void:
 	music_polling = false
-	music_state_changed.emit(playing)
+	music_state_changed.emit(playing, vibe)
 
 func try_parse_timer(text: String) -> String:
 	var low := text.to_lower()

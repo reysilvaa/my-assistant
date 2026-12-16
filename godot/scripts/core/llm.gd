@@ -567,11 +567,11 @@ static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 	var c := cmd.strip_edges()
 	if c == "":
 		return false
+	if c.begins_with("outfit:") or c.begins_with("pose:") or c.begins_with("dc:"):
+		return not c.contains("\n")
 	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "#"]:
 		if c.contains(bad):
 			return false
-	if c.begins_with("outfit:") or c.begins_with("pose:") or c.begins_with("dc:"):
-		return true
 	var first_tok := c.split(" ", false, 1)[0]
 	if first_tok == "browse.sh" or first_tok.ends_with("/browse.sh") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true

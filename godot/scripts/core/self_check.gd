@@ -76,13 +76,28 @@ func _init() -> void:
 	mem.add_fact("user baru putus dan diselingkuhin sama ceweknya")
 	_check(mem.facts.size() == 1, "fuzzy dedup failed: " + str(mem.facts))
 
-	# 8. Split AvatarPoses dispatch across all 4 modules
-	var ps := {"hip_roll": 0.0, "hip_yaw": 0.0, "c_pitch": 0.0, "c_roll": 0.0, "h_pitch": 0.0, "h_yaw_off": 0.0, "h_tilt": 0.0, "la": [0, 0, 0, 0, 0, "relaxed"], "ra": [0, 0, 0, 0, 0, "relaxed"], "legs": [0, 0, 0, 0, 0, 0], "sfx_stage": 0, "sfx": ""}
-	for pname in ["stretch", "sleepy_nod", "sit_swing", "think", "salute", "point_up", "arms_cross", "bow_sorry", "dance", "selfie_peace"]:
-		AvatarScript.AvatarPoses.apply_pose(pname, 1.0, 0.5, 2.0, ps)
-	_check(AvatarScript.AvatarPoses.HAND_SHAPES.has("point"), "missing point hand shape")
+	# 8. Composable Pose DSL + anatomical clamps + aliases
+	var ps := {"hip_roll": 0.0, "hip_yaw": 0.0, "hip_pitch": 0.0, "c_pitch": 0.0, "c_roll": 0.0, "sh_l": 0.0, "sh_r": 0.0, "h_pitch": 0.0, "h_yaw_off": 0.0, "h_tilt": 0.0, "la": [0.0, 0.0, 0.0, 0.0, 0.0, "relaxed"], "ra": [0.0, 0.0, 0.0, 0.0, 0.0, "relaxed"], "legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "rx": 0.0, "ry": 0.0, "rz": 0.0, "ryaw": 0.0, "eyes": {}, "mouth": {}, "brows": {}, "sfx_stage": 0, "sfx": ""}
+	AvatarScript.AvatarPoses.apply_pose("body=float,legs=hover,la=hip,ra=wave,hr=peace,head=tilt_r,la_up=-99,z=99", 1.0, 0.5, 2.0, ps)
+	_check(absf(ps["la"][0] - (-0.65)) < 0.01 and absf(ps["rz"] - 0.75) < 0.01 and ps["ra"][5] == "peace", "DSL compose/clamp failed: " + str(ps))
+	AvatarScript.AvatarPoses.apply_pose("arms=hand_mouth,head=shy>la=hip,ra=point,hr=thumbs_up,mir=1", 1.0, 1.5, 2.0, ps)
+	_check(ps["la"][5] == "thumbs_up", "DSL stage+mirror failed: " + str(ps["la"]))
+	AvatarScript.AvatarPoses.apply_pose("hips=twist_l,shoulders=shrug,lknee=deep,rknee=soft,wrists=up,palm=front,ankles=out,toes=out,mouth=cat,eyes=wink_l,brows=worried", 1.0, 0.5, 2.0, ps)
+	_check(ps["legs"].size() == 14 and ps["la"].size() == 8 and ps["la"][6] > 0.3 and ps["legs"][2] > 1.5 and ps["sh_l"] > 0.2 and ps["mouth"].get("mouth") == "cat", "wrist/ankle/face DSL failed: " + str(ps))
+	AvatarScript.AvatarPoses.apply_pose("legs=squat", 1.0, 0.5, 2.0, ps)
+	_check(ps["legs"][4] < -0.5 and ps["ry"] < -0.05, "flat-sole squat planting failed: " + str(ps["legs"]) + " ry=" + str(ps["ry"]))
+	var fc := AvatarScript.AvatarPoses.Fingers.resolve("09095")
+	_check(fc.size() == 5 and fc[0] == 0.0 and fc[1] > 0.9, "custom finger code failed: " + str(fc))
 
-	# 9. Compile check on refactored scripts
+	_check(LLMClientScript._is_safe_autonomous_cmd("pose:body=dance>body=excited"), "must allow multi-stage pose")
+	var av_test := AvatarScript.new()
+	for vb in ["hype", "rock", "sad", "chill", "upbeat"]:
+		av_test.set_music_playing(true, vb)
+		_check(av_test.action_name.contains("="), "music vibe pose missing for " + vb)
+	av_test.trigger_pose("body=dance>body=excited", 2.0, true)
+	av_test.action_t = 2.5
+	av_test.update(0.1, null, false)
+	_check(av_test.pose_loop and av_test.action_name == "body=dance>body=excited", "pose_loop must keep looping")
 	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null and SysMonScript != null and MainScript != null, "preload failed")
 
 	print("SELF_CHECK_OK")

@@ -89,7 +89,8 @@ func ask(prompt: String) -> void:
 		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
 		return
 	bubble_ui.show("Thinking...", 15.0)
-	avatar.trigger_pose("think", 8.0)
+	if not avatar.pose_loop:
+		avatar.trigger_pose("body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", 8.0)
 	_reset_turn_state(prompt)
 	var tone_note := _build_tone_note(prompt)
 	var want_vision := _wants_vision(prompt)
@@ -243,7 +244,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		var m := "sad" if memory.ignored_count >= 5 else "angry"
 		memory.update_bot_state(-3, m)
 		avatar.set_mood(m)
-		avatar.trigger_pose("knock_glass", 2.8)
+		avatar.trigger_pose("body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock", 2.8)
 		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
 	var now_ms := Time.get_ticks_msec()
@@ -295,13 +296,15 @@ func on_llm_reply(res: Dictionary) -> void:
 				outfits.switch_outfit(o_tok)
 			if idx_pose != -1:
 				var p_tok := cmd.substr(idx_pose + 5).split(" ")[0].strip_edges().trim_suffix(".").trim_suffix(",").trim_suffix("\"").trim_suffix("'")
-				avatar.trigger_pose(p_tok)
+				avatar.trigger_pose(p_tok, 4.5, true)
 		elif Executor.is_dangerous(cmd):
 			display += " [Ditolak: perintah berbahaya]"
 		elif cmd.ends_with("&"):
 			_clap_then_run_async(cmd.trim_suffix("&").strip_edges())
 		else:
 			run_in_bg = true
+	if cmd == "" or cmd.find("pose:") == -1:
+		avatar.release_pose_loop()
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
 	var was_remote := _dc_pending or _tg_pending or cmd.contains("--tg-vn")
@@ -339,7 +342,7 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 		return
 	elif wants_summon:
 		AppLogger.write("POSE", "clap_summon keyword=%s dance=%s" % [summon_kw, str(is_yt)])
-		avatar.trigger_pose("clap_summon", 2.4)
+		avatar.trigger_pose("body=bounce,arms=clap,hand=open,sfx=clap", 2.4)
 	WorkerThreadPool.add_task(func():
 		if wants_summon:
 			OS.delay_msec(1350)
@@ -412,7 +415,7 @@ func _on_screenshot_ready(full_p: String, shot_path: String) -> void:
 
 func _clap_then_run_async(bg_cmd: String) -> void:
 	AppLogger.write("POSE", "clap_summon async=%s" % bg_cmd)
-	avatar.trigger_pose("clap_summon", 2.4)
+	avatar.trigger_pose("body=bounce,arms=clap,hand=open,sfx=clap", 2.4)
 	WorkerThreadPool.add_task(func():
 		OS.delay_msec(1350)
 		Executor.run_async(bg_cmd)

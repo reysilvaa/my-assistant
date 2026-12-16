@@ -25,10 +25,12 @@ var action_name := "idle"
 var action_t := 0.0
 var action_dur := 10.0
 var pose_locked := false
+var pose_loop := false
 var walk_dir := 0.0
 var _sfx_stage := 0
 var _pending_sfx := ""
 var music_playing := false
+var music_vibe := "upbeat"
 var swap_state := ""
 var swap_t := 0.0
 var pending_model_path := ""
@@ -37,12 +39,14 @@ var _parent: Node3D
 var _cam: Camera3D
 var rng := RandomNumberGenerator.new()
 var _pose_st := {
-	"hip_roll": 0.0, "hip_yaw": 0.0, "c_pitch": 0.0, "c_roll": 0.0,
+	"hip_roll": 0.0, "hip_yaw": 0.0, "hip_pitch": 0.0, "c_pitch": 0.0, "c_roll": 0.0,
+	"sh_l": 0.0, "sh_r": 0.0,
 	"h_pitch": 0.0, "h_yaw_off": 0.0, "h_tilt": 0.0,
 	"la": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
 	"ra": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
-	"legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-	"sfx_stage": 0, "sfx": "",
+	"legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	"rx": 0.0, "ry": 0.0, "rz": 0.0, "ryaw": 0.0,
+	"eyes": {}, "mouth": {}, "brows": {}, "sfx_stage": 0, "sfx": "",
 }
 
 func pop_sfx() -> String:
@@ -57,59 +61,84 @@ func _pick_action(talking: bool) -> void:
 	var pool: Array[String] = []
 
 	if active_mood == "angry":
-		pool = ["arms_cross", "idle_pout", "knock_glass", "idle"]
+		pool = ["arms=cross,head=away", "body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock", "arms=hip,head=away", "idle"]
 	elif active_mood == "shy":
-		pool = ["shy_cover", "idle_shy", "bow_sorry"]
+		pool = ["la=cover,ra=front,head=down", "arms=front,head=tilt_l", "body=bow,arms=front"]
 	elif active_mood == "sad":
-		pool = ["bow_sorry", "idle_shy", "touch_glass", "idle"]
+		pool = ["body=bow,arms=front", "body=close,arms=glass,head=down", "idle"]
 	elif talking:
-		pool = ["talk_nod", "talk_gentle", "hands_front", "point_up", "wave_greet", "salute", "jump_cheer"]
+		pool = ["arms=front,head=nod", "la=front,ra=wide,head=tilt_r", "arms=hip,body=lean_back", "la=down,ra=point,head=tilt_r", "arms=fist_up,body=bounce", "body=weight_r,la=down,ra=wave,hr=open,head=tilt_r", "la=down,ra=salute"]
 	elif music_playing:
-		pool = ["dance", "dance", "music_sway", "jump_cheer"]
+		match music_vibe:
+			"hype":
+				pool = [
+					"body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open,speed=1.45,amp=1.3,eyes=joy,mouth=grin",
+					"body=jump,legs=hop,arms=fist_up,speed=1.4,amp=1.25,eyes=joy,mouth=open",
+					"body=dance,legs=step,hips=wiggle,arms=wave,hand=open,speed=1.45,amp=1.2,eyes=wink_l,mouth=grin",
+				]
+			"rock":
+				pool = [
+					"body=bounce,legs=step,la=hip,ra=fist_up,hr=rock,head=nod,speed=1.3,amp=1.2,mouth=grin",
+					"body=dance,arms=wide,hand=rock,head=nod,speed=1.25,amp=1.15,eyes=squint,mouth=grin",
+					"body=bounce,hips=twist_l,arms=fist_up,hand=rock,head=nod,speed=1.35,mouth=open",
+				]
+			"sad":
+				pool = [
+					"body=sway,arms=heart,head=tilt_l,speed=0.55,amp=0.6,eyes=close,mouth=smile,brows=sad",
+					"body=sway,arms=front,head=down,speed=0.5,amp=0.55,eyes=close,brows=sad",
+					"body=sigh,la=heart,ra=down,head=tilt_r,speed=0.55,amp=0.6,eyes=squint",
+				]
+			"chill":
+				pool = [
+					"body=sway,arms=front,head=nod,speed=0.72,amp=0.75,eyes=squint,mouth=smile",
+					"body=float,legs=hover,arms=wide,head=tilt_r,speed=0.7,amp=0.75,eyes=close,mouth=smile",
+					"body=sit,legs=swing,la=chin,ra=front,head=nod,speed=0.75,amp=0.7,mouth=smile",
+				]
+			_:
+				pool = [
+					"body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open,speed=1.05,eyes=joy,mouth=smile",
+					"body=sway,hips=sway,la=hip,ra=wave,hr=peace,head=tilt_r,speed=1.0,eyes=wink_l,mouth=smile",
+					"body=bounce,legs=hop,arms=up,hand=open,speed=1.05,eyes=joy,mouth=grin",
+				]
 	else:
-		pool = ["idle", "idle", "hands_front", "head_tilt", "idle_sway", "stretch", "sit_swing", "sleepy_nod", "think", "touch_glass", "walk_side"]
+		pool = ["idle", "idle", "body=sway", "head=tilt_r", "body=float,legs=hover,arms=wide", "arms=stretch,body=lean_back", "body=sit,legs=swing,arms=front", "head=droop", "body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", "body=peek,la=glass,ra=down", "body=close,arms=glass,hand=open,head=curious", "body=walk,legs=walk,arms=down"]
 
-	var next_act := pool[rng.randi() % pool.size()]
+	var pick_idx := rng.randi() % pool.size()
+	var next_act := pool[pick_idx]
 	if next_act == action_name and next_act != "idle" and pool.size() > 1:
-		next_act = "idle"
+		next_act = pool[(pick_idx + 1) % pool.size()]
 	action_name = next_act
 	walk_dir = 0.0
-	if action_name == "walk_side":
+	if action_name.contains("body=walk"):
 		walk_dir = -1.0 if rng.randf() < 0.5 else 1.0
 
-	match action_name:
-		"idle": action_dur = rng.randf_range(7.0, 12.0)
-		"wave_greet": action_dur = 2.4
-		"dance": action_dur = rng.randf_range(7.0, 12.0)
-		"music_sway": action_dur = rng.randf_range(6.0, 10.0)
-		"jump_cheer": action_dur = 2.6
-		"touch_glass": action_dur = rng.randf_range(3.5, 5.5)
-		"knock_glass": action_dur = 2.6
-		"clap_summon": action_dur = 2.4
-		"walk_side": action_dur = rng.randf_range(2.2, 4.0)
-		"talk_gentle", "talk_nod": action_dur = rng.randf_range(3.5, 5.5)
-		_: action_dur = rng.randf_range(4.5, 7.5)
+	if action_name == "idle":
+		action_dur = rng.randf_range(7.0, 12.0)
+	elif action_name.contains("body=dance") or action_name.contains("body=sway"):
+		action_dur = rng.randf_range(7.0, 12.0)
+	elif action_name.contains("body=walk"):
+		action_dur = rng.randf_range(2.2, 4.0)
+	elif action_name.contains("sfx=") or action_name.contains("body=jump"):
+		action_dur = 2.6
+	else:
+		action_dur = rng.randf_range(4.0, 7.0)
 
 func is_moving() -> bool:
-	return swap_state != "" or action_name.begins_with("selfie_") or action_name in [
-		"wave_greet", "music_sway", "dance", "jump_cheer", "talk_gentle",
-		"touch_glass", "knock_glass", "clap_summon", "walk_side", "headpat", "cheek_poke", "tickle",
-		"stretch", "sleepy_nod", "sit_swing", "salute", "point_up", "bow_sorry"
-	]
+	return swap_state != "" or action_name != "idle"
 
-func set_music_playing(playing: bool) -> void:
-	if playing == music_playing:
+func set_music_playing(playing: bool, vibe := "upbeat") -> void:
+	if playing == music_playing and (not playing or vibe == music_vibe):
 		return
 	music_playing = playing
+	if playing:
+		music_vibe = vibe
 	if music_playing and not pose_locked and active_mood not in ["angry", "sad"]:
-		action_name = "dance"
-		action_t = 0.0
-		action_dur = rng.randf_range(8.0, 13.0)
-	elif not music_playing and action_name in ["music_sway", "dance"]:
+		_pick_action(false)
+	elif not music_playing and (action_name.contains("dance") or action_name.contains("sway") or action_name.contains("bounce")):
 		_pick_action(false)
 
 func needs_window_walk() -> bool:
-	return action_name == "walk_side" and walk_dir != 0.0
+	return action_name.contains("body=walk") and walk_dir != 0.0
 
 func stop_walking() -> void:
 	walk_dir = 0.0
@@ -118,29 +147,29 @@ func trigger_tap_react(rel_pos := Vector2(0.5, 0.5)) -> String:
 	var picks: Array = []
 	if rel_pos.y < 0.38:
 		picks = [
-			["headpat", "happy", "Hehe, enak banget dielus kepalanya!", "cheeky"],
-			["headpat", "relaxed", "Ehehe, lagi dong elusnya~", "wink_l"],
-			["headpat", "happy", "Yey, aku anak pintar ya makanya dielus!", "wink_r"],
+			["body=shy_sway,arms=front,hand=soft_cup,head=tilt_r,eyes=joy,z=0.14", "happy", "Hehe, enak banget dielus kepalanya!", "cheeky"],
+			["body=shy_sway,arms=front,hand=soft_cup,head=tilt_l,eyes=joy,z=0.14", "relaxed", "Ehehe, lagi dong elusnya~", "wink_l"],
+			["body=shy_sway,arms=front,hand=soft_cup,head=tilt_r,eyes=joy,z=0.14", "happy", "Yey, aku anak pintar ya makanya dielus!", "wink_r"],
 		]
 	elif rel_pos.y < 0.56:
 		picks = [
-			["cheek_poke", "surprised", "Ih, pipiku dicolek! Geli tau!", "wink_l"],
-			["cheek_poke", "shy", "Eeh jangan pencet-pencet pipiku dong!", "cheeky"],
-			["touch_glass", "happy", "Hehe, tangan kamu dingin ya di kaca!", "wink_r"],
+			["la=cheek,hl=open,ra=down,head=shy", "surprised", "Ih, pipiku dicolek! Geli tau!", "wink_l"],
+			["la=cheek,hl=open,ra=down,head=shy,brows=worried", "shy", "Eeh jangan pencet-pencet pipiku dong!", "cheeky"],
+			["body=close,arms=glass,hand=open,head=curious", "happy", "Hehe, tangan kamu dingin ya di kaca!", "wink_r"],
 		]
 	else:
 		picks = [
-			["tickle", "happy", "Aaa geli! Jangan digelitikin dong!", "cheeky"],
-			["jump_cheer", "happy", "Wih, ayo main yuk! Mau ngapain nih?", "wink_l"],
-			["wave_greet", "happy", "Halo! Aku di dalem layar nih!", "wink_r"],
-			["dance", "happy", "Yey! Liat nih aku joget!", "cheeky"],
+			["body=tickle,arms=front,hand=open,mouth=grin", "happy", "Aaa geli! Jangan digelitikin dong!", "cheeky"],
+			["body=jump,legs=hop,arms=up,hand=open,mouth=grin", "happy", "Wih, ayo main yuk! Mau ngapain nih?", "wink_l"],
+			["body=weight_r,la=down,ra=wave,hr=open,head=tilt_r", "happy", "Halo! Aku di dalem layar nih!", "wink_r"],
+			["body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open", "happy", "Yey! Liat nih aku joget!", "cheeky"],
 		]
 	var c: Array = picks[rng.randi() % picks.size()]
 	set_mood(c[1])
 	react_timer = 2.4
 	action_name = c[0]
 	action_t = 0.0
-	action_dur = 3.2 if c[0] == "dance" else 2.5
+	action_dur = 3.2 if c[0].contains("body=dance") else 2.5
 	walk_dir = 0.0
 	face.trigger_micro(c[3], 1.2)
 	return c[2]
@@ -220,16 +249,27 @@ func frame_camera(cam: Camera3D) -> void:
 		cam.position = Vector3(cx, cy, cz + dist)
 		cam.look_at(Vector3(cx, cy, cz))
 
-func trigger_pose(pose_name: String, dur := 3.5) -> void:
+func trigger_pose(pose_name: String, dur := 3.5, loop := false) -> void:
 	action_name = pose_name
 	action_t = 0.0
 	action_dur = dur
 	pose_locked = true
+	pose_loop = loop
 	_sfx_stage = 0
-	walk_dir = 1.0 if pose_name == "walk_side" else 0.0
+	walk_dir = 1.0 if pose_name.contains("body=walk") else 0.0
+
+func release_pose_loop() -> void:
+	if pose_loop:
+		pose_loop = false
+		pose_locked = false
 
 func trigger_selfie_pose(dur := 2.8) -> String:
-	var poses := ["selfie_peace", "selfie_double_peace", "selfie_cheek", "selfie_wink_wave"]
+	var poses := [
+		"body=selfie,la=down,ra=peace,hr=peace,head=tilt_r",
+		"body=selfie,arms=peace,hand=peace,head=tilt_l",
+		"body=selfie,arms=cheek,hand=soft_cup,head=tilt_r",
+		"body=selfie,la=front,ra=wave,hr=open,head=tilt_l",
+	]
 	var exprs := ["wink_l", "wink_r", "cheeky"]
 	var p: String = poses[rng.randi() % poses.size()]
 	set_mood("happy")
@@ -262,54 +302,28 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	if react_timer > 0.0:
 		react_timer = max(0.0, react_timer - delta)
 	var talking := is_playing or react_timer > 0.0
-	if talking and not pose_locked and action_name in ["idle", "idle_sway", "music_sway"]:
+	if talking and not pose_locked and (action_name == "idle" or action_name.contains("body=sway")):
 		_pick_action(true)
 	action_t += delta
 	if action_t >= action_dur:
-		_pick_action(talking)
+		if pose_loop:
+			action_t = fmod(action_t, maxf(action_dur, 0.25))
+			_sfx_stage = 0
+		else:
+			_pick_action(talking)
 
-	_update_root_transform(delta, talking)
 	if skeleton:
 		_update_skeleton(delta, viewport, talking)
-	face.update(delta, t, active_mood, action_name, react_timer, is_playing, rng)
+	_update_root_transform(delta, talking)
+	face.update(delta, t, active_mood, action_name, react_timer, is_playing, rng, _pose_st["eyes"], _pose_st["mouth"], _pose_st["brows"])
 
 func _update_root_transform(delta: float, talking: bool) -> void:
-	var target_x := base_x
-	var target_y := base_y + sin(t * 1.45) * model_height * 0.002
-	var target_z := 0.0
-	var target_yaw := sin(t * 0.45) * (0.025 if talking else 0.012)
-	if action_name == "touch_glass":
-		target_z = model_height * 0.40
-	elif action_name == "knock_glass":
-		target_z = model_height * 0.36
-	elif action_name == "headpat":
-		target_z = model_height * 0.14
-	elif action_name.begins_with("selfie_"):
-		target_z = model_height * 0.72
-		target_y = base_y - model_height * 0.15
-		target_yaw = 0.06 if action_name in ["selfie_peace", "selfie_cheek"] else -0.06
-	elif action_name == "clap_summon":
-		var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
-		var hop1 := sin(clampf((p - 0.20) / 0.16, 0.0, 1.0) * PI)
-		var hop2 := sin(clampf((p - 0.50) / 0.16, 0.0, 1.0) * PI)
-		var tada := sin(clampf((p - 0.72) / 0.28, 0.0, 1.0) * PI)
-		target_y = base_y + (hop1 * 0.010 + hop2 * 0.014 + tada * 0.018) * model_height
-		target_yaw = (hop1 - hop2) * 0.05
-	elif action_name == "walk_side":
-		target_y = base_y + absf(sin(t * 8.5)) * model_height * 0.014
+	var target_x := base_x + float(_pose_st["rx"]) * model_height
+	var target_y := base_y + sin(t * 1.45) * model_height * 0.002 + float(_pose_st["ry"]) * model_height
+	var target_z := float(_pose_st["rz"]) * model_height
+	var target_yaw := sin(t * 0.45) * (0.025 if talking else 0.012) + float(_pose_st["ryaw"])
+	if action_name.contains("body=walk"):
 		target_yaw = 0.45 if walk_dir > 0.0 else -0.45
-	elif action_name == "dance":
-		var beat := sin(t * 6.4)
-		target_x = base_x + sin(t * 3.2) * model_height * 0.055
-		target_y = base_y + absf(beat) * model_height * 0.028
-		target_yaw = sin(t * 3.2) * 0.18
-	elif action_name == "jump_cheer":
-		target_y = base_y + maxf(0.0, sin(t * 7.8)) * model_height * 0.055
-		target_yaw = sin(t * 3.9) * 0.08
-	elif action_name == "sit_swing":
-		target_y = base_y - model_height * 0.08
-	elif action_name == "bow_sorry":
-		target_z = model_height * 0.05
 	if swap_state == "leaving":
 		swap_t += delta
 		target_x = base_x + model_height * 1.3
@@ -343,21 +357,18 @@ func _update_root_transform(delta: float, talking: bool) -> void:
 		if swap_t >= 0.75:
 			swap_state = ""
 			swap_t = 0.0
-	elif action_name == "music_sway":
-		target_y = base_y + absf(sin(t * 3.4)) * model_height * 0.006
-		target_yaw = sin(t * 1.7) * 0.055
 
 	if root:
-		var root_dt: float = min(1.0, delta * (10.0 if action_name.begins_with("selfie_") else 5.0))
+		var root_dt: float = min(1.0, delta * (10.0 if action_name.contains("selfie") else 5.0))
 		root.position.x = lerpf(root.position.x, target_x, root_dt)
 		root.position.y = lerpf(root.position.y, target_y, root_dt)
 		root.position.z = lerpf(root.position.z, target_z, root_dt)
 		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 5.0))
 
 func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
-	var fast_pose := action_name.begins_with("selfie_") or action_name in ["clap_summon", "dance", "jump_cheer", "knock_glass"]
+	var fast_pose := action_name.contains("selfie") or action_name.contains("clap") or action_name.contains("dance") or action_name.contains("jump") or action_name.contains("knock")
 	var dt_core: float = min(1.0, delta * (5.2 if fast_pose else 3.0))
-	var dt_arm: float = min(1.0, delta * (11.0 if action_name == "clap_summon" else (5.2 if fast_pose else 2.6)))
+	var dt_arm: float = min(1.0, delta * (11.0 if action_name.contains("arms=clap") else (5.2 if fast_pose else 2.6)))
 	var dt_head: float = min(1.0, delta * (5.5 if fast_pose else 4.2))
 	var g_mouse := Vector2(DisplayServer.mouse_get_position())
 	var win_pos := Vector2(DisplayServer.window_get_position())
@@ -388,7 +399,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["h_tilt"] = h_tilt
 	st["la"] = [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"]
 	st["ra"] = [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"]
-	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	st["sfx_stage"] = _sfx_stage
 	st["sfx"] = ""
 	AvatarPoses.apply_pose(action_name, t, action_t, action_dur, st)
@@ -401,11 +412,12 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var c_pitch: float = st["c_pitch"]
 	var c_roll: float = st["c_roll"]
 	var h_yaw_off: float = st["h_yaw_off"]
-	_look_bone("Hips", hip_yaw, 0.0, hip_roll, dt_core)
+	_look_bone("Hips", hip_yaw, float(st["hip_pitch"]), hip_roll, dt_core)
 	_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
 	_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
 	_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + st["h_pitch"] * 0.5, c_roll * 0.4, dt_head)
-	_pose_legs(st["legs"], dt_core)
+	var dt_leg: float = min(1.0, delta * (4.8 if fast_pose else 3.5))
+	_pose_legs(st["legs"], dt_leg)
 
 	var w1 := sin(t * 1.4)
 	var w2 := cos(t * 1.1)
@@ -470,7 +482,8 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 	if bone_ids.has(prefix + "Shoulder"):
 		var sh_idx: int = bone_ids[prefix + "Shoulder"]
 		var inv: Basis = bone_inv_rest[sh_idx]
-		var sh_lift := clampf((0.7 - down) * 0.22, -0.05, 0.24)
+		var sh_off: float = float(_pose_st["sh_l" if side_key == "L" else "sh_r"])
+		var sh_lift := clampf((0.7 - down) * 0.22 + sh_off, -0.15, 0.38)
 		var q_sh: Quaternion = bone_rest[sh_idx] * Quaternion((inv * Vector3.BACK).normalized(), s * sh_lift)
 		skeleton.set_bone_pose_rotation(sh_idx, skeleton.get_bone_pose_rotation(sh_idx).slerp(q_sh, weight))
 
@@ -480,7 +493,7 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 		var q_u: Quaternion = bone_rest[u_idx] \
 			* Quaternion((inv * Vector3.BACK).normalized(), -s * down) \
 			* Quaternion((inv * Vector3.UP).normalized(), -s * fwd) \
-			* Quaternion((inv * Vector3.RIGHT).normalized(), s * twist)
+			* Quaternion((inv * Vector3.RIGHT).normalized(), -twist)
 		skeleton.set_bone_pose_rotation(u_idx, skeleton.get_bone_pose_rotation(u_idx).slerp(q_u, weight))
 
 	if bone_ids.has(prefix + "LowerArm"):
@@ -492,9 +505,12 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 	if bone_ids.has(prefix + "Hand"):
 		var h_idx: int = bone_ids[prefix + "Hand"]
 		var inv: Basis = bone_inv_rest[h_idx]
+		var w_twist: float = float(p[6]) if p.size() > 6 else 0.0
+		var w_dev: float = float(p[7]) if p.size() > 7 else 0.0
 		var q_h: Quaternion = bone_rest[h_idx] \
 			* Quaternion((inv * Vector3.BACK).normalized(), -s * wrist) \
-			* Quaternion((inv * Vector3.UP).normalized(), -s * wa)
+			* Quaternion((inv * Vector3.UP).normalized(), -s * (wa + w_dev)) \
+			* Quaternion((inv * Vector3.RIGHT).normalized(), -w_twist)
 		skeleton.set_bone_pose_rotation(h_idx, skeleton.get_bone_pose_rotation(h_idx).slerp(q_h, weight))
 
 	# Per-finger hand shapes — skip once settled so we don't slerp 30 finger bones every frame
@@ -503,7 +519,7 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 		_hand_settle[side_key] = 14
 	if _hand_settle[side_key] > 0:
 		_hand_settle[side_key] -= 1
-		var curls: Array = AvatarPoses.HAND_SHAPES.get(shape_name, AvatarPoses.HAND_SHAPES["relaxed"])
+		var curls: Array = AvatarPoses.Fingers.resolve(shape_name)
 		for fi in _FINGER_NAMES.size():
 			var c: float = curls[fi]
 			var axis := Vector3.UP if fi == 4 else Vector3.BACK
@@ -514,12 +530,20 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 				skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, weight))
 
 func _pose_legs(p: Array, weight: float) -> void:
-	_look_bone("LeftUpperLeg", 0.0, p[0], 0.0, weight)
-	_look_bone("RightUpperLeg", 0.0, p[1], 0.0, weight)
+	var lr: float = float(p[6]) if p.size() > 6 else 0.0
+	var rr: float = float(p[7]) if p.size() > 7 else 0.0
+	var ly: float = float(p[8]) if p.size() > 8 else 0.0
+	var ry: float = float(p[9]) if p.size() > 9 else 0.0
+	_look_bone("LeftUpperLeg", ly, p[0], lr, weight)
+	_look_bone("RightUpperLeg", ry, p[1], rr, weight)
 	_look_bone("LeftLowerLeg", 0.0, p[2], 0.0, weight)
 	_look_bone("RightLowerLeg", 0.0, p[3], 0.0, weight)
-	_look_bone("LeftFoot", 0.0, p[4], 0.0, weight)
-	_look_bone("RightFoot", 0.0, p[5], 0.0, weight)
+	var lfr: float = float(p[10]) if p.size() > 10 else (-lr * 0.5)
+	var rfr: float = float(p[11]) if p.size() > 11 else (-rr * 0.5)
+	var lfy: float = float(p[12]) if p.size() > 12 else (ly * 0.4)
+	var rfy: float = float(p[13]) if p.size() > 13 else (ry * 0.4)
+	_look_bone("LeftFoot", lfy, p[4], lfr, weight)
+	_look_bone("RightFoot", rfy, p[5], rfr, weight)
 
 func _look_bone(bname: String, yaw: float, pitch: float, roll: float, weight := 1.0) -> void:
 	if skeleton == null or not bone_ids.has(bname):

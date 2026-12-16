@@ -1,22 +1,54 @@
 extends RefCounted
 
-const IdlePoses := preload("res://scripts/avatar/poses/idle_poses.gd")
-const TalkPoses := preload("res://scripts/avatar/poses/talk_poses.gd")
-const ActionPoses := preload("res://scripts/avatar/poses/action_poses.gd")
-const ReactPoses := preload("res://scripts/avatar/poses/react_poses.gd")
+const Arms := preload("res://scripts/avatar/poses/arms.gd")
+const Fingers := preload("res://scripts/avatar/poses/fingers.gd")
+const Head := preload("res://scripts/avatar/poses/head.gd")
+const Body := preload("res://scripts/avatar/poses/body.gd")
+const Legs := preload("res://scripts/avatar/poses/legs.gd")
+const Eyes := preload("res://scripts/avatar/poses/eyes.gd")
+const Mouth := preload("res://scripts/avatar/poses/mouth.gd")
+const Brows := preload("res://scripts/avatar/poses/brows.gd")
 
-# Per-finger curl shapes: [Index, Middle, Ring, Little, Thumb]
-const HAND_SHAPES := {
-	"relaxed":  [0.32, 0.44, 0.56, 0.68, 0.30],
-	"open":     [0.10, 0.14, 0.20, 0.28, 0.16],
-	"soft_cup": [0.36, 0.42, 0.48, 0.54, 0.30],
-	"fist":     [0.92, 0.95, 0.95, 0.95, 0.72],
-	"peace":    [0.08, 0.08, 0.88, 0.92, 0.70],
-	"point":    [0.06, 0.90, 0.92, 0.94, 0.72],
-}
+static func apply_pose(spec: String, t: float, action_t: float, action_dur: float, st: Dictionary) -> void:
+	st["rx"] = 0.0; st["ry"] = 0.0; st["rz"] = 0.0; st["ryaw"] = 0.0
+	st["eyes"] = {}; st["mouth"] = {}; st["brows"] = {}
+	var dsl := spec.strip_edges()
+	if dsl == "" or dsl == "idle":
+		return
+	var stages := dsl.split(">", false)
+	var stage_dur := maxf(action_dur / float(stages.size()), 0.25)
+	var stage_idx := int(action_t / stage_dur) % stages.size()
+	var local_t := fmod(action_t, stage_dur)
+	var ramp := smoothstep(0.0, 0.35, local_t)
 
-static func apply_pose(action_name: String, t: float, action_t: float, action_dur: float, st: Dictionary) -> void:
-	if IdlePoses.apply(action_name, t, st): return
-	if TalkPoses.apply(action_name, t, st): return
-	if ActionPoses.apply(action_name, t, action_t, action_dur, st): return
-	ReactPoses.apply(action_name, t, st)
+	var kv := {}
+	for tok in stages[stage_idx].split(",", false):
+		var eq := tok.find("=")
+		if eq > 0:
+			kv[tok.substr(0, eq).strip_edges().to_lower()] = tok.substr(eq + 1).strip_edges().to_lower()
+
+	var tt := t * clampf(float(kv.get("speed", "1.0")), 0.4, 3.0)
+	var amp := clampf(float(kv.get("amp", "1.0")), 0.3, 2.0)
+	Body.apply(kv, tt, amp, ramp, st)
+	Head.apply(kv, tt, amp, ramp, st)
+	Arms.apply(kv, tt, amp, ramp, local_t, stage_dur, st)
+	Legs.apply(kv, tt, amp, ramp, st)
+	Eyes.apply(kv, st)
+	Mouth.apply(kv, st)
+	Brows.apply(kv, st)
+
+	if str(kv.get("mir", "")) == "1":
+		var tmp_arm = st["la"]; st["la"] = st["ra"]; st["ra"] = tmp_arm
+		st["h_tilt"] = -float(st["h_tilt"]); st["h_yaw_off"] = -float(st["h_yaw_off"])
+		st["hip_roll"] = -float(st["hip_roll"]); st["c_roll"] = -float(st["c_roll"]); st["rx"] = -float(st["rx"])
+
+	var sfx_kind: String = str(kv.get("sfx", ""))
+	var stg: int = st["sfx_stage"]
+	if sfx_kind == "knock":
+		if stg == 0 and action_t >= 0.22: st["sfx_stage"] = 1; st["sfx"] = "knock"
+		elif stg == 1 and action_t >= 0.67: st["sfx_stage"] = 2; st["sfx"] = "knock"
+		elif stg == 2 and action_t >= 1.12: st["sfx_stage"] = 3; st["sfx"] = "knock"
+	elif sfx_kind == "clap":
+		var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
+		if stg == 0 and p >= 0.27: st["sfx_stage"] = 1; st["sfx"] = "clap"
+		elif stg == 1 and p >= 0.56: st["sfx_stage"] = 2; st["sfx"] = "clap"

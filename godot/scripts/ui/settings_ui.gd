@@ -74,14 +74,14 @@ func build(
 	var dance_btn := Button.new()
 	dance_btn.text = "Joget / Dance"
 	dance_btn.pressed.connect(func():
-		on_pose.call("dance", 8.0, "Yey! Liat nih aku joget!")
+		on_pose.call("body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open", 8.0, "Yey! Liat nih aku joget!")
 	)
 	vbox.add_child(dance_btn)
 
 	var glass_btn := Button.new()
 	glass_btn.text = "Ketuk Layar"
 	glass_btn.pressed.connect(func():
-		on_pose.call("knock_glass", 3.0, "Tok tok! Halo di luar sana!")
+		on_pose.call("body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock", 3.0, "Tok tok! Halo di luar sana!")
 	)
 	vbox.add_child(glass_btn)
 

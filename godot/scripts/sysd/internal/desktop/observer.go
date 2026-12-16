@@ -57,13 +57,55 @@ func MusicPlaying() (string, int) {
 			}
 			if strings.Contains(line, "playback_") && strings.Contains(line, "[active]") {
 				if !strings.Contains(app, "godot") && !strings.Contains(app, "piper") && !strings.Contains(app, "speech") {
-					return "1", 0
+					return "1|" + detectMusicVibe(), 0
 				}
 			}
 		}
 		return "0", 0
 	}
 	return "0", 0
+}
+
+func detectMusicVibe() string {
+	var titles []string
+	for _, t := range browser.PageTabs() {
+		u := strings.ToLower(t.URL)
+		if strings.Contains(u, "youtube.com") || strings.Contains(u, "music.") || strings.Contains(u, "spotify") || strings.Contains(u, "soundcloud") {
+			titles = append(titles, strings.ToLower(t.Title))
+		}
+	}
+	if len(titles) == 0 {
+		if out, err := exec.Command("wmctrl", "-l").Output(); err == nil {
+			for _, l := range strings.Split(string(out), "\n") {
+				ll := strings.ToLower(l)
+				if strings.Contains(ll, "youtube") || strings.Contains(ll, "spotify") || strings.Contains(ll, "music") {
+					titles = append(titles, ll)
+				}
+			}
+		}
+	}
+	hay := strings.Join(titles, " ")
+	for _, kw := range []string{"funkot", "jedag", "jedug", "dj ", "remix", "phonk", "edm", "hardstyle", "nightcore", "dubstep", "techno", "rave", "breakbeat", "bass boosted"} {
+		if strings.Contains(hay, kw) {
+			return "hype"
+		}
+	}
+	for _, kw := range []string{"nirvana", "rock", "metal", "punk", "grunge", "slipknot", "linkin park", "green day", "bmth", "foo fighters", "muse", "mcr", "guitar"} {
+		if strings.Contains(hay, kw) {
+			return "rock"
+		}
+	}
+	for _, kw := range []string{"sad", "galau", "sedih", "ballad", "acoustic", "akustik", "slowed", "reverb", "piano", "heartbreak", "lonely", "mellow", "melancholy"} {
+		if strings.Contains(hay, kw) {
+			return "sad"
+		}
+	}
+	for _, kw := range []string{"lofi", "lo-fi", "chill", "jazz", "study", "ambient", "cafe", "bossa", "relax", "city pop", "sleep"} {
+		if strings.Contains(hay, kw) {
+			return "chill"
+		}
+	}
+	return "upbeat"
 }
 
 func Observe(snapshot bool) (string, int) {

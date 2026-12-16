@@ -41,6 +41,7 @@ var sfx_streams := {}
 var _last_action := ""
 var _last_mood := ""
 var _last_music := false
+var _last_vibe := ""
 
 func _ready() -> void:
 	PhysicsServer2D.set_active(false)
@@ -123,10 +124,10 @@ func _process(delta: float) -> void:
 		sfx_player.pitch_scale = randf_range(0.95, 1.06)
 		sfx_player.play()
 
-	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus()
+	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop
 	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not (settings_ui.panel and settings_ui.panel.visible))
 	if dodge_dir != 0.0:
-		avatar.action_name = "walk_side"
+		avatar.action_name = "body=walk,legs=walk,arms=down"
 		avatar.walk_dir = dodge_dir
 		avatar.action_t = 0.0
 		avatar.action_dur = 0.4
@@ -152,7 +153,7 @@ func _process(delta: float) -> void:
 
 func _on_timer_done(label: String) -> void:
 	avatar.trigger_reaction(3.0, "surprised")
-	avatar.action_name = "wave_greet"
+	avatar.action_name = "body=weight_r,la=down,ra=wave,hr=open,head=tilt_r"
 	var msg := "[SYSTEM: Timer/pengingat selesai! Pesan: %s. Ingatkan user dengan ceria dalam 1 kalimat singkat, tanpa CMD.]" % label
 	if router.busy or player.playing:
 		router.queue_followup(msg)
@@ -169,18 +170,19 @@ func _on_charging_started() -> void:
 		avatar.trigger_reaction(1.8, "happy")
 		bubble_ui.show("Nah gitu dong dicas, aman deh~", 4.0)
 
-func _on_music_state(playing: bool) -> void:
-	if playing != _last_music:
+func _on_music_state(playing: bool, vibe := "upbeat") -> void:
+	if playing != _last_music or (playing and vibe != _last_vibe):
 		_last_music = playing
-		AppLogger.write("MUSIC", "playing=%s" % str(playing))
-	avatar.set_music_playing(playing)
+		_last_vibe = vibe if playing else ""
+		AppLogger.write("MUSIC", "playing=%s vibe=%s" % [str(playing), _last_vibe])
+	avatar.set_music_playing(playing, vibe)
 	music_btn.visible = playing
 	next_btn.visible = playing
 
 func _start_music_dance() -> void:
 	_on_music_state(true)
 	avatar.set_mood("happy")
-	avatar.trigger_pose("dance", 10.0)
+	avatar.trigger_pose("body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open", 10.0)
 	AppLogger.write("POSE", "dance started")
 
 func _input(event: InputEvent) -> void:
@@ -202,6 +204,8 @@ func _on_quiet_toggled() -> void:
 	quiet_mode = not quiet_mode
 	AppLogger.write("STATE", "quiet_mode=%s" % str(quiet_mode))
 	quiet_btn.text = "Z" if quiet_mode else "Q"
+	if quiet_mode:
+		avatar.trigger_pose("body=lean_fwd,la=down,ra=shush,hr=point,head=tilt_r", 3.0)
 	bubble_ui.show("Quiet mode aktif (aku diam dulu ya)" if quiet_mode else "Quiet mode mati (aku temenin lagi!)", 4.0)
 
 func _on_size_toggled() -> void:
@@ -222,7 +226,7 @@ func _on_submit(text: String) -> void:
 		outfits.switch_outfit(p.trim_prefix("/outfit "))
 		return
 	elif p.begins_with("/pose "):
-		avatar.trigger_pose(p.trim_prefix("/pose ").strip_edges())
+		avatar.trigger_pose(p.trim_prefix("/pose ").strip_edges(), 4.5, true)
 		return
 	router.ask(p)
 
