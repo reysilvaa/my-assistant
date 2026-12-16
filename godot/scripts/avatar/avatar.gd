@@ -256,6 +256,12 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	if action_t >= action_dur:
 		_pick_action(talking)
 
+	_update_root_transform(delta, talking)
+	if skeleton:
+		_update_skeleton(delta, viewport, talking)
+	face.update(delta, t, active_mood, action_name, react_timer, is_playing, rng)
+
+func _update_root_transform(delta: float, talking: bool) -> void:
 	var target_x := base_x
 	var target_y := base_y + sin(t * 1.45) * model_height * 0.002
 	var target_z := 0.0
@@ -320,71 +326,69 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 		root.position.z = lerpf(root.position.z, target_z, root_dt)
 		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 5.0))
 
-	if skeleton:
-		var fast_pose := action_name.begins_with("selfie_") or action_name in ["clap_summon", "dance", "jump_cheer", "knock_glass"]
-		var dt_core: float = min(1.0, delta * (5.2 if fast_pose else 3.0))
-		var dt_arm: float = min(1.0, delta * (11.0 if action_name == "clap_summon" else (5.2 if fast_pose else 2.6)))
-		var dt_head: float = min(1.0, delta * (5.5 if fast_pose else 4.2))
-		var g_mouse := Vector2(DisplayServer.mouse_get_position())
-		var win_pos := Vector2(DisplayServer.window_get_position())
-		var vs := viewport.get_visible_rect().size
-		var scr := Vector2(DisplayServer.screen_get_size(0))
-		var head_pos := win_pos + Vector2(vs.x * 0.5, vs.y * 0.32)
-		var nx := clampf((g_mouse.x - head_pos.x) / max(scr.x * 0.75, 1.0), -1.0, 1.0)
-		var ny := clampf((g_mouse.y - head_pos.y) / max(scr.y * 0.75, 1.0), -1.0, 1.0)
+func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
+	var fast_pose := action_name.begins_with("selfie_") or action_name in ["clap_summon", "dance", "jump_cheer", "knock_glass"]
+	var dt_core: float = min(1.0, delta * (5.2 if fast_pose else 3.0))
+	var dt_arm: float = min(1.0, delta * (11.0 if action_name == "clap_summon" else (5.2 if fast_pose else 2.6)))
+	var dt_head: float = min(1.0, delta * (5.5 if fast_pose else 4.2))
+	var g_mouse := Vector2(DisplayServer.mouse_get_position())
+	var win_pos := Vector2(DisplayServer.window_get_position())
+	var vs := viewport.get_visible_rect().size
+	var scr := Vector2(DisplayServer.screen_get_size(0))
+	var head_pos := win_pos + Vector2(vs.x * 0.5, vs.y * 0.32)
+	var nx := clampf((g_mouse.x - head_pos.x) / max(scr.x * 0.75, 1.0), -1.0, 1.0)
+	var ny := clampf((g_mouse.y - head_pos.y) / max(scr.y * 0.75, 1.0), -1.0, 1.0)
 
-		var breath := sin(t * 1.45) * 0.014
-		var h_tilt := sin(t * 0.6 + 0.9) * 0.022
-		var h_pitch := 0.0
-		if face.micro_expr == "wink_l":
-			h_tilt += 0.07
-		elif face.micro_expr == "wink_r":
-			h_tilt -= 0.07
-		elif face.micro_expr == "cheeky":
-			h_tilt += 0.08
-			h_pitch -= 0.03
+	var breath := sin(t * 1.45) * 0.014
+	var h_tilt := sin(t * 0.6 + 0.9) * 0.022
+	var h_pitch := 0.0
+	if face.micro_expr == "wink_l":
+		h_tilt += 0.07
+	elif face.micro_expr == "wink_r":
+		h_tilt -= 0.07
+	elif face.micro_expr == "cheeky":
+		h_tilt += 0.08
+		h_pitch -= 0.03
 
-		var st := {
-			"hip_roll": sin(t * 0.55) * 0.012,
-			"hip_yaw": sin(t * 0.42 + 0.7) * 0.015,
-			"c_pitch": 0.0,
-			"c_roll": sin(t * 0.55 + 0.5) * 0.010,
-			"h_pitch": h_pitch,
-			"h_yaw_off": 0.0,
-			"h_tilt": h_tilt,
-			"la": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
-			"ra": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
-			"legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-			"sfx_stage": _sfx_stage,
-			"sfx": "",
-		}
-		AvatarPoses.apply_pose(action_name, t, action_t, action_dur, st)
-		_sfx_stage = st["sfx_stage"]
-		if st["sfx"] != "":
-			_pending_sfx = st["sfx"]
+	var st := {
+		"hip_roll": sin(t * 0.55) * 0.012,
+		"hip_yaw": sin(t * 0.42 + 0.7) * 0.015,
+		"c_pitch": 0.0,
+		"c_roll": sin(t * 0.55 + 0.5) * 0.010,
+		"h_pitch": h_pitch,
+		"h_yaw_off": 0.0,
+		"h_tilt": h_tilt,
+		"la": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
+		"ra": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
+		"legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+		"sfx_stage": _sfx_stage,
+		"sfx": "",
+	}
+	AvatarPoses.apply_pose(action_name, t, action_t, action_dur, st)
+	_sfx_stage = st["sfx_stage"]
+	if st["sfx"] != "":
+		_pending_sfx = st["sfx"]
 
-		var hip_roll: float = st["hip_roll"]
-		var hip_yaw: float = st["hip_yaw"]
-		var c_pitch: float = st["c_pitch"]
-		var c_roll: float = st["c_roll"]
-		var h_yaw_off: float = st["h_yaw_off"]
-		_look_bone("Hips", hip_yaw, 0.0, hip_roll, dt_core)
-		_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
-		_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
-		_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + st["h_pitch"] * 0.5, c_roll * 0.4, dt_head)
-		_pose_legs(st["legs"], dt_core)
+	var hip_roll: float = st["hip_roll"]
+	var hip_yaw: float = st["hip_yaw"]
+	var c_pitch: float = st["c_pitch"]
+	var c_roll: float = st["c_roll"]
+	var h_yaw_off: float = st["h_yaw_off"]
+	_look_bone("Hips", hip_yaw, 0.0, hip_roll, dt_core)
+	_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
+	_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
+	_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + st["h_pitch"] * 0.5, c_roll * 0.4, dt_head)
+	_pose_legs(st["legs"], dt_core)
 
-		var w1 := sin(t * 1.4)
-		var w2 := cos(t * 1.1)
-		var micro := 0.020 if talking else 0.008
-		_pose_arm("L", 1.0, st["la"], w1 * micro, w2 * micro, dt_arm)
-		_pose_arm("R", -1.0, st["ra"], w2 * micro, w1 * micro, dt_arm)
+	var w1 := sin(t * 1.4)
+	var w2 := cos(t * 1.1)
+	var micro := 0.020 if talking else 0.008
+	_pose_arm("L", 1.0, st["la"], w1 * micro, w2 * micro, dt_arm)
+	_pose_arm("R", -1.0, st["ra"], w2 * micro, w1 * micro, dt_arm)
 
-		var head_nod := sin(t * 3.2) * 0.025 if talking else 0.0
-		if head_bone != -1 and bone_rest.has(head_bone):
-			_look_bone_idx(head_bone, nx * 0.22 + h_yaw_off, ny * 0.14 + st["h_pitch"] + head_nod, st["h_tilt"], dt_head)
-
-	face.update(delta, t, active_mood, action_name, react_timer, is_playing, rng)
+	var head_nod := sin(t * 3.2) * 0.025 if talking else 0.0
+	if head_bone != -1 and bone_rest.has(head_bone):
+		_look_bone_idx(head_bone, nx * 0.22 + h_yaw_off, ny * 0.14 + st["h_pitch"] + head_nod, st["h_tilt"], dt_head)
 
 func _find_rig(node: Node) -> void:
 	if node is Skeleton3D and skeleton == null:

@@ -25,7 +25,7 @@ func start_daemon() -> void:
 	var vv_py := home + "/.local/share/voicevox_core/venv/bin/python"
 	var py := vv_py if FileAccess.file_exists(vv_py) else home + "/.local/share/pipx/venvs/piper-tts/bin/python"
 	var daemon_script := ProjectSettings.globalize_path("res://scripts/audio/piper_daemon.py")
-	var cmd := "ss -tln | grep -q ':5055 ' || nohup nice -n 15 %s %s </dev/null >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(daemon_script)]
+	var cmd := "pgrep -f piper_daemon.py >/dev/null || ss -tln | grep -q ':5055 ' || nohup nice -n 15 %s %s </dev/null >/dev/null 2>&1 &" % [_sh_quote(py), _sh_quote(daemon_script)]
 	OS.create_process("bash", PackedStringArray(["-c", cmd]))
 
 func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed := 0.94, mood := "happy") -> void:

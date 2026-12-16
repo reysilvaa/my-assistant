@@ -7,7 +7,7 @@ const LLMParser := preload("res://scripts/core/llm_parser.gd")
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
 const SOURCES := [
-	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY"},
+	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY", "fallback": ["glm-5.3-flash", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214"]},
 ]
 
 const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen", "agnes", "minimax", "lfm", "muse", "mercury", "astra", "luna", "flint", "mimo"]
@@ -27,6 +27,7 @@ var _attempts := 0
 var pending_prompt := ""
 var retry_hint := ""
 var pending_image_b64 := ""
+var _req_seq := 0
 var _req_effort := ""
 var cmd_retry_done := false
 var _fallback_reply := {}
@@ -55,37 +56,39 @@ func discover_models_async() -> void:
 	for s in SOURCES:
 		var k := _pick_key(s["key_env"])
 		if k != "":
-			specs.append({"base": s["base"], "key_env": s["key_env"], "key": k})
+			specs.append({"base": s["base"], "key_env": s["key_env"], "key": k, "fallback": s.get("fallback", [])})
 	WorkerThreadPool.add_task(func():
 		var buckets: Array = []
 		for sp in specs:
 			var out := []
-			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "4", "-H", "Authorization: Bearer " + sp["key"], sp["base"] + "/models"]), out)
-			if code != 0:
-				continue
-			var parsed = JSON.parse_string("".join(out))
-			if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("data") or typeof(parsed["data"]) != TYPE_ARRAY:
-				continue
+			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "8", "-H", "Authorization: Bearer " + sp["key"], sp["base"] + "/models"]), out)
 			var fast: Array[String] = []
 			var rest: Array[String] = []
-			for m in parsed["data"]:
-				if typeof(m) != TYPE_DICTIONARY or not m.has("id"):
-					continue
-				var mid := str(m["id"]).strip_edges()
-				var low := mid.to_lower()
-				var skip := mid == ""
-				for bad in SKIP_MODEL_TOKENS:
-					if low.contains(bad):
-						skip = true
-						break
-				if skip:
-					continue
-				if low.contains("flash") or low.contains("free"):
-					fast.append(mid)
-				else:
-					rest.append(mid)
+			if code == 0:
+				var parsed = JSON.parse_string("".join(out))
+				if typeof(parsed) == TYPE_DICTIONARY and parsed.has("data") and typeof(parsed["data"]) == TYPE_ARRAY:
+					for m in parsed["data"]:
+						if typeof(m) != TYPE_DICTIONARY or not m.has("id"):
+							continue
+						var mid := str(m["id"]).strip_edges()
+						var low := mid.to_lower()
+						var skip := mid == ""
+						for bad in SKIP_MODEL_TOKENS:
+							if low.contains(bad):
+								skip = true
+								break
+						if skip:
+							continue
+						if low.contains("flash") or low.contains("free"):
+							fast.append(mid)
+						else:
+							rest.append(mid)
 			var b: Array[Dictionary] = []
-			for mid in fast + rest:
+			var chosen: Array[String] = fast + rest
+			if chosen.is_empty():
+				for fb in sp["fallback"]:
+					chosen.append(str(fb))
+			for mid in chosen:
 				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid})
 			if not b.is_empty():
 				buckets.append(b)
@@ -269,7 +272,8 @@ func _send() -> void:
 	var body := JSON.stringify(req_dict)
 	var key := _pick_key(prov["key_env"])
 	var req_url: String = prov["url"]
-	var req_path := "/tmp/waifu_llm_req.json"
+	_req_seq += 1
+	var req_path := ProjectSettings.globalize_path("user://llm_req_%d.json" % _req_seq)
 	var rf := FileAccess.open(req_path, FileAccess.WRITE)
 	if rf:
 		rf.store_string(body)
@@ -289,6 +293,7 @@ func _send() -> void:
 			"--data-binary", "@" + req_path,
 			req_url,
 		]), out)
+		DirAccess.remove_absolute(req_path)
 		call_deferred("_on_stream_done", "".join(out))
 	)
 

@@ -98,27 +98,17 @@ static func parse_reply(text: String) -> Dictionary:
 	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):
 		run_cmd = ""
 
-	var learn_idx := main_text.find("LEARN:")
-	if learn_idx != -1:
-		learn = main_text.substr(learn_idx + 6).strip_edges().split("\n")[0].split("|")[0].strip_edges()
-		main_text = main_text.substr(0, learn_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	var mem_idx := main_text.find("MEM:")
-	if mem_idx != -1:
-		fact = main_text.substr(mem_idx + 4).strip_edges().split("\n")[0].split("|")[0].strip_edges()
-		main_text = main_text.substr(0, mem_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	var feel_idx := main_text.find("FEEL:")
-	if feel_idx != -1:
-		feel = main_text.substr(feel_idx + 5).strip_edges().split("\n")[0].split("|")[0].strip_edges()
-		main_text = main_text.substr(0, feel_idx).strip_edges().trim_suffix("|").strip_edges()
-
-	var mood_idx := main_text.find("MOOD:")
-	if mood_idx != -1:
-		var m := main_text.substr(mood_idx + 5).strip_edges().to_lower().split("\n")[0].split("|")[0].strip_edges()
-		if m in VALID_MOODS:
-			mood = m
-		main_text = main_text.substr(0, mood_idx).strip_edges().trim_suffix("|").strip_edges()
+	var learn_res := _pop_tag(main_text, "LEARN:")
+	learn = learn_res[0]; main_text = learn_res[1]
+	var mem_res := _pop_tag(main_text, "MEM:")
+	fact = mem_res[0]; main_text = mem_res[1]
+	var feel_res := _pop_tag(main_text, "FEEL:")
+	feel = feel_res[0]; main_text = feel_res[1]
+	var mood_res := _pop_tag(main_text, "MOOD:")
+	var mood_val := str(mood_res[0]).to_lower()
+	if mood_val in VALID_MOODS:
+		mood = mood_val
+	main_text = mood_res[1]
 
 	var display := main_text
 	var tts := main_text
@@ -138,3 +128,17 @@ static func parse_reply(text: String) -> Dictionary:
 			tts = main_text.substr(m.get_start()).strip_edges()
 
 	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel, "learn": learn}
+
+static func _pop_tag(text: String, tag: String) -> Array:
+	var idx := text.find(tag)
+	if idx == -1:
+		return ["", text]
+	var after := text.substr(idx + tag.length())
+	var pipe := after.find("|")
+	var nl := after.find("\n")
+	var end := pipe if (pipe != -1 and (nl == -1 or pipe < nl)) else nl
+	var val := (after if end == -1 else after.substr(0, end)).strip_edges()
+	var tail := "" if end == -1 else after.substr(end)
+	var before := text.substr(0, idx).strip_edges().trim_suffix("|").strip_edges()
+	var rest := (before + (" " + tail if tail != "" else "")).strip_edges()
+	return [val, rest]

@@ -41,6 +41,7 @@ var _tg_img_path := ""
 var _next_tg_auto_ms := 0
 var _rx_kind: RegEx
 var _rx_vision: RegEx
+var _rx_complex: RegEx
 
 var llm: LLMClient
 var memory: MemoryStore
@@ -82,6 +83,32 @@ func ask(prompt: String) -> void:
 		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
 		return
 	bubble_ui.show("Thinking...", 15.0)
+	_reset_turn_state(prompt)
+	var tone_note := _build_tone_note(prompt)
+	var want_vision := _wants_vision(prompt)
+	observer.snapshot_async(func(ctx: String):
+		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
+		if _tg_img_path != "":
+			var p := _tg_img_path
+			_tg_img_path = ""
+			llm.ask_with_image(full_p, p, "none")
+		elif want_vision:
+			_ask_with_screenshot(full_p)
+		elif _needs_job_plan(prompt):
+			llm.plan_job(prompt, func(plan: Dictionary):
+				_apply_job_plan(plan)
+				var q_ctx := ""
+				if not _job_queue.is_empty():
+					bubble_ui.show("Job 1/%d (%s)..." % [_job_queue.size(), _job_diff], 15.0)
+					q_ctx = "\n[AGENT_QUEUE | diff=%s | max_steps=%d\n%s\nKerjakan job #1 via | CMD: sekarang.]" % [_job_diff, _job_max_steps, _format_job_queue()]
+				llm.ask(full_p + q_ctx, _job_effort)
+			)
+		else:
+			_job_effort = "none"
+			llm.ask(full_p, "none")
+	)
+
+func _reset_turn_state(prompt: String) -> void:
 	pending_followup = ""
 	cmd_retries = 0
 	_tool_steps = 0
@@ -92,47 +119,35 @@ func ask(prompt: String) -> void:
 	_job_max_steps = MAX_TOOL_STEPS
 	_job_queue.clear()
 	memory.ignored_count = 0
-	var tone := _classify_user_tone(prompt)
-	var tone_note: String = sys_mon.try_parse_timer(prompt)
+
+func _build_tone_note(prompt: String) -> String:
+	var note: String = sys_mon.try_parse_timer(prompt)
 	if _tg_pending:
-		tone_note += " | Channel=TELEGRAM (user sedang jauh dari laptop & chat dari HP, bukan duduk langsung di depan layar)"
+		note += " | Channel=TELEGRAM (user sedang jauh dari laptop & chat dari HP, bukan duduk langsung di depan layar)"
 	elif _dc_pending:
-		tone_note += " | Channel=DISCORD_VC (user sedang voice call langsung denganmu di Discord dari HP; jawab singkat & akrab seperti teleponan; jika user menyuruhmu keluar VC/tutup telepon, wajib sertakan | CMD: dc:leave)"
-	if tone == "rude":
-		var m := "sad" if memory.affection < 35 else "angry"
-		memory.update_bot_state(-10, m)
-		avatar.trigger_reaction(2.2, m)
-		tone_note += " | Event=user baru bicara kasar/ketus padamu, respon dengan kesal/ngambek/tersinggung (jangan langsung ceria!)"
-	elif tone == "kind":
+		note += " | Channel=DISCORD_VC (user sedang voice call langsung denganmu di Discord dari HP; jawab singkat & akrab seperti teleponan; jika user menyuruhmu keluar VC/tutup telepon, wajib sertakan | CMD: dc:leave)"
+	if _classify_user_tone(prompt) == "kind":
 		memory.update_bot_state(6, "happy")
 		avatar.set_mood("happy")
-		tone_note += " | Event=user bersikap baik/minta maaf/manis padamu, hatimu luluh & senang"
+		note += " | Event=user bersikap baik/minta maaf/manis padamu, hatimu luluh & senang"
 	else:
 		var next_m := "relaxed" if memory.bot_mood in ["angry", "sad"] else "happy"
 		memory.update_bot_state(2, next_m)
+	return note
 
+func _wants_vision(prompt: String) -> bool:
 	if _rx_vision == null:
 		_rx_vision = RegEx.new()
 		_rx_vision.compile("(?i)(lihat|liat|cek|baca|scan)\\s+(layar|screen|tampilan|error\\s+di\\s+layar)")
-	var want_vision := _rx_vision.search(prompt) != null
-	observer.snapshot_async(func(ctx: String):
-		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
-		if _tg_img_path != "":
-			var p := _tg_img_path
-			_tg_img_path = ""
-			llm.ask_with_image(full_p, p, "none")
-		elif want_vision:
-			_ask_with_screenshot(full_p)
-		else:
-			llm.plan_job(prompt, func(plan: Dictionary):
-				_apply_job_plan(plan)
-				var q_ctx := ""
-				if not _job_queue.is_empty():
-					bubble_ui.show("Job 1/%d (%s)..." % [_job_queue.size(), _job_diff], 15.0)
-					q_ctx = "\n[AGENT_QUEUE | diff=%s | max_steps=%d\n%s\nKerjakan job #1 via | CMD: sekarang.]" % [_job_diff, _job_max_steps, _format_job_queue()]
-				llm.ask(full_p + q_ctx, _job_effort)
-			)
-	)
+	return _rx_vision.search(prompt) != null
+
+func _needs_job_plan(prompt: String) -> bool:
+	if prompt.length() >= 80:
+		return true
+	if _rx_complex == null:
+		_rx_complex = RegEx.new()
+		_rx_complex.compile("(?i)\\b(analis[ai]|banding(?:in|kan)|compare|audit|investigasi|riset|research|debug|review|repo|codebase|semua\\s+file|cari\\s+tau\\s+detail)\\b")
+	return _rx_complex.search(prompt) != null
 
 func poll_telegram(delta: float) -> void:
 	_tg_poll_t += delta
@@ -167,19 +182,22 @@ func poll_telegram(delta: float) -> void:
 		_tg_pending = true
 		ask(prompt)
 
+# ponytail: file IPC assumes single local user; use atomic tmp->rename to prevent partial reads
+func _write_atomic(path: String, content: String) -> void:
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f:
+		f.store_string(content)
+		f.close()
+		DirAccess.rename_absolute(tmp, path)
+
 func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc := false) -> void:
 	if _tg_pending:
 		_tg_pending = false
-		var f := FileAccess.open(TG_OUT_FILE, FileAccess.WRITE)
-		if f:
-			f.store_string(display)
-			f.close()
+		_write_atomic(TG_OUT_FILE, display)
 	if _dc_pending:
 		_dc_pending = false
-		var df := FileAccess.open(DC_OUT_FILE, FileAccess.WRITE)
-		if df:
-			df.store_string(JSON.stringify({"display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
-			df.close()
+		_write_atomic(DC_OUT_FILE, JSON.stringify({"display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:

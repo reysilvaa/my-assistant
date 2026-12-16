@@ -39,7 +39,9 @@ let listening = new Set();
 
 async function askChelsea(prompt) {
   try { fs.unlinkSync(DC_OUT); } catch {}
-  fs.writeFileSync(DC_IN, prompt, "utf8");
+  const tmpIn = `${DC_IN}.tmp`;
+  fs.writeFileSync(tmpIn, prompt, "utf8");
+  fs.renameSync(tmpIn, DC_IN);
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
     if (fs.existsSync(DC_OUT)) {
@@ -98,9 +100,9 @@ function pcmRms(buf) {
 async function handleSpeech(pcmBuf) {
   if (pcmBuf.length < 48000 || pcmRms(pcmBuf) < 350) return; // <0.25s or silence
   busy = true;
+  const pcmPath = "/tmp/waifu_dc_in.pcm";
+  const wavPath = "/tmp/waifu_dc_in.wav";
   try {
-    const pcmPath = "/tmp/waifu_dc_in.pcm";
-    const wavPath = "/tmp/waifu_dc_in.wav";
     fs.writeFileSync(pcmPath, pcmBuf);
     await execFileAsync("ffmpeg", [
       "-y", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", pcmPath,
@@ -123,6 +125,8 @@ async function handleSpeech(pcmBuf) {
   } catch (err) {
     console.error("[discord-voice]", err.message);
   } finally {
+    try { fs.unlinkSync(pcmPath); } catch {}
+    try { fs.unlinkSync(wavPath); } catch {}
     busy = false;
   }
 }

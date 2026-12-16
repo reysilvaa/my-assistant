@@ -1,6 +1,9 @@
 class_name Executor
 extends RefCounted
 
+const _PATH_PREFIX := "export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; "
+
+# ponytail: regex denylist guards accidental destructive LLM commands; use OS sandbox if untrusted input matters
 const BLOCKED_REGEX := [
 	"(?i)\\brm\\s+[^\\n]*-[a-z]*r",
 	"(?i)\\b(sudo|su|pkexec|doas)\\b",
@@ -12,7 +15,7 @@ const BLOCKED_REGEX := [
 	"(?i)\\b(iptables|ufw|nft)\\b",
 	"(?i)>\\s*/dev/(sd|nvme|hd|loop)",
 	"(?i)\\|\\s*(ba|z|da)?sh\\b|(?i)\\|\\s*(python3?|perl|ruby|node)\\b",
-	"(?i)\\b(eval|exec|source)\\b",
+	"(?i)(?:^|[;&|]\\s*)(eval|exec|source)\\b",
 	"(?i):\\(\\)\\s*\\{",
 	"(?i)(/etc/shadow|/etc/passwd|\\.ssh/|id_rsa|\\.env\\b)",
 	"(?i)\\b(killall|pkill\\s+-9|kill\\s+-9\\s+1\\b)",
@@ -38,10 +41,9 @@ static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
-	var wrapped := "set -o pipefail; export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
+	var wrapped := "set -o pipefail; " + _PATH_PREFIX + cmd
 	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("browse.sh") else "15s")
-	var b64 := Marshalls.utf8_to_base64(wrapped)
-	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]), out, true)
+	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", wrapped]), out, true)
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
 		text = "Command timed out (%s)" % limit
@@ -52,6 +54,5 @@ static func run(cmd: String) -> Dictionary:
 static func run_async(cmd: String) -> bool:
 	if is_dangerous(cmd):
 		return false
-	var wrapped := "export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; " + cmd
-	OS.create_process("bash", PackedStringArray(["-c", wrapped]))
+	OS.create_process("bash", PackedStringArray(["-c", _PATH_PREFIX + cmd]))
 	return true

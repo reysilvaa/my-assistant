@@ -127,13 +127,14 @@ func _process(delta: float) -> void:
 
 	voice.poll_ptt(delta, _on_mic_pressed)
 	router.poll_telegram(delta)
-	bubble_ui.tick(delta, not router.busy and not player.playing and not voice.recording)
-	if router.pending_followup != "" and not router.busy and not player.playing and not voice.recording:
+	var is_idle := not router.busy and not player.playing and not voice.recording
+	bubble_ui.tick(delta, is_idle)
+	if router.pending_followup != "" and is_idle:
 		var f: String = router.pending_followup
 		router.pending_followup = ""
 		router.ask(f)
 
-	observer.tick(delta, not quiet_mode and not router.busy and not player.playing and not voice.recording, func(ctx: String): router.on_screen_context(ctx, quiet_mode, voice.recording))
+	observer.tick(delta, not quiet_mode and is_idle, func(ctx: String): router.on_screen_context(ctx, quiet_mode, voice.recording))
 	sys_mon.tick(
 		delta,
 		not player.playing and not voice.recording,
@@ -147,11 +148,11 @@ func _process(delta: float) -> void:
 				router.ask(msg),
 		_on_music_state,
 		func(cap: int):
-			if not router.busy and not player.playing and not quiet_mode:
+			if is_idle and not quiet_mode:
 				avatar.trigger_reaction(2.4, "surprised")
 				router.ask("[SYSTEM: Baterai laptop user tinggal %d%% dan belum dicas! Ingatkan dengan panik tapi perhatian dalam 1 kalimat singkat, tanpa CMD.]" % cap),
 		func():
-			if not router.busy and not player.playing:
+			if is_idle:
 				avatar.trigger_reaction(1.8, "happy")
 				bubble_ui.show("Nah gitu dong dicas, aman deh~", 4.0)
 	)
