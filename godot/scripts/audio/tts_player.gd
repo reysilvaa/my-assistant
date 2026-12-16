@@ -15,6 +15,8 @@ var _speed := 0.94
 var _mood := "happy"
 var seq := 0
 var _ducked := false
+var _duck_seq := 0
+var _duck_mtx := Mutex.new()
 
 func setup(p_player: AudioStreamPlayer, p_voice: Voice, p_extend_cb: Callable, p_chunk_cb := Callable()) -> void:
 	player = p_player
@@ -66,8 +68,8 @@ func _play_next(my_seq: int) -> void:
 		if idx + 1 < _chunks.size():
 			_fetch_chunk(idx + 1, my_seq)
 		if path != "" and FileAccess.file_exists(path):
-			_play_wav(path, 3.5 if idx == 0 else 2.5, idx)
-			return
+			if _play_wav(path, 3.5 if idx == 0 else 2.5, idx):
+				return
 	if _next_idx >= _chunks.size():
 		set_duck(false)
 		if on_chunk_start.is_valid():
@@ -83,34 +85,40 @@ func on_finished() -> void:
 			on_chunk_start.call(-1, _chunks.size(), 0.0)
 
 func set_duck(enabled: bool, sync := false) -> void:
-	if enabled == _ducked:
+	if not enabled and not _ducked:
 		return
 	_ducked = enabled
+	_duck_seq += 1
+	var my_seq := _duck_seq
 	var flag := "--duck" if enabled else "--unduck"
 	var obs := ProjectSettings.globalize_path("res://scripts/system/observe.sh")
+	var exec_flag := func():
+		_duck_mtx.lock()
+		if sync or my_seq == _duck_seq:
+			var out := []
+			OS.execute(obs, PackedStringArray([flag]), out)
+		_duck_mtx.unlock()
 	if sync:
-		var out := []
-		OS.execute(obs, PackedStringArray([flag]), out)
-		return
-	WorkerThreadPool.add_task(func():
-		var out := []
-		OS.execute(obs, PackedStringArray([flag]), out)
-	)
+		exec_flag.call()
+	else:
+		WorkerThreadPool.add_task(exec_flag)
 
-func _play_wav(wav_path: String, pad_sec: float, chunk_idx: int) -> void:
+func _play_wav(wav_path: String, pad_sec: float, chunk_idx: int) -> bool:
 	if wav_path == "" or not FileAccess.file_exists(wav_path):
-		return
+		return false
 	var stream := AudioStreamWAV.load_from_file(wav_path)
-	if stream:
-		set_duck(true)
-		player.stream = stream
-		player.pitch_scale = 1.0
-		player.play()
-		AppLogger.write("AUDIO", "play chunk=%d len=%.2fs wav=%s" % [chunk_idx, stream.get_length(), wav_path])
-		if on_chunk_start.is_valid():
-			on_chunk_start.call(chunk_idx, max(1, _chunks.size()), stream.get_length())
-		if on_extend_bubble.is_valid():
-			on_extend_bubble.call(stream.get_length() + pad_sec)
+	if stream == null:
+		return false
+	set_duck(true)
+	player.stream = stream
+	player.pitch_scale = 1.0
+	player.play()
+	AppLogger.write("AUDIO", "play chunk=%d len=%.2fs wav=%s" % [chunk_idx, stream.get_length(), wav_path])
+	if on_chunk_start.is_valid():
+		on_chunk_start.call(chunk_idx, max(1, _chunks.size()), stream.get_length())
+	if on_extend_bubble.is_valid():
+		on_extend_bubble.call(stream.get_length() + pad_sec)
+	return true
 
 func _split_chunks(txt: String) -> Array[String]:
 	var s := txt.strip_edges()

@@ -35,7 +35,6 @@ var pending_model_path := ""
 var _parent: Node3D
 var _cam: Camera3D
 var rng := RandomNumberGenerator.new()
-var _scr_size := Vector2.ZERO
 var _pose_st := {
 	"hip_roll": 0.0, "hip_yaw": 0.0, "c_pitch": 0.0, "c_roll": 0.0,
 	"h_pitch": 0.0, "h_yaw_off": 0.0, "h_tilt": 0.0,
@@ -344,9 +343,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var g_mouse := Vector2(DisplayServer.mouse_get_position())
 	var win_pos := Vector2(DisplayServer.window_get_position())
 	var vs := viewport.get_visible_rect().size
-	if _scr_size == Vector2.ZERO:
-		_scr_size = Vector2(DisplayServer.screen_get_size(0))
-	var scr := _scr_size
+	var scr := Vector2(DisplayServer.screen_get_size(0))
 	var head_pos := win_pos + Vector2(vs.x * 0.5, vs.y * 0.32)
 	var nx := clampf((g_mouse.x - head_pos.x) / max(scr.x * 0.75, 1.0), -1.0, 1.0)
 	var ny := clampf((g_mouse.y - head_pos.y) / max(scr.y * 0.75, 1.0), -1.0, 1.0)

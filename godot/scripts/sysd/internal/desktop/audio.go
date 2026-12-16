@@ -50,7 +50,7 @@ func DuckAudio() (string, int) {
 	for _, st := range listOtherAudioStreams() {
 		if _, exists := saved[st.id]; !exists {
 			if vol, ok := getStreamVolume(st.id); ok {
-				if v, err := strconv.ParseFloat(vol, 64); err == nil && v > 0.30 {
+				if v, err := strconv.ParseFloat(vol, 64); err == nil && v > 0.40 {
 					saved[st.id] = vol
 				}
 			}
@@ -84,10 +84,15 @@ func UnduckAudio() (string, int) {
 		duckTimer = nil
 	}
 	saved := loadSavedVols()
+	remaining := map[string]string{}
 	for id, orig := range saved {
-		_ = exec.Command("wpctl", "set-volume", id, orig).Run()
+		if err := exec.Command("wpctl", "set-volume", id, orig).Run(); err != nil {
+			if _, exists := getStreamVolume(id); exists {
+				remaining[id] = orig
+			}
+		}
 	}
-	saveVols(nil)
+	saveVols(remaining)
 	return "unducked", 0
 }
 

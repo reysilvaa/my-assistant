@@ -136,9 +136,12 @@ static func _pop_tag(text: String, tag: String) -> Array:
 	var after := text.substr(idx + tag.length())
 	var pipe := after.find("|")
 	var nl := after.find("\n")
-	var end := pipe if (pipe != -1 and (nl == -1 or pipe < nl)) else nl
+	var hit_pipe := pipe != -1 and (nl == -1 or pipe < nl)
+	var end := pipe if hit_pipe else nl
 	var val := (after if end == -1 else after.substr(0, end)).strip_edges()
-	var tail := "" if end == -1 else after.substr(end)
+	var tail := after.substr(end) if hit_pipe else ""
 	var before := text.substr(0, idx).strip_edges().trim_suffix("|").strip_edges()
+	if before == "":
+		tail = tail.trim_prefix("|").strip_edges()
 	var rest := (before + (" " + tail if tail != "" else "")).strip_edges()
 	return [val, rest]

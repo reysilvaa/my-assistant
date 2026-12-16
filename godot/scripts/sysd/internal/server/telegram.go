@@ -295,7 +295,12 @@ func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 
 func askChelseaViaFile(prompt string) string {
 	_ = os.Remove(tgOutFile)
-	if err := os.WriteFile(tgInFile, []byte(prompt), 0600); err != nil {
+	tmpIn := tgInFile + ".tmp"
+	if err := os.WriteFile(tmpIn, []byte(prompt), 0600); err != nil {
+		return "Gagal kirim ke Chelsea."
+	}
+	if err := os.Rename(tmpIn, tgInFile); err != nil {
+		_ = os.Remove(tmpIn)
 		return "Gagal kirim ke Chelsea."
 	}
 	deadline := time.Now().Add(45 * time.Second)

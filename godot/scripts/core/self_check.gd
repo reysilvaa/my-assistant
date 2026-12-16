@@ -7,34 +7,49 @@ const LLMClientScript := preload("res://scripts/core/llm.gd")
 const AvatarScript := preload("res://scripts/avatar/avatar.gd")
 const VoiceScript := preload("res://scripts/audio/voice.gd")
 
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		push_error("FAIL: " + msg)
+		quit(1)
+
 func _init() -> void:
 	# 1. LLMParser: order-independent tags + CMD
 	var r1 := LLMParser.parse_reply("Halo! | やあ！ | MEM: suka kopi | MOOD: tease | FEEL: santai | LEARN: jangan spam | CMD: echo ok")
-	assert(r1["display"] == "Halo!", "display mismatch: " + r1["display"])
-	assert(r1["tts"] == "やあ！", "tts mismatch: " + r1["tts"])
-	assert(r1["mood"] == "tease", "mood mismatch: " + r1["mood"])
-	assert(r1["fact"] == "suka kopi", "fact mismatch: " + r1["fact"])
-	assert(r1["feel"] == "santai", "feel mismatch: " + r1["feel"])
-	assert(r1["learn"] == "jangan spam", "learn mismatch: " + r1["learn"])
-	assert(r1["cmd"] == "echo ok", "cmd mismatch: " + r1["cmd"])
+	_check(r1["display"] == "Halo!", "display mismatch: " + r1["display"])
+	_check(r1["tts"] == "やあ！", "tts mismatch: " + r1["tts"])
+	_check(r1["mood"] == "tease", "mood mismatch: " + r1["mood"])
+	_check(r1["fact"] == "suka kopi", "fact mismatch: " + r1["fact"])
+	_check(r1["feel"] == "santai", "feel mismatch: " + r1["feel"])
+	_check(r1["learn"] == "jangan spam", "learn mismatch: " + r1["learn"])
+	_check(r1["cmd"] == "echo ok", "cmd mismatch: " + r1["cmd"])
 
-	# 2. LLMParser: reversed tag order
+	# 2. LLMParser: reversed & leading tag order
 	var r2 := LLMParser.parse_reply("Siap! | 了解！ | MOOD: angry | MEM: dev linux")
-	assert(r2["mood"] == "angry" and r2["fact"] == "dev linux", "reversed tags failed")
+	_check(r2["mood"] == "angry" and r2["fact"] == "dev linux", "reversed tags failed")
+	var r3 := LLMParser.parse_reply("MOOD: tease | Halo! | やあ！")
+	_check(r3["mood"] == "tease" and r3["display"] == "Halo!" and r3["tts"] == "やあ！", "leading tag failed: " + str(r3))
 
-	# 3. Executor: denylist safety + benign path false-positive check
-	assert(ExecutorScript.is_dangerous("rm -rf /tmp/x"), "must block rm -rf")
-	assert(ExecutorScript.is_dangerous("sudo ls"), "must block sudo")
-	assert(ExecutorScript.is_dangerous("source /tmp/evil.sh"), "must block leading source")
-	assert(not ExecutorScript.is_dangerous("ls -la /tmp/source_dir"), "must allow path containing 'source'")
-	assert(not ExecutorScript.is_dangerous("echo hello 'world'"), "must allow benign echo")
+	# 3. Executor: denylist safety + benign path false-positive
+	_check(ExecutorScript.is_dangerous("rm -rf /tmp/x"), "must block rm -rf")
+	_check(ExecutorScript.is_dangerous("sudo ls"), "must block sudo")
+	_check(ExecutorScript.is_dangerous("source /tmp/evil.sh"), "must block leading source")
+	_check(ExecutorScript.is_dangerous("cat .env"), "must block .env")
+	_check(not ExecutorScript.is_dangerous("cat .env.example"), "must allow .env.example")
+	_check(not ExecutorScript.is_dangerous("ls -la /tmp/source_dir"), "must allow path containing 'source'")
+	_check(not ExecutorScript.is_dangerous("echo hello 'world'"), "must allow benign echo")
 
-	# 4. Executor.run direct argv execution
-	var res := ExecutorScript.run("printf 'ok-123'")
-	assert(res["ok"] and res["output"] == "ok-123", "Executor.run failed: " + str(res))
+	# 4. Executor.run safe execution + secret env scrubbing
+	var res := ExecutorScript.run("printf 'ok-123:%s' \"$RDHX_API_KEY\"")
+	_check(res["ok"] and res["output"] == "ok-123:", "Executor.run failed or leaked key: " + str(res))
 
-	# 5. Compile check on refactored scripts
-	assert(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null)
+	# 5. Autonomous CMD safety
+	_check(LLMClientScript._is_safe_autonomous_cmd("git status"), "must allow git status")
+	_check(not LLMClientScript._is_safe_autonomous_cmd("git reset --hard HEAD"), "must block git reset")
+	_check(not LLMClientScript._is_safe_autonomous_cmd("rm -f memory.json # browse.sh "), "must block comment bypass")
+	_check(LLMClientScript._is_safe_autonomous_cmd("/tmp/browse.sh youtube lofi"), "must allow browse.sh")
+
+	# 6. Compile check on refactored scripts
+	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null, "preload failed")
 
 	print("SELF_CHECK_OK")
 	quit(0)

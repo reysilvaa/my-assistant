@@ -273,17 +273,21 @@ func _send() -> void:
 	var key := _pick_key(prov["key_env"])
 	var req_url: String = prov["url"]
 	_req_seq += 1
-	var req_path := ProjectSettings.globalize_path("user://llm_req_%d.json" % _req_seq)
+	var my_seq := _req_seq
+	var req_path := ProjectSettings.globalize_path("user://llm_req_%d.json" % my_seq)
 	var rf := FileAccess.open(req_path, FileAccess.WRITE)
-	if rf:
-		rf.store_string(body)
-		rf.close()
+	if rf == null:
+		on_reply.call({"ok": false, "display": "Gagal menulis request API.", "tts": "", "cmd": ""})
+		return
+	rf.store_string(body)
+	rf.close()
 	WorkerThreadPool.add_task(func():
 		var out := []
 		OS.execute("curl", PackedStringArray([
 			"-sS", "-N",
 			"--retry", "1", "--retry-delay", "1",
 			"--connect-timeout", "5",
+			"--max-time", "45",
 			"--speed-limit", "1",
 			"--speed-time", "7",
 			"-w", "\n__HTTP:%{http_code}",
@@ -294,7 +298,7 @@ func _send() -> void:
 			req_url,
 		]), out)
 		DirAccess.remove_absolute(req_path)
-		call_deferred("_on_stream_done", "".join(out))
+		call_deferred("_on_stream_done", "".join(out), my_seq)
 	)
 
 func _pick_key(name: String) -> String:
@@ -332,7 +336,9 @@ func _load_env(name: String) -> String:
 				f.close()
 	return str(_env_cache.get(name, ""))
 
-func _on_stream_done(raw_out: String) -> void:
+func _on_stream_done(raw_out: String, my_seq: int) -> void:
+	if my_seq != _req_seq:
+		return
 	var code := 0
 	var raw_body := raw_out
 	var marker := raw_out.rfind("\n__HTTP:")
@@ -531,17 +537,20 @@ static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 	var c := cmd.strip_edges()
 	if c == "":
 		return false
-	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n"]:
+	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "#"]:
 		if c.contains(bad):
 			return false
 	if c.begins_with("outfit:") or c.begins_with("pose:") or c.begins_with("dc:"):
 		return true
-	if c.contains("browse.sh ") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
+	var first_tok := c.split(" ", false, 1)[0]
+	if first_tok == "browse.sh" or first_tok.ends_with("/browse.sh") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true
-	for flag in ["observe.sh --open", "observe.sh --close", "observe.sh --minimize-all", "observe.sh --sleep", "observe.sh --tg-"]:
-		if c.contains(flag):
-			return true
-	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh api ", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git "]:
+	if first_tok == "observe.sh" or first_tok.ends_with("/observe.sh"):
+		for flag in [" --open", " --close", " --minimize-all", " --sleep", " --tg-"]:
+			if c.contains(flag):
+				return true
+		return false
+	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh api ", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
 		if c == ro or c.begins_with(ro + " ") or (ro.ends_with(" ") and c.begins_with(ro)):
 			return true
 	return false

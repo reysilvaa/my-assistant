@@ -2,6 +2,7 @@ class_name Executor
 extends RefCounted
 
 const _PATH_PREFIX := "export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; "
+const _SCRUB_ENV := "unset RDHX_API_KEY RDHX_SANITIZED_API_KEY SANITATOR_API_KEY SANITATOR_HMAC_SECRET TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN; "
 
 # ponytail: regex denylist guards accidental destructive LLM commands; use OS sandbox if untrusted input matters
 const BLOCKED_REGEX := [
@@ -17,7 +18,7 @@ const BLOCKED_REGEX := [
 	"(?i)\\|\\s*(ba|z|da)?sh\\b|(?i)\\|\\s*(python3?|perl|ruby|node)\\b",
 	"(?i)(?:^|[;&|]\\s*)(eval|exec|source)\\b",
 	"(?i):\\(\\)\\s*\\{",
-	"(?i)(/etc/shadow|/etc/passwd|\\.ssh/|id_rsa|\\.env\\b)",
+	"(?i)(/etc/shadow|/etc/passwd|\\.ssh\\b|id_rsa|id_ed25519|\\.env(?:\\s|$|['\";|&]))",
 	"(?i)\\b(killall|pkill\\s+-9|kill\\s+-9\\s+1\\b)",
 ]
 
@@ -41,9 +42,12 @@ static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
-	var wrapped := "set -o pipefail; " + _PATH_PREFIX + cmd
+	# Chesterton's Fence: Godot OS.execute(..., read_stderr=true) uses popen() on Linux,
+	# which shell-expands $VAR/quotes in args. Base64 keeps argv strictly [A-Za-z0-9+/=].
+	var wrapped := "set -o pipefail; " + _SCRUB_ENV + _PATH_PREFIX + cmd
 	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("browse.sh") else "15s")
-	var code := OS.execute("timeout", PackedStringArray([limit, "bash", "-c", wrapped]), out, true)
+	var b64 := Marshalls.utf8_to_base64(wrapped)
+	var code := OS.execute("timeout", PackedStringArray(["-k", "3s", limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]), out, true)
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
 		text = "Command timed out (%s)" % limit
@@ -54,5 +58,5 @@ static func run(cmd: String) -> Dictionary:
 static func run_async(cmd: String) -> bool:
 	if is_dangerous(cmd):
 		return false
-	OS.create_process("bash", PackedStringArray(["-c", _PATH_PREFIX + cmd]))
+	OS.create_process("bash", PackedStringArray(["-c", _SCRUB_ENV + _PATH_PREFIX + cmd]))
 	return true

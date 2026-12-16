@@ -286,9 +286,9 @@ func on_llm_reply(res: Dictionary) -> void:
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
-		_run_bg_cmd(cmd)
+		_run_bg_cmd(cmd, res, leave_vc)
 
-func _run_bg_cmd(cmd: String) -> void:
+func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false) -> void:
 	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
 	var is_yt := cmd.contains("browse.sh youtube")
@@ -323,6 +323,8 @@ func _run_bg_cmd(cmd: String) -> void:
 				on_music_dance.call_deferred()
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
 			Callable(self, "_on_cmd_result").call_deferred(cmd, r["ok"], int(r.get("code", -1)), r["output"])
+		elif _needs_explanation(cmd):
+			Callable(self, "_reply_remote").call_deferred(str(reply.get("display", "")), str(reply.get("tts", "")), str(reply.get("mood", "happy")), leave_vc)
 	)
 
 func _capture_selfie_and_send(cmd: String) -> void:

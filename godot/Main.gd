@@ -134,6 +134,7 @@ func _process(delta: float) -> void:
 	if router.pending_followup != "" and is_idle:
 		var f: String = router.pending_followup
 		router.pending_followup = ""
+		is_idle = false
 		router.ask(f)
 
 	observer.tick(delta, not quiet_mode and is_idle, func(ctx: String): router.on_screen_context(ctx, quiet_mode, voice.recording))
