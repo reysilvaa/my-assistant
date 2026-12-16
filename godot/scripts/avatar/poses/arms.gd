@@ -58,6 +58,11 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, action_t: 
 		st["ra"][3] -= sin(tt * 6.4) * 0.18 * amp * ramp
 		st["la"][7] += sin(tt * 6.4 - 0.5) * 0.22 * amp * ramp
 		st["ra"][7] -= sin(tt * 6.4 - 0.5) * 0.22 * amp * ramp
+	elif body_mode == "walk":
+		var w := sin(tt * 8.5) * amp * ramp
+		st["la"][1] += w * 0.34; st["ra"][1] -= w * 0.34
+		st["la"][3] += maxf(0.0, w) * 0.25 * amp * ramp
+		st["ra"][3] += maxf(0.0, -w) * 0.25 * amp * ramp
 	elif body_mode == "sway":
 		var sw := sin(tt * 2.4) * amp * ramp
 		st["la"][0] += sw * 0.14; st["ra"][0] -= sw * 0.14

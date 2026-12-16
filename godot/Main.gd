@@ -127,10 +127,12 @@ func _process(delta: float) -> void:
 	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop
 	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not (settings_ui.panel and settings_ui.panel.visible))
 	if dodge_dir != 0.0:
-		avatar.action_name = "body=walk,legs=walk,arms=down"
+		var walk_dsl := "body=walk,legs=walk,arms=down"
+		if avatar.action_name != walk_dsl:
+			avatar.action_name = walk_dsl
+			avatar.action_t = 0.0
 		avatar.walk_dir = dodge_dir
-		avatar.action_t = 0.0
-		avatar.action_dur = 0.4
+		avatar.action_dur = avatar.action_t + 0.45
 	elif avatar.needs_window_walk():
 		if can_walk:
 			if not win_ctrl.walk_step(avatar.walk_dir, delta, 135.0, 8):

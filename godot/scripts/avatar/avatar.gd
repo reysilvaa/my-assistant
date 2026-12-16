@@ -402,7 +402,8 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	st["sfx_stage"] = _sfx_stage
 	st["sfx"] = ""
-	AvatarPoses.apply_pose(action_name, t, action_t, action_dur, st)
+	var eff_action := "body=walk,legs=walk,arms=down" if swap_state != "" else action_name
+	AvatarPoses.apply_pose(eff_action, t, action_t, action_dur, st)
 	_sfx_stage = st["sfx_stage"]
 	if st["sfx"] != "":
 		_pending_sfx = st["sfx"]
