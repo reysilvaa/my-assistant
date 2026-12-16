@@ -141,9 +141,8 @@ func _process(delta: float) -> void:
 	router.poll_telegram(delta)
 	var is_idle := not router.busy and not player.playing and not voice.recording
 	bubble_ui.tick(delta, is_idle)
-	if router.pending_followup != "" and is_idle:
-		var f: String = router.pending_followup
-		router.pending_followup = ""
+	if not router.pending_followups.is_empty() and is_idle:
+		var f: String = router.pending_followups.pop_front()
 		is_idle = false
 		router.ask(f)
 
@@ -156,7 +155,7 @@ func _on_timer_done(label: String) -> void:
 	avatar.action_name = "wave_greet"
 	var msg := "[SYSTEM: Timer/pengingat selesai! Pesan: %s. Ingatkan user dengan ceria dalam 1 kalimat singkat, tanpa CMD.]" % label
 	if router.busy or player.playing:
-		router.pending_followup = msg
+		router.queue_followup(msg)
 	else:
 		router.ask(msg)
 

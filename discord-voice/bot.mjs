@@ -18,10 +18,11 @@ const execFileAsync = promisify(execFile);
 const TOKEN = (process.env.DISCORD_BOT_TOKEN || "").trim();
 const ALLOWED_USER = (process.env.DISCORD_USER_ID || "").trim();
 const TARGET_VC = (process.env.DISCORD_VOICE_CHANNEL_ID || "").trim();
-if (!TOKEN) process.exit(0);
+if (!TOKEN || !ALLOWED_USER) process.exit(0);
 
-const DC_IN = "/tmp/waifu_dc_in.txt";
-const DC_OUT = "/tmp/waifu_dc_out.json";
+const RUN_DIR = process.env.XDG_RUNTIME_DIR || "/tmp";
+const DC_IN = `${RUN_DIR}/waifu_dc_in.txt`;
+const DC_OUT = `${RUN_DIR}/waifu_dc_out.json`;
 const HOME = os.homedir();
 const WHISPER_BIN = `${HOME}/.local/bin/whisper-cli`;
 const WHISPER_MODEL = `${HOME}/.local/share/whisper.cpp/models/ggml-base.bin`;
@@ -43,7 +44,7 @@ async function askChelsea(prompt) {
   const tmpIn = `${DC_IN}.tmp`;
   fs.writeFileSync(tmpIn, JSON.stringify({ id: reqId, prompt }), "utf8");
   fs.renameSync(tmpIn, DC_IN);
-  const deadline = Date.now() + 45000;
+  const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
     if (fs.existsSync(DC_OUT)) {
       try {
@@ -79,7 +80,7 @@ async function speakInVC(ttsText, mood = "happy") {
       resolve();
     };
     player.once(AudioPlayerStatus.Idle, done);
-    setTimeout(done, 18000);
+    setTimeout(done, 60000);
   });
 }
 
@@ -106,8 +107,8 @@ function pcmRms(buf) {
 async function handleSpeech(pcmBuf) {
   if (pcmBuf.length < 48000 || pcmRms(pcmBuf) < 350) return; // <0.25s or silence
   busy = true;
-  const pcmPath = "/tmp/waifu_dc_in.pcm";
-  const wavPath = "/tmp/waifu_dc_in.wav";
+  const pcmPath = `${RUN_DIR}/waifu_dc_in.pcm`;
+  const wavPath = `${RUN_DIR}/waifu_dc_in.wav`;
   try {
     fs.writeFileSync(pcmPath, pcmBuf);
     await execFileAsync("ffmpeg", [

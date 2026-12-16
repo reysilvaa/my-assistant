@@ -4,11 +4,15 @@ extends RefCounted
 const AppLogger := preload("res://scripts/core/logger.gd")
 
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
-const PTT_TRIGGER_FILE := "/tmp/waifu_ptt_trigger"
 
+static func _run_dir() -> String:
+	var d := OS.get_environment("XDG_RUNTIME_DIR")
+	return d if d != "" else "/tmp"
+
+var ptt_trigger_file := _run_dir().path_join("waifu_ptt_trigger")
 var recording := false
 var rec_pid := -1
-var rec_wav := "/tmp/waifu_rec.wav"
+var rec_wav := _run_dir().path_join("waifu_rec.wav")
 var _ptt_accum := 0.0
 
 func poll_ptt(delta: float, on_trigger: Callable) -> void:
@@ -16,8 +20,8 @@ func poll_ptt(delta: float, on_trigger: Callable) -> void:
 	if _ptt_accum < 0.12:
 		return
 	_ptt_accum = 0.0
-	if FileAccess.file_exists(PTT_TRIGGER_FILE):
-		DirAccess.remove_absolute(PTT_TRIGGER_FILE)
+	if FileAccess.file_exists(ptt_trigger_file):
+		DirAccess.remove_absolute(ptt_trigger_file)
 		on_trigger.call()
 
 func start_daemon() -> void:

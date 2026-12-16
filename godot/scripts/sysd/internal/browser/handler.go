@@ -110,10 +110,21 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 			return finishOpenTab(cmd, *tab, len(tabs), targetURL, prevTitle, expectedSub, ytTitle), 0
 		}
 
-		_, _ = HTTPJSON("/json/new?"+url.QueryEscape(targetURL), "PUT")
+		created, _ := HTTPJSON("/json/new?"+url.QueryEscape(targetURL), "PUT")
+		createdID := ""
+		if m, ok := created.(map[string]any); ok {
+			createdID, _ = m["id"].(string)
+		}
 		newTabs := PageTabs()
 		if len(newTabs) > 0 {
-			return finishOpenTab(cmd, newTabs[0], len(newTabs), targetURL, "", expectedSub, ytTitle), 0
+			chosen := newTabs[0]
+			for _, nt := range newTabs {
+				if createdID != "" && nt.ID == createdID {
+					chosen = nt
+					break
+				}
+			}
+			return finishOpenTab(cmd, chosen, len(newTabs), targetURL, "", expectedSub, ytTitle), 0
 		}
 		return "Opened: " + targetURL, 0
 	}

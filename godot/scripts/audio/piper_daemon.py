@@ -182,7 +182,14 @@ def _prewarm() -> None:
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        n = min(int(self.headers.get("Content-Length", "0")), 4096)
+        if self.headers.get("Origin"):
+            self.send_response(403)
+            self.end_headers()
+            return
+        try:
+            n = max(0, min(int(self.headers.get("Content-Length", "0")), 4096))
+        except ValueError:
+            n = 0
         text = self.rfile.read(n).decode("utf-8", errors="ignore").strip()
         if not text:
             self.send_response(400)
@@ -200,8 +207,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not os.path.exists(wav_path):
                 wav_bytes = synthesize_bytes(text, speed, mood)
-                with open(wav_path, "wb") as f:
+                tmp = f"{wav_path}.{threading.get_ident()}.tmp"
+                with open(tmp, "wb") as f:
                     f.write(wav_bytes)
+                os.replace(tmp, wav_path)
                 wavs = glob.glob(os.path.join(CACHE_DIR, "*.wav"))
                 if len(wavs) > 400:
                     wavs.sort(key=os.path.getmtime)

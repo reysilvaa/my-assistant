@@ -34,7 +34,7 @@ var _fallback_reply := {}
 var _model_cooldown := {}
 var on_reply: Callable
 var _env_cache := {}
-var _env_loaded := false
+var _env_mtime := 0
 var _key_rot := {}
 var _cached_prompt := ""
 var _cached_prompt_mtime := 0
@@ -61,7 +61,9 @@ func discover_models_async() -> void:
 		var buckets: Array = []
 		for sp in specs:
 			var out := []
-			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "8", "-H", "Authorization: Bearer " + sp["key"], sp["base"] + "/models"]), out)
+			var cfg := _write_curl_auth(sp["key"])
+			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "8", "-K", cfg, sp["base"] + "/models"]), out)
+			DirAccess.remove_absolute(cfg)
 			var fast: Array[String] = []
 			var rest: Array[String] = []
 			if code == 0:
@@ -84,12 +86,13 @@ func discover_models_async() -> void:
 						else:
 							rest.append(mid)
 			var b: Array[Dictionary] = []
-			var chosen: Array[String] = fast + rest
-			if chosen.is_empty():
+			for mid in fast:
+				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid, "fast": true})
+			for mid in rest:
+				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid, "fast": false})
+			if b.is_empty():
 				for fb in sp["fallback"]:
-					chosen.append(str(fb))
-			for mid in chosen:
-				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid})
+					b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": str(fb), "fast": true})
 			if not b.is_empty():
 				buckets.append(b)
 		# Interleave across providers so failover hits a different host immediately
@@ -117,6 +120,13 @@ func _on_models_discovered(found: Array[Dictionary]) -> void:
 		else:
 			_send()
 
+func _pick_start_idx(effort: String) -> int:
+	if effort in ["medium", "high"]:
+		for i in providers.size():
+			if not providers[i].get("fast", false):
+				return i
+	return sticky_idx
+
 func ask(prompt: String, effort := "") -> void:
 	pending_prompt = prompt
 	retry_hint = ""
@@ -124,7 +134,7 @@ func ask(prompt: String, effort := "") -> void:
 	_req_effort = effort
 	cmd_retry_done = false
 	_fallback_reply = {}
-	model_idx = sticky_idx
+	model_idx = _pick_start_idx(effort)
 	_attempts = 0
 	_send()
 
@@ -144,7 +154,7 @@ func ask_with_image(prompt: String, img_path: String, effort := "") -> void:
 			var jpg := img.save_jpg_to_buffer(0.65)
 			if jpg.size() > 0:
 				pending_image_b64 = Marshalls.raw_to_base64(jpg)
-	model_idx = sticky_idx
+	model_idx = _pick_start_idx(effort)
 	_attempts = 0
 	_send()
 
@@ -177,12 +187,14 @@ func plan_job(user_prompt: String, callback: Callable) -> void:
 				],
 			})
 			var out := []
+			var cfg := _write_curl_auth(str(t["key"]))
 			var code := OS.execute("curl", PackedStringArray([
 				"-fsS", "--max-time", "8", "-X", "POST",
-				"-H", "Authorization: Bearer " + str(t["key"]),
+				"-K", cfg,
 				"-H", "Content-Type: application/json",
 				"-d", body, str(t["url"]),
 			]), out)
+			DirAccess.remove_absolute(cfg)
 			if code != 0:
 				continue
 			var parsed = JSON.parse_string("".join(out))
@@ -281,6 +293,7 @@ func _send() -> void:
 		return
 	rf.store_string(body)
 	rf.close()
+	var auth_cfg := _write_curl_auth(key)
 	WorkerThreadPool.add_task(func():
 		var out := []
 		OS.execute("curl", PackedStringArray([
@@ -292,14 +305,23 @@ func _send() -> void:
 			"--speed-time", "7",
 			"-w", "\n__HTTP:%{http_code}",
 			"-X", "POST",
-			"-H", "Authorization: Bearer " + key,
+			"-K", auth_cfg,
 			"-H", "Content-Type: application/json",
 			"--data-binary", "@" + req_path,
 			req_url,
 		]), out)
 		DirAccess.remove_absolute(req_path)
+		DirAccess.remove_absolute(auth_cfg)
 		call_deferred("_on_stream_done", "".join(out), my_seq)
 	)
+
+func _write_curl_auth(key: String) -> String:
+	var p := ProjectSettings.globalize_path("user://curl_auth_%d.cfg" % Time.get_ticks_usec())
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	if f:
+		f.store_string("header = \"Authorization: Bearer %s\"\n" % key.replace("\"", ""))
+		f.close()
+	return p
 
 func _pick_key(name: String) -> String:
 	var raw := _load_env(name)
@@ -317,13 +339,12 @@ func _pick_key(name: String) -> String:
 	return keys[idx]
 
 func _load_env(name: String) -> String:
-	var val := OS.get_environment(name)
-	if val != "":
-		return val
-	if not _env_loaded:
-		_env_loaded = true
-		var env_path := AppLogger.root_dir().path_join(".env")
-		if FileAccess.file_exists(env_path):
+	var env_path := AppLogger.root_dir().path_join(".env")
+	if FileAccess.file_exists(env_path):
+		var mtime := FileAccess.get_modified_time(env_path)
+		if mtime != _env_mtime:
+			_env_mtime = mtime
+			_env_cache.clear()
 			var f := FileAccess.open(env_path, FileAccess.READ)
 			if f:
 				for line in f.get_as_text().split("\n"):
@@ -334,7 +355,9 @@ func _load_env(name: String) -> String:
 						var v := s.substr(eq + 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
 						_env_cache[k] = v
 				f.close()
-	return str(_env_cache.get(name, ""))
+		if _env_cache.has(name):
+			return str(_env_cache[name])
+	return OS.get_environment(name)
 
 func _on_stream_done(raw_out: String, my_seq: int) -> void:
 	if my_seq != _req_seq:
@@ -481,11 +504,14 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		_send()
 		return
 
-	if not pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[CMD_RETRY:") and not pending_prompt.begins_with("[TOOL_RESULT"):
+	if not is_system_turn and not is_cmd_retry and not is_tool_res:
 		memory.append_turn(pending_prompt, "%s | %s" % [display, tts])
 		var overflow := memory.take_overflow_for_summary()
 		if not overflow.is_empty():
 			_summarize_async(overflow)
+	elif run_cmd == "" and (is_tool_res or pending_prompt.begins_with("[SYSTEM: Goal:")) and not memory.history.is_empty() and memory.history[memory.history.size() - 1]["role"] == "assistant":
+		memory.history[memory.history.size() - 1]["content"] = "%s | %s" % [display, tts]
+		memory._mark_dirty()
 
 	AppLogger.write("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
 	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})
@@ -493,39 +519,43 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 func _summarize_async(old_turns: Array[Dictionary]) -> void:
 	if providers.is_empty():
 		return
-	var prov: Dictionary = providers[sticky_idx % providers.size()]
-	var key := _pick_key(prov["key_env"])
-	if key == "":
+	var targets: Array[Dictionary] = []
+	for i in mini(providers.size(), 3):
+		var prov: Dictionary = providers[(sticky_idx + i) % providers.size()]
+		var k := _pick_key(prov["key_env"])
+		if k != "":
+			targets.append({"url": prov["url"], "model": prov["model"], "key": k})
+	if targets.is_empty():
 		return
 	var lines := PackedStringArray()
 	if memory.summary != "":
 		lines.append("Ringkasan sebelumnya: " + memory.summary)
 	for h in old_turns:
 		lines.append("%s: %s" % [h["role"], str(h["content"]).left(140)])
-	var body := JSON.stringify({
-		"model": prov["model"],
-		"max_tokens": 160,
-		"messages": [
-			{"role": "system", "content": "Ringkas percakapan berikut jadi 2-3 kalimat padat bahasa Indonesia (topik penting, emosi, rencana). Tanpa format lain."},
-			{"role": "user", "content": "\n".join(lines)},
-		],
-	})
-	var req_url: String = prov["url"]
+	var msgs := [
+		{"role": "system", "content": "Ringkas percakapan berikut jadi 2-3 kalimat padat bahasa Indonesia (topik penting, emosi, rencana). Tanpa format lain."},
+		{"role": "user", "content": "\n".join(lines)},
+	]
 	WorkerThreadPool.add_task(func():
-		var out := []
-		var code := OS.execute("curl", PackedStringArray([
-			"-fsS", "--max-time", "12", "-X", "POST",
-			"-H", "Authorization: Bearer " + key,
-			"-H", "Content-Type: application/json",
-			"-d", body, req_url,
-		]), out)
-		if code != 0:
-			return
-		var parsed = JSON.parse_string("".join(out))
-		if typeof(parsed) == TYPE_DICTIONARY and parsed.has("choices") and parsed["choices"].size() > 0:
-			var raw_c = parsed["choices"][0]["message"].get("content")
-			if raw_c != null:
-				call_deferred("_on_summary_done", LLMParser.strip_think(str(raw_c)))
+		for t in targets:
+			var body := JSON.stringify({"model": t["model"], "max_tokens": 160, "messages": msgs})
+			var out := []
+			var cfg := _write_curl_auth(str(t["key"]))
+			var code := OS.execute("curl", PackedStringArray([
+				"-fsS", "--max-time", "12", "-X", "POST",
+				"-K", cfg,
+				"-H", "Content-Type: application/json",
+				"-d", body, str(t["url"]),
+			]), out)
+			DirAccess.remove_absolute(cfg)
+			if code != 0:
+				continue
+			var parsed = JSON.parse_string("".join(out))
+			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("choices") and parsed["choices"].size() > 0:
+				var raw_c = parsed["choices"][0]["message"].get("content")
+				if raw_c != null:
+					call_deferred("_on_summary_done", LLMParser.strip_think(str(raw_c)))
+					return
 	)
 
 func _on_summary_done(summary_text: String) -> void:
@@ -546,7 +576,7 @@ static func _is_safe_autonomous_cmd(cmd: String) -> bool:
 	if first_tok == "browse.sh" or first_tok.ends_with("/browse.sh") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true
 	if first_tok == "observe.sh" or first_tok.ends_with("/observe.sh"):
-		for flag in [" --open", " --close", " --minimize-all", " --sleep", " --tg-"]:
+		for flag in [" --open", " --minimize-all", " --tg-"]:
 			if c.contains(flag):
 				return true
 		return false

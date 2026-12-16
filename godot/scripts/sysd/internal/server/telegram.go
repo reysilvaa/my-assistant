@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,10 +18,13 @@ import (
 	"sysd/internal/desktop"
 )
 
-const (
-	tgInFile  = "/tmp/waifu_tg_in.txt"
-	tgOutFile = "/tmp/waifu_tg_out.txt"
-)
+func runFile(name string) string {
+	d := os.Getenv("XDG_RUNTIME_DIR")
+	if d == "" {
+		d = "/tmp"
+	}
+	return filepath.Join(d, name)
+}
 
 type tgUpdatesResp struct {
 	OK     bool `json:"ok"`
@@ -56,6 +60,13 @@ func startTelegramBridge() {
 	pollClient := &http.Client{Timeout: 35 * time.Second}
 	sendClient := &http.Client{Timeout: 15 * time.Second}
 	var offset int64
+	if resp, err := sendClient.Get(base + "/getUpdates?timeout=0&offset=-1"); err == nil {
+		var initU tgUpdatesResp
+		if json.NewDecoder(resp.Body).Decode(&initU) == nil && initU.OK && len(initU.Result) > 0 {
+			offset = initU.Result[len(initU.Result)-1].UpdateID + 1
+		}
+		resp.Body.Close()
+	}
 
 	for {
 		resp, err := pollClient.Get(fmt.Sprintf("%s/getUpdates?timeout=25&offset=%d", base, offset))
@@ -88,7 +99,7 @@ func startTelegramBridge() {
 			}
 			if len(item.Message.Photo) > 0 {
 				fid := item.Message.Photo[len(item.Message.Photo)-1].FileID
-				dst := "/tmp/waifu_tg_photo.jpg"
+				dst := runFile("waifu_tg_photo.jpg")
 				if err := tgDownloadFile(sendClient, token, fid, dst); err != nil {
 					tgSendText(sendClient, base, allowedStr, "Gagal unduh foto dari Telegram.")
 					continue
@@ -144,7 +155,7 @@ func SendTelegramScreen(caption string) (string, int) {
 	if !ok {
 		return "Telegram not configured", 1
 	}
-	shot := "/tmp/waifu_tg_ss.png"
+	shot := runFile("waifu_tg_ss.png")
 	if p, code := desktop.Screenshot(shot); code == 0 && p != "" {
 		tgSendFile(&http.Client{Timeout: 18 * time.Second}, base, chatID, "sendPhoto", "photo", "screen.png", p, caption)
 		return "Screenshot sent to Telegram", 0
@@ -157,7 +168,7 @@ func SendTelegramSelfie(caption string) (string, int) {
 	if !ok {
 		return "Telegram not configured", 1
 	}
-	out := "/tmp/waifu_tg_selfie.png"
+	out := runFile("waifu_tg_selfie.png")
 	// Use fresh transparent-composited render from Godot if available (<5s old)
 	if info, err := os.Stat(out); err == nil && info.Size() > 0 && time.Since(info.ModTime()) < 5*time.Second {
 		tgSendFile(&http.Client{Timeout: 18 * time.Second}, base, chatID, "sendPhoto", "photo", "selfie.png", out, caption)
@@ -230,7 +241,7 @@ func SendTelegramVoice(args []string) (string, int) {
 	if resp.StatusCode != 200 || wavPath == "" {
 		return "TTS synthesis failed", 1
 	}
-	oggPath := "/tmp/waifu_tg_vn.ogg"
+	oggPath := runFile("waifu_tg_vn.ogg")
 	if err := exec.Command("ffmpeg", "-y", "-i", wavPath, "-c:a", "libopus", "-b:a", "32k", "-ar", "48000", "-ac", "1", oggPath).Run(); err != nil {
 		return "ffmpeg opus convert failed", 1
 	}
@@ -268,8 +279,8 @@ func tgDownloadFile(c *http.Client, token, fileID, dstPath string) error {
 }
 
 func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
-	ogg := "/tmp/waifu_tg_in.ogg"
-	wav := "/tmp/waifu_tg_in.wav"
+	ogg := runFile("waifu_tg_in.ogg")
+	wav := runFile("waifu_tg_in.wav")
 	if err := tgDownloadFile(c, token, fileID, ogg); err != nil {
 		return ""
 	}
@@ -294,21 +305,22 @@ func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 }
 
 func askChelseaViaFile(prompt string) string {
-	_ = os.Remove(tgOutFile)
+	inFile, outFile := runFile("waifu_tg_in.txt"), runFile("waifu_tg_out.txt")
+	_ = os.Remove(outFile)
 	reqID := strconv.FormatInt(time.Now().UnixNano(), 10)
 	payload, _ := json.Marshal(map[string]string{"id": reqID, "prompt": prompt})
-	tmpIn := tgInFile + ".tmp"
+	tmpIn := inFile + ".tmp"
 	if err := os.WriteFile(tmpIn, payload, 0600); err != nil {
 		return "Gagal kirim ke Chelsea."
 	}
-	if err := os.Rename(tmpIn, tgInFile); err != nil {
+	if err := os.Rename(tmpIn, inFile); err != nil {
 		_ = os.Remove(tmpIn)
 		return "Gagal kirim ke Chelsea."
 	}
-	deadline := time.Now().Add(45 * time.Second)
+	deadline := time.Now().Add(120 * time.Second)
 	for time.Now().Before(deadline) {
-		if b, err := os.ReadFile(tgOutFile); err == nil {
-			_ = os.Remove(tgOutFile)
+		if b, err := os.ReadFile(outFile); err == nil {
+			_ = os.Remove(outFile)
 			raw := strings.TrimSpace(string(b))
 			if raw == "" {
 				continue

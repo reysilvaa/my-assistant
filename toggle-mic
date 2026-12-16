@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-touch /tmp/waifu_ptt_trigger
+touch "${XDG_RUNTIME_DIR:-/tmp}/waifu_ptt_trigger"

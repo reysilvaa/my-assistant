@@ -7,6 +7,7 @@ const _SCRUB_ENV := "unset RDHX_API_KEY RDHX_SANITIZED_API_KEY SANITATOR_API_KEY
 # ponytail: regex denylist guards accidental destructive LLM commands; use OS sandbox if untrusted input matters
 const BLOCKED_REGEX := [
 	"(?i)\\brm\\s+[^\\n]*-[a-z]*r",
+	"(?i)\\bfind\\s+[^\\n]*-delete\\b",
 	"(?i)\\b(sudo|su|pkexec|doas)\\b",
 	"(?i)\\b(mkfs|dd|shred|wipefs|fdisk|parted)\\b",
 	"(?i)\\b(shutdown|reboot|poweroff|halt|init\\s+[06])\\b",

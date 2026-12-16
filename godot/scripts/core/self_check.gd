@@ -49,6 +49,12 @@ func _init() -> void:
 	_check(not LLMClientScript._is_safe_autonomous_cmd("git reset --hard HEAD"), "must block git reset")
 	_check(not LLMClientScript._is_safe_autonomous_cmd("rm -f memory.json # browse.sh "), "must block comment bypass")
 	_check(LLMClientScript._is_safe_autonomous_cmd("/tmp/browse.sh youtube lofi"), "must allow browse.sh")
+	_check(not LLMClientScript._is_safe_autonomous_cmd("/tmp/observe.sh --sleep"), "must block autonomous sleep")
+	_check(not LLMParser.promised_cmd("suara kamu lucu banget"), "false-positive promised_cmd")
+	_check(LLMParser.promised_cmd("puterin lagu lofi"), "must match promised_cmd")
+	var llm_test := LLMClientScript.new()
+	llm_test.providers = [{"model": "flash", "fast": true}, {"model": "pro", "fast": false}]
+	_check(llm_test._pick_start_idx("high") == 1 and llm_test._pick_start_idx("none") == 0, "effort routing failed")
 
 	# 6. IPC correlation payload parsing
 	var r_ipc := ChatRouter.new()

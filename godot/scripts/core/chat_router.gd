@@ -14,15 +14,19 @@ const COMMENT_ANGLES := [
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
-const TG_IN_FILE := "/tmp/waifu_tg_in.txt"
-const TG_OUT_FILE := "/tmp/waifu_tg_out.txt"
-const DC_IN_FILE := "/tmp/waifu_dc_in.txt"
-const DC_OUT_FILE := "/tmp/waifu_dc_out.json"
+static func _run_dir() -> String:
+	var d := OS.get_environment("XDG_RUNTIME_DIR")
+	return d if d != "" else "/tmp"
+
+var tg_in_file := _run_dir().path_join("waifu_tg_in.txt")
+var tg_out_file := _run_dir().path_join("waifu_tg_out.txt")
+var dc_in_file := _run_dir().path_join("waifu_dc_in.txt")
+var dc_out_file := _run_dir().path_join("waifu_dc_out.json")
 
 const MAX_TOOL_STEPS := 8
 
 var busy := false
-var pending_followup := ""
+var pending_followups: Array[String] = []
 var cmd_retries := 0
 var _tool_steps := 0
 var _tool_goal := ""
@@ -110,8 +114,12 @@ func ask(prompt: String) -> void:
 			llm.ask(full_p, "none")
 	)
 
+func queue_followup(msg: String) -> void:
+	if msg != "" and pending_followups.size() < 4:
+		pending_followups.append(msg)
+
 func _reset_turn_state(prompt: String) -> void:
-	pending_followup = ""
+	pending_followups.clear()
 	cmd_retries = 0
 	_tool_steps = 0
 	_tool_goal = prompt.left(200)
@@ -167,12 +175,12 @@ func poll_telegram(delta: float) -> void:
 	if _tg_poll_t < 0.35 or busy:
 		return
 	_tg_poll_t = 0.0
-	if FileAccess.file_exists(DC_IN_FILE):
-		var df := FileAccess.open(DC_IN_FILE, FileAccess.READ)
+	if FileAccess.file_exists(dc_in_file):
+		var df := FileAccess.open(dc_in_file, FileAccess.READ)
 		if df != null:
 			var raw_dc := df.get_as_text().strip_edges()
 			df.close()
-			DirAccess.remove_absolute(DC_IN_FILE)
+			DirAccess.remove_absolute(dc_in_file)
 			var parsed_dc := _parse_ipc_payload(raw_dc)
 			var dp: String = parsed_dc[1]
 			if dp != "":
@@ -180,14 +188,14 @@ func poll_telegram(delta: float) -> void:
 				_dc_pending = true
 				ask(dp)
 				return
-	if not FileAccess.file_exists(TG_IN_FILE):
+	if not FileAccess.file_exists(tg_in_file):
 		return
-	var f := FileAccess.open(TG_IN_FILE, FileAccess.READ)
+	var f := FileAccess.open(tg_in_file, FileAccess.READ)
 	if f == null:
 		return
 	var raw_tg := f.get_as_text().strip_edges()
 	f.close()
-	DirAccess.remove_absolute(TG_IN_FILE)
+	DirAccess.remove_absolute(tg_in_file)
 	var parsed_tg := _parse_ipc_payload(raw_tg)
 	var prompt: String = parsed_tg[1]
 	if prompt != "":
@@ -215,12 +223,12 @@ func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc :=
 		_tg_pending = false
 		var tid := _tg_req_id
 		_tg_req_id = ""
-		_write_atomic(TG_OUT_FILE, JSON.stringify({"id": tid, "display": display}))
+		_write_atomic(tg_out_file, JSON.stringify({"id": tid, "display": display}))
 	if _dc_pending:
 		_dc_pending = false
 		var did := _dc_req_id
 		_dc_req_id = ""
-		_write_atomic(DC_OUT_FILE, JSON.stringify({"id": did, "display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
+		_write_atomic(dc_out_file, JSON.stringify({"id": did, "display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
@@ -378,7 +386,7 @@ func _capture_selfie_and_send(cmd: String) -> void:
 		var bg := Image.create_empty(fg.get_width(), fg.get_height(), false, Image.FORMAT_RGBA8)
 		bg.fill(palette[randi() % palette.size()])
 		bg.blend_rect(fg, Rect2i(Vector2i.ZERO, fg.get_size()), Vector2i.ZERO)
-		bg.save_png("/tmp/waifu_tg_selfie.png")
+		bg.save_png(_run_dir().path_join("waifu_tg_selfie.png"))
 	WorkerThreadPool.add_task(func():
 		var r := Executor.run(cmd)
 		AppLogger.write("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
@@ -426,14 +434,14 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy 
 	else:
 		_tool_steps += 1
 		_tool_trace.append("Step %d (`%s`): %s" % [_tool_steps, cmd.left(100), out.left(1400)])
-		var trace_txt := "\n".join(_tool_trace)
+		var trace_txt := "\n".join(_tool_trace).right(4500)
 		var q_block := ("\nQueue:\n" + _format_job_queue()) if not _job_queue.is_empty() else ""
 		if _tool_steps < _job_max_steps:
 			prompt = "[TOOL_RESULT %d/%d | diff=%s | Goal: %s%s\n%s\nJangan berhenti di data permukaan kalau masih ada job/bukti yang belum digali (isi file/kode/README/halaman web). Jika masih perlu menggali atau lanjut ke job berikutnya, langsung emit | CMD:. Jika semua job & bukti sudah lengkap, tulis SELURUH kesimpulan analisa di sisi KIRI sebelum | dalam 1 baris padat (TANPA markdown/tabel/newline, tanpa CMD).]" % [_tool_steps, _job_max_steps, _job_diff, _tool_goal, q_block, trace_txt]
 		else:
 			prompt = "[SYSTEM: Goal: %s%s\n%s\nBatas langkah tercapai. Tulis SELURUH kesimpulan analisa mendalam di sisi KIRI sebelum | dalam 1 baris padat (TANPA markdown/tabel/newline, tanpa CMD).]" % [_tool_goal, q_block, trace_txt]
 	if busy or player.playing:
-		pending_followup = prompt
+		queue_followup(prompt)
 	else:
 		ask(prompt)
 
