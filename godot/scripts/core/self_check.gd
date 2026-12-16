@@ -6,6 +6,8 @@ const ChatRouter := preload("res://scripts/core/chat_router.gd")
 const LLMClientScript := preload("res://scripts/core/llm.gd")
 const AvatarScript := preload("res://scripts/avatar/avatar.gd")
 const VoiceScript := preload("res://scripts/audio/voice.gd")
+const SysMonScript := preload("res://scripts/system/system_monitor.gd")
+const MainScript := preload("res://Main.gd")
 
 func _check(cond: bool, msg: String) -> void:
 	if not cond:
@@ -48,8 +50,17 @@ func _init() -> void:
 	_check(not LLMClientScript._is_safe_autonomous_cmd("rm -f memory.json # browse.sh "), "must block comment bypass")
 	_check(LLMClientScript._is_safe_autonomous_cmd("/tmp/browse.sh youtube lofi"), "must allow browse.sh")
 
-	# 6. Compile check on refactored scripts
-	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null, "preload failed")
+	# 6. IPC correlation payload parsing
+	var r_ipc := ChatRouter.new()
+	var p_json := r_ipc._parse_ipc_payload('{"id":"req-99","prompt":"  halo  "}')
+	_check(p_json[0] == "req-99" and p_json[1] == "halo", "IPC json parse failed: " + str(p_json))
+	var p_plain := r_ipc._parse_ipc_payload("plain text")
+	_check(p_plain[0] == "" and p_plain[1] == "plain text", "IPC plain parse failed: " + str(p_plain))
+	var p_null := r_ipc._parse_ipc_payload('{"id":null,"prompt":null}')
+	_check(p_null[0] == "" and p_null[1] == "", "IPC null parse failed: " + str(p_null))
+
+	# 7. Compile check on refactored scripts
+	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null and SysMonScript != null and MainScript != null, "preload failed")
 
 	print("SELF_CHECK_OK")
 	quit(0)

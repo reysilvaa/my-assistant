@@ -39,17 +39,23 @@ let listening = new Set();
 
 async function askChelsea(prompt) {
   try { fs.unlinkSync(DC_OUT); } catch {}
+  const reqId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const tmpIn = `${DC_IN}.tmp`;
-  fs.writeFileSync(tmpIn, prompt, "utf8");
+  fs.writeFileSync(tmpIn, JSON.stringify({ id: reqId, prompt }), "utf8");
   fs.renameSync(tmpIn, DC_IN);
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
     if (fs.existsSync(DC_OUT)) {
-      const raw = fs.readFileSync(DC_OUT, "utf8").trim();
-      try { fs.unlinkSync(DC_OUT); } catch {}
-      if (raw) {
-        try { return JSON.parse(raw); } catch {}
-      }
+      try {
+        const raw = fs.readFileSync(DC_OUT, "utf8").trim();
+        try { fs.unlinkSync(DC_OUT); } catch {}
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.id === reqId) {
+            return parsed;
+          }
+        }
+      } catch {}
     }
     await new Promise((r) => setTimeout(r, 250));
   }

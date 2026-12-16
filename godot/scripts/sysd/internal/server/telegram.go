@@ -295,8 +295,10 @@ func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 
 func askChelseaViaFile(prompt string) string {
 	_ = os.Remove(tgOutFile)
+	reqID := strconv.FormatInt(time.Now().UnixNano(), 10)
+	payload, _ := json.Marshal(map[string]string{"id": reqID, "prompt": prompt})
 	tmpIn := tgInFile + ".tmp"
-	if err := os.WriteFile(tmpIn, []byte(prompt), 0600); err != nil {
+	if err := os.WriteFile(tmpIn, payload, 0600); err != nil {
 		return "Gagal kirim ke Chelsea."
 	}
 	if err := os.Rename(tmpIn, tgInFile); err != nil {
@@ -307,9 +309,24 @@ func askChelseaViaFile(prompt string) string {
 	for time.Now().Before(deadline) {
 		if b, err := os.ReadFile(tgOutFile); err == nil {
 			_ = os.Remove(tgOutFile)
-			if out := strings.TrimSpace(string(b)); out != "" {
-				return out
+			raw := strings.TrimSpace(string(b))
+			if raw == "" {
+				continue
 			}
+			var res struct {
+				ID      string `json:"id"`
+				Display string `json:"display"`
+			}
+			if json.Unmarshal([]byte(raw), &res) == nil {
+				if res.ID != reqID {
+					continue
+				}
+				if d := strings.TrimSpace(res.Display); d != "" {
+					return d
+				}
+				continue
+			}
+			return raw
 		}
 		time.Sleep(300 * time.Millisecond)
 	}

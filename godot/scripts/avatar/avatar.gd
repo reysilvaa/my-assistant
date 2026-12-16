@@ -32,6 +32,7 @@ var music_playing := false
 var swap_state := ""
 var swap_t := 0.0
 var pending_model_path := ""
+var _swap_threaded := false
 var _parent: Node3D
 var _cam: Camera3D
 var rng := RandomNumberGenerator.new()
@@ -147,12 +148,13 @@ func start_outfit_swap(res_path: String) -> void:
 	if swap_state != "" or _parent == null or _cam == null:
 		return
 	pending_model_path = res_path
+	_swap_threaded = ResourceLoader.exists(res_path) and ResourceLoader.load_threaded_request(res_path) == OK
 	swap_state = "leaving"
 	swap_t = 0.0
 
 static var _vrm_ext_registered := false
 
-func load_model(parent: Node3D, cam: Camera3D, res_path: String) -> bool:
+func load_model(parent: Node3D, cam: Camera3D, res_path: String, preloaded: PackedScene = null, skip_res_load := false) -> bool:
 	_parent = parent
 	_cam = cam
 	if root != null:
@@ -166,8 +168,8 @@ func load_model(parent: Node3D, cam: Camera3D, res_path: String) -> bool:
 	finger_groups = {"L": {}, "R": {}}
 	face.reset()
 
-	var packed: PackedScene = null
-	if ResourceLoader.exists(res_path):
+	var packed: PackedScene = preloaded
+	if packed == null and not skip_res_load and ResourceLoader.exists(res_path):
 		packed = ResourceLoader.load(res_path) as PackedScene
 	if packed:
 		root = packed.instantiate()
@@ -309,13 +311,25 @@ func _update_root_transform(delta: float, talking: bool) -> void:
 		target_y = base_y + absf(sin(t * 9.0)) * model_height * 0.012
 		target_yaw = 1.4
 		if swap_t >= 0.75:
-			var next_path := pending_model_path
-			pending_model_path = ""
-			if load_model(_parent, _cam, next_path) and root:
-				root.position.x = base_x + model_height * 1.3
-				root.rotation.y = -1.4
-			swap_state = "entering"
-			swap_t = 0.0
+			var ready := true
+			var preloaded: PackedScene = null
+			var tried_threaded := _swap_threaded
+			if _swap_threaded:
+				var st_load := ResourceLoader.load_threaded_get_status(pending_model_path)
+				if st_load == ResourceLoader.THREAD_LOAD_IN_PROGRESS and swap_t < 8.0:
+					ready = false
+				else:
+					if st_load == ResourceLoader.THREAD_LOAD_LOADED:
+						preloaded = ResourceLoader.load_threaded_get(pending_model_path) as PackedScene
+					_swap_threaded = false
+			if ready:
+				var next_path := pending_model_path
+				pending_model_path = ""
+				if load_model(_parent, _cam, next_path, preloaded, tried_threaded and preloaded == null) and root:
+					root.position.x = base_x + model_height * 1.3
+					root.rotation.y = -1.4
+				swap_state = "entering"
+				swap_t = 0.0
 	elif swap_state == "entering":
 		swap_t += delta
 		target_x = base_x

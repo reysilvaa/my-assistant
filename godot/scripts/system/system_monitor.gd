@@ -2,6 +2,11 @@ extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
 
+signal timer_done(label: String)
+signal music_state_changed(playing: bool)
+signal low_battery(cap: int)
+signal charging_started()
+
 var active_timers: Array[Dictionary] = []
 var music_poll_t := 0.0
 var music_polling := false
@@ -73,13 +78,13 @@ func _check_perf() -> void:
 		return
 	_apply_tier(target, "load=%.2f bat=%d%%" % [ratio, last_bat_cap])
 
-func tick(delta: float, can_poll_music: bool, on_timer_done: Callable, on_music: Callable, on_low_bat: Callable, on_charging: Callable) -> void:
+func tick(delta: float, can_poll_music: bool) -> void:
 	for i in range(active_timers.size() - 1, -1, -1):
 		active_timers[i]["left"] -= delta
 		if active_timers[i]["left"] <= 0.0:
 			var label: String = active_timers[i]["label"]
 			active_timers.remove_at(i)
-			on_timer_done.call(label)
+			timer_done.emit(label)
 
 	music_poll_t += delta
 	if music_poll_t >= 8.0 and not music_polling and can_poll_music:
@@ -89,18 +94,22 @@ func tick(delta: float, can_poll_music: bool, on_timer_done: Callable, on_music:
 			var out := []
 			OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--music"]), out)
 			var playing := ("".join(out)).strip_edges() == "1"
-			on_music.call_deferred(playing)
+			call_deferred("_emit_music_state", playing)
 		)
 
 	bat_poll_t += delta
 	if bat_poll_t >= 30.0:
 		bat_poll_t = 0.0
-		_check_battery(on_low_bat, on_charging)
+		_check_battery()
 
 	perf_poll_t += delta
 	if perf_poll_t >= 6.0:
 		perf_poll_t = 0.0
 		_check_perf()
+
+func _emit_music_state(playing: bool) -> void:
+	music_polling = false
+	music_state_changed.emit(playing)
 
 func try_parse_timer(text: String) -> String:
 	var low := text.to_lower()
@@ -138,7 +147,7 @@ func _read_sysfs_line(path: String) -> String:
 	f.close()
 	return line
 
-func _check_battery(on_low_bat: Callable, on_charging: Callable) -> void:
+func _check_battery() -> void:
 	var cap := -1
 	var st := ""
 	for b in ["BAT0", "BAT1"]:
@@ -157,9 +166,9 @@ func _check_battery(on_low_bat: Callable, on_charging: Callable) -> void:
 		AppLogger.write("BATTERY", "status=%s cap=%d%%" % [st, cap])
 	if st == "Discharging" and cap <= 20 and not low_bat_warned:
 		low_bat_warned = true
-		on_low_bat.call(cap)
+		low_battery.emit(cap)
 	elif st == "Charging":
 		low_bat_warned = false
 		if last_bat_status == "Discharging":
-			on_charging.call()
+			charging_started.emit()
 	last_bat_status = st

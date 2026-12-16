@@ -2,6 +2,8 @@ extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
 
+signal music_dance_requested()
+
 const COMMENT_ANGLES := [
 	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
 	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: browse.sh youtube \"<lagu baru>\" atau ganti pose joget",
@@ -37,6 +39,8 @@ var _last_obs_app := ""
 var _tg_poll_t := 0.0
 var _tg_pending := false
 var _dc_pending := false
+var _tg_req_id := ""
+var _dc_req_id := ""
 var _tg_img_path := ""
 var _next_tg_auto_ms := 0
 var _rx_kind: RegEx
@@ -52,19 +56,17 @@ var outfits
 var bubble_ui
 var tts_player
 var player: AudioStreamPlayer
-var on_music_dance: Callable
 
-func setup(p_llm: LLMClient, p_memory: MemoryStore, p_avatar: AvatarController, p_observer: ScreenObserver, p_sys_mon, p_outfits, p_bubble, p_tts, p_player: AudioStreamPlayer, p_dance_cb: Callable) -> void:
-	llm = p_llm
-	memory = p_memory
-	avatar = p_avatar
-	observer = p_observer
-	sys_mon = p_sys_mon
-	outfits = p_outfits
-	bubble_ui = p_bubble
-	tts_player = p_tts
-	player = p_player
-	on_music_dance = p_dance_cb
+func setup(deps: Dictionary) -> void:
+	llm = deps["llm"]
+	memory = deps["memory"]
+	avatar = deps["avatar"]
+	observer = deps["observer"]
+	sys_mon = deps["sys_mon"]
+	outfits = deps["outfits"]
+	bubble_ui = deps["bubble_ui"]
+	tts_player = deps["tts_player"]
+	player = deps["player"]
 
 func ask(prompt: String) -> void:
 	busy = true
@@ -149,6 +151,17 @@ func _needs_job_plan(prompt: String) -> bool:
 		_rx_complex.compile("(?i)\\b(analis[ai]|banding(?:in|kan)|compare|audit|investigasi|riset|research|debug|review|repo|codebase|semua\\s+file|cari\\s+tau\\s+detail)\\b")
 	return _rx_complex.search(prompt) != null
 
+func _parse_ipc_payload(raw: String) -> Array:
+	if raw.begins_with("{"):
+		var parsed = JSON.parse_string(raw)
+		if typeof(parsed) == TYPE_DICTIONARY and parsed.has("prompt"):
+			var raw_id = parsed.get("id", "")
+			var raw_prompt = parsed.get("prompt", "")
+			var rid := str(raw_id) if typeof(raw_id) == TYPE_STRING else ""
+			var rp := str(raw_prompt).strip_edges() if typeof(raw_prompt) == TYPE_STRING else ""
+			return [rid, rp]
+	return ["", raw]
+
 func poll_telegram(delta: float) -> void:
 	_tg_poll_t += delta
 	if _tg_poll_t < 0.35 or busy:
@@ -157,10 +170,13 @@ func poll_telegram(delta: float) -> void:
 	if FileAccess.file_exists(DC_IN_FILE):
 		var df := FileAccess.open(DC_IN_FILE, FileAccess.READ)
 		if df != null:
-			var dp := df.get_as_text().strip_edges()
+			var raw_dc := df.get_as_text().strip_edges()
 			df.close()
 			DirAccess.remove_absolute(DC_IN_FILE)
+			var parsed_dc := _parse_ipc_payload(raw_dc)
+			var dp: String = parsed_dc[1]
 			if dp != "":
+				_dc_req_id = parsed_dc[0]
 				_dc_pending = true
 				ask(dp)
 				return
@@ -169,10 +185,13 @@ func poll_telegram(delta: float) -> void:
 	var f := FileAccess.open(TG_IN_FILE, FileAccess.READ)
 	if f == null:
 		return
-	var prompt := f.get_as_text().strip_edges()
+	var raw_tg := f.get_as_text().strip_edges()
 	f.close()
 	DirAccess.remove_absolute(TG_IN_FILE)
+	var parsed_tg := _parse_ipc_payload(raw_tg)
+	var prompt: String = parsed_tg[1]
 	if prompt != "":
+		_tg_req_id = parsed_tg[0]
 		_tg_img_path = ""
 		if prompt.begins_with("[IMG:"):
 			var end_idx := prompt.find("]")
@@ -182,7 +201,7 @@ func poll_telegram(delta: float) -> void:
 		_tg_pending = true
 		ask(prompt)
 
-# ponytail: file IPC assumes single local user; use atomic tmp->rename to prevent partial reads
+# ponytail: file IPC assumes single local user; atomic tmp->rename + req id prevent partial/stale reads
 func _write_atomic(path: String, content: String) -> void:
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -194,10 +213,14 @@ func _write_atomic(path: String, content: String) -> void:
 func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc := false) -> void:
 	if _tg_pending:
 		_tg_pending = false
-		_write_atomic(TG_OUT_FILE, display)
+		var tid := _tg_req_id
+		_tg_req_id = ""
+		_write_atomic(TG_OUT_FILE, JSON.stringify({"id": tid, "display": display}))
 	if _dc_pending:
 		_dc_pending = false
-		_write_atomic(DC_OUT_FILE, JSON.stringify({"display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
+		var did := _dc_req_id
+		_dc_req_id = ""
+		_write_atomic(DC_OUT_FILE, JSON.stringify({"id": did, "display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
@@ -280,15 +303,15 @@ func on_llm_reply(res: Dictionary) -> void:
 	recent_comments.append(display.left(75))
 	if recent_comments.size() > 5:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
-	busy = false
+	busy = defer_remote
 	avatar.trigger_reaction(2.0, mood)
 	if not was_remote and not (run_in_bg and _tool_steps > 0):
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
-		_run_bg_cmd(cmd, res, leave_vc)
+		_run_bg_cmd(cmd, res, leave_vc, defer_remote)
 
-func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false) -> void:
+func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
 	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
 	var is_yt := cmd.contains("browse.sh youtube")
@@ -319,13 +342,20 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false) -> void
 				args.append(summon_kw)
 			var out := []
 			OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), args, out)
-			if is_yt and on_music_dance.is_valid():
-				on_music_dance.call_deferred()
+			if is_yt:
+				call_deferred("_emit_music_dance")
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
-			Callable(self, "_on_cmd_result").call_deferred(cmd, r["ok"], int(r.get("code", -1)), r["output"])
-		elif _needs_explanation(cmd):
-			Callable(self, "_reply_remote").call_deferred(str(reply.get("display", "")), str(reply.get("tts", "")), str(reply.get("mood", "happy")), leave_vc)
+			Callable(self, "_on_cmd_result").call_deferred(cmd, r["ok"], int(r.get("code", -1)), r["output"], deferred_remote)
+		elif deferred_remote:
+			Callable(self, "_finish_deferred_remote").call_deferred(str(reply.get("display", "")), str(reply.get("tts", "")), str(reply.get("mood", "happy")), leave_vc)
 	)
+
+func _finish_deferred_remote(display: String, tts_text: String, mood: String, leave_vc: bool) -> void:
+	_reply_remote(display, tts_text, mood, leave_vc)
+	busy = false
+
+func _emit_music_dance() -> void:
+	music_dance_requested.emit()
 
 func _capture_selfie_and_send(cmd: String) -> void:
 	var ui_root := bubble_ui.bubble_panel.get_parent() as Control
@@ -382,7 +412,9 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--summon-window"]), out)
 	)
 
-func _on_cmd_result(cmd: String, ok: bool, code: int, out: String) -> void:
+func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false) -> void:
+	if release_busy:
+		busy = false
 	var prompt := ""
 	if not ok and cmd_retries < 1:
 		cmd_retries += 1

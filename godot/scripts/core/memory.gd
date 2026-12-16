@@ -14,6 +14,8 @@ var user_mood := ""
 var bot_mood := "happy"
 var affection := 60
 var ignored_count := 0
+var _dirty := false
+var _last_save_ms := 0
 
 func load_disk() -> void:
 	var path := _store_path()
@@ -42,7 +44,9 @@ func load_disk() -> void:
 	affection = clampi(int(parsed.get("affection", 60)), 0, 100)
 
 func save_disk() -> void:
-	var f := FileAccess.open(_store_path(), FileAccess.WRITE)
+	var path := _store_path()
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
@@ -55,6 +59,22 @@ func save_disk() -> void:
 		"affection": affection,
 	}, "  "))
 	f.close()
+	if DirAccess.rename_absolute(tmp, path) == OK:
+		_dirty = false
+		_last_save_ms = Time.get_ticks_msec()
+	else:
+		DirAccess.remove_absolute(tmp)
+
+func _mark_dirty() -> void:
+	_dirty = true
+
+func tick_save() -> void:
+	if _dirty and Time.get_ticks_msec() - _last_save_ms >= 3000:
+		save_disk()
+
+func flush_disk() -> void:
+	if _dirty:
+		save_disk()
 
 func update_bot_state(aff_delta: int, new_mood := "") -> void:
 	var next_aff := clampi(affection + aff_delta, 0, 100)
@@ -63,13 +83,13 @@ func update_bot_state(aff_delta: int, new_mood := "") -> void:
 		return
 	affection = next_aff
 	bot_mood = next_mood
-	save_disk()
+	_mark_dirty()
 
 func set_user_mood(mood: String) -> void:
 	var clean := mood.strip_edges().left(80)
 	if clean != "" and clean != user_mood:
 		user_mood = clean
-		save_disk()
+		_mark_dirty()
 
 func add_fact(fact: String) -> void:
 	var clean := fact.strip_edges()
@@ -82,12 +102,12 @@ func add_fact(fact: String) -> void:
 			return
 		if low.contains(cur):
 			facts[i] = clean
-			save_disk()
+			_mark_dirty()
 			return
 	facts.append(clean)
 	if facts.size() > 30:
 		facts = facts.slice(facts.size() - 30)
-	save_disk()
+	_mark_dirty()
 
 func add_lesson(lesson: String) -> void:
 	var clean := lesson.strip_edges().replace("\n", " ").left(120)
@@ -100,7 +120,7 @@ func add_lesson(lesson: String) -> void:
 	lessons.append(clean)
 	if lessons.size() > 15:
 		lessons = lessons.slice(lessons.size() - 15)
-	save_disk()
+	_mark_dirty()
 
 func append_turn(user_msg: String, assistant_msg: String) -> void:
 	var clean_user := user_msg
@@ -109,21 +129,21 @@ func append_turn(user_msg: String, assistant_msg: String) -> void:
 		clean_user = clean_user.substr(u_idx + 7).strip_edges()
 	history.append({"role": "user", "content": clean_user})
 	history.append({"role": "assistant", "content": assistant_msg})
-	save_disk()
+	_mark_dirty()
 
 func take_overflow_for_summary() -> Array[Dictionary]:
 	if history.size() <= 24:
 		return []
 	var old: Array[Dictionary] = history.slice(0, 12)
 	history = history.slice(12)
-	save_disk()
+	_mark_dirty()
 	return old
 
 func set_summary(text: String) -> void:
 	var clean := text.strip_edges().replace("\n", " ").left(450)
 	if clean != "":
 		summary = clean
-		save_disk()
+		_mark_dirty()
 
 func facts_prompt() -> String:
 	var out := ""

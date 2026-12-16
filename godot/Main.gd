@@ -54,7 +54,16 @@ func _ready() -> void:
 	sys_mon.init_perf(get_viewport())
 	tts_player.setup(player, voice, bubble_ui.extend, bubble_ui.sync_audio_chunk)
 	outfits.setup(avatar, settings_ui)
-	router.setup(llm, memory, avatar, observer, sys_mon, outfits, bubble_ui, tts_player, player, _start_music_dance)
+	router.setup({
+		"llm": llm, "memory": memory, "avatar": avatar, "observer": observer,
+		"sys_mon": sys_mon, "outfits": outfits, "bubble_ui": bubble_ui,
+		"tts_player": tts_player, "player": player,
+	})
+	router.music_dance_requested.connect(_start_music_dance)
+	sys_mon.timer_done.connect(_on_timer_done)
+	sys_mon.music_state_changed.connect(_on_music_state)
+	sys_mon.low_battery.connect(_on_low_battery)
+	sys_mon.charging_started.connect(_on_charging_started)
 
 	settings_ui.build(
 		$UI/Root, outfits.OUTFITS, outfits.current, _toggle_settings, outfits.switch_outfit,
@@ -89,6 +98,7 @@ func _ready() -> void:
 	_on_viewport_resized()
 
 func _exit_tree() -> void:
+	memory.flush_disk()
 	tts_player.set_duck(false, true)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
@@ -138,30 +148,29 @@ func _process(delta: float) -> void:
 		router.ask(f)
 
 	observer.tick(delta, not quiet_mode and is_idle, func(ctx: String): router.on_screen_context(ctx, quiet_mode, voice.recording))
-	sys_mon.tick(
-		delta,
-		not player.playing and not voice.recording,
-		func(label: String):
-			avatar.trigger_reaction(3.0, "surprised")
-			avatar.action_name = "wave_greet"
-			var msg := "[SYSTEM: Timer/pengingat selesai! Pesan: %s. Ingatkan user dengan ceria dalam 1 kalimat singkat, tanpa CMD.]" % label
-			if router.busy or player.playing:
-				router.pending_followup = msg
-			else:
-				router.ask(msg),
-		_on_music_state,
-		func(cap: int):
-			if is_idle and not quiet_mode:
-				avatar.trigger_reaction(2.4, "surprised")
-				router.ask("[SYSTEM: Baterai laptop user tinggal %d%% dan belum dicas! Ingatkan dengan panik tapi perhatian dalam 1 kalimat singkat, tanpa CMD.]" % cap),
-		func():
-			if is_idle:
-				avatar.trigger_reaction(1.8, "happy")
-				bubble_ui.show("Nah gitu dong dicas, aman deh~", 4.0)
-	)
+	sys_mon.tick(delta, not player.playing and not voice.recording)
+	memory.tick_save()
+
+func _on_timer_done(label: String) -> void:
+	avatar.trigger_reaction(3.0, "surprised")
+	avatar.action_name = "wave_greet"
+	var msg := "[SYSTEM: Timer/pengingat selesai! Pesan: %s. Ingatkan user dengan ceria dalam 1 kalimat singkat, tanpa CMD.]" % label
+	if router.busy or player.playing:
+		router.pending_followup = msg
+	else:
+		router.ask(msg)
+
+func _on_low_battery(cap: int) -> void:
+	if not router.busy and not player.playing and not voice.recording and not quiet_mode:
+		avatar.trigger_reaction(2.4, "surprised")
+		router.ask("[SYSTEM: Baterai laptop user tinggal %d%% dan belum dicas! Ingatkan dengan panik tapi perhatian dalam 1 kalimat singkat, tanpa CMD.]" % cap)
+
+func _on_charging_started() -> void:
+	if not router.busy and not player.playing and not voice.recording:
+		avatar.trigger_reaction(1.8, "happy")
+		bubble_ui.show("Nah gitu dong dicas, aman deh~", 4.0)
 
 func _on_music_state(playing: bool) -> void:
-	sys_mon.music_polling = false
 	if playing != _last_music:
 		_last_music = playing
 		AppLogger.write("MUSIC", "playing=%s" % str(playing))
