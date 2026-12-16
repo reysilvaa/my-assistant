@@ -3,6 +3,7 @@ extends RefCounted
 
 const AvatarPoses := preload("res://scripts/avatar/avatar_poses.gd")
 const AvatarFace := preload("res://scripts/avatar/avatar_face.gd")
+const _FINGER_NAMES := ["Index", "Middle", "Ring", "Little", "Thumb"]
 
 var root: Node3D
 var skeleton: Skeleton3D
@@ -34,6 +35,15 @@ var pending_model_path := ""
 var _parent: Node3D
 var _cam: Camera3D
 var rng := RandomNumberGenerator.new()
+var _scr_size := Vector2.ZERO
+var _pose_st := {
+	"hip_roll": 0.0, "hip_yaw": 0.0, "c_pitch": 0.0, "c_roll": 0.0,
+	"h_pitch": 0.0, "h_yaw_off": 0.0, "h_tilt": 0.0,
+	"la": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
+	"ra": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
+	"legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+	"sfx_stage": 0, "sfx": "",
+}
 
 func pop_sfx() -> String:
 	var s := _pending_sfx
@@ -334,7 +344,9 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var g_mouse := Vector2(DisplayServer.mouse_get_position())
 	var win_pos := Vector2(DisplayServer.window_get_position())
 	var vs := viewport.get_visible_rect().size
-	var scr := Vector2(DisplayServer.screen_get_size(0))
+	if _scr_size == Vector2.ZERO:
+		_scr_size = Vector2(DisplayServer.screen_get_size(0))
+	var scr := _scr_size
 	var head_pos := win_pos + Vector2(vs.x * 0.5, vs.y * 0.32)
 	var nx := clampf((g_mouse.x - head_pos.x) / max(scr.x * 0.75, 1.0), -1.0, 1.0)
 	var ny := clampf((g_mouse.y - head_pos.y) / max(scr.y * 0.75, 1.0), -1.0, 1.0)
@@ -350,20 +362,19 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 		h_tilt += 0.08
 		h_pitch -= 0.03
 
-	var st := {
-		"hip_roll": sin(t * 0.55) * 0.012,
-		"hip_yaw": sin(t * 0.42 + 0.7) * 0.015,
-		"c_pitch": 0.0,
-		"c_roll": sin(t * 0.55 + 0.5) * 0.010,
-		"h_pitch": h_pitch,
-		"h_yaw_off": 0.0,
-		"h_tilt": h_tilt,
-		"la": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
-		"ra": [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"],
-		"legs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-		"sfx_stage": _sfx_stage,
-		"sfx": "",
-	}
+	var st := _pose_st
+	st["hip_roll"] = sin(t * 0.55) * 0.012
+	st["hip_yaw"] = sin(t * 0.42 + 0.7) * 0.015
+	st["c_pitch"] = 0.0
+	st["c_roll"] = sin(t * 0.55 + 0.5) * 0.010
+	st["h_pitch"] = h_pitch
+	st["h_yaw_off"] = 0.0
+	st["h_tilt"] = h_tilt
+	st["la"] = [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"]
+	st["ra"] = [1.18, 0.06, 0.05, 0.22, 0.04, "relaxed"]
+	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	st["sfx_stage"] = _sfx_stage
+	st["sfx"] = ""
 	AvatarPoses.apply_pose(action_name, t, action_t, action_dur, st)
 	_sfx_stage = st["sfx_stage"]
 	if st["sfx"] != "":
@@ -477,12 +488,11 @@ func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weigh
 	if _hand_settle[side_key] > 0:
 		_hand_settle[side_key] -= 1
 		var curls: Array = AvatarPoses.HAND_SHAPES.get(shape_name, AvatarPoses.HAND_SHAPES["relaxed"])
-		var fnames := ["Index", "Middle", "Ring", "Little", "Thumb"]
-		for fi in fnames.size():
+		for fi in _FINGER_NAMES.size():
 			var c: float = curls[fi]
 			var axis := Vector3.UP if fi == 4 else Vector3.BACK
 			var scale := 0.55 if fi == 4 else 1.0
-			for b_idx in finger_groups[side_key][fnames[fi]]:
+			for b_idx in finger_groups[side_key][_FINGER_NAMES[fi]]:
 				var inv: Basis = bone_inv_rest[b_idx]
 				var q_f: Quaternion = bone_rest[b_idx] * Quaternion((inv * axis).normalized(), -s * c * scale)
 				skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, weight))

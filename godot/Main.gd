@@ -43,6 +43,8 @@ var _last_mood := ""
 var _last_music := false
 
 func _ready() -> void:
+	PhysicsServer2D.set_active(false)
+	PhysicsServer3D.set_active(false)
 	get_viewport().transparent_bg = true
 	win_ctrl.position_bottom_right()
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size)
@@ -87,7 +89,7 @@ func _ready() -> void:
 	_on_viewport_resized()
 
 func _exit_tree() -> void:
-	tts_player.set_duck(false)
+	tts_player.set_duck(false, true)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
 

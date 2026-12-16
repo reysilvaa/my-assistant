@@ -35,7 +35,10 @@ func saveVols(m map[string]string) {
 		return
 	}
 	if b, err := json.Marshal(m); err == nil {
-		_ = os.WriteFile(duckStateFile, b, 0600)
+		tmp := duckStateFile + ".tmp"
+		if os.WriteFile(tmp, b, 0600) == nil {
+			_ = os.Rename(tmp, duckStateFile)
+		}
 	}
 }
 

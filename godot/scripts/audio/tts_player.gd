@@ -24,6 +24,8 @@ func setup(p_player: AudioStreamPlayer, p_voice: Voice, p_extend_cb: Callable, p
 	player.finished.connect(on_finished)
 
 func speak(tts_text: String, style_id := 0, speed := 0.94, mood := "happy") -> void:
+	if player and player.playing:
+		player.stop()
 	_chunks = _split_chunks(tts_text)
 	_next_idx = 0
 	_ready_wavs.clear()
@@ -33,6 +35,7 @@ func speak(tts_text: String, style_id := 0, speed := 0.94, mood := "happy") -> v
 	_mood = mood
 	seq += 1
 	if _chunks.is_empty():
+		set_duck(false)
 		return
 	if on_chunk_start.is_valid():
 		on_chunk_start.call(0, _chunks.size(), 0.0)
@@ -79,12 +82,16 @@ func on_finished() -> void:
 		if on_chunk_start.is_valid():
 			on_chunk_start.call(-1, _chunks.size(), 0.0)
 
-func set_duck(enabled: bool) -> void:
+func set_duck(enabled: bool, sync := false) -> void:
 	if enabled == _ducked:
 		return
 	_ducked = enabled
 	var flag := "--duck" if enabled else "--unduck"
 	var obs := ProjectSettings.globalize_path("res://scripts/system/observe.sh")
+	if sync:
+		var out := []
+		OS.execute(obs, PackedStringArray([flag]), out)
+		return
 	WorkerThreadPool.add_task(func():
 		var out := []
 		OS.execute(obs, PackedStringArray([flag]), out)

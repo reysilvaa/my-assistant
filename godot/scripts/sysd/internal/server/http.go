@@ -3,7 +3,10 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"sysd/internal/browser"
 	"sysd/internal/desktop"
@@ -63,6 +66,13 @@ func RunBrowse(args []string) (string, int) {
 }
 
 func StartDaemon(addr string) error {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		desktop.UnduckAudio()
+		os.Exit(0)
+	}()
 	go startTelegramBridge()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
