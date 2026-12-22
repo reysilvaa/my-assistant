@@ -238,8 +238,8 @@ func frame_camera(cam: Camera3D) -> void:
 			base_x = root.position.x
 			base_y = root.position.y
 		var center := aabb.get_center()
-		var dist := aabb.size.y * 2.55
-		var focus_y := aabb.position.y + aabb.size.y * 0.58
+		var dist := aabb.size.y * 3.2
+		var focus_y := aabb.position.y + aabb.size.y * 0.62
 		var cx := center.x - root.position.x + base_x
 		var cy := focus_y - root.position.y + base_y
 		var cz := center.z - root.position.z

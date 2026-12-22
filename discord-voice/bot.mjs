@@ -20,11 +20,11 @@ const ALLOWED_USER = (process.env.DISCORD_USER_ID || "").trim();
 const TARGET_VC = (process.env.DISCORD_VOICE_CHANNEL_ID || "").trim();
 if (!TOKEN || !ALLOWED_USER) process.exit(0);
 
-const RUN_DIR = process.env.XDG_RUNTIME_DIR || "/tmp";
+const RUN_DIR = process.env.XDG_RUNTIME_DIR || process.env.TEMP || "/tmp";
 const DC_IN = `${RUN_DIR}/waifu_dc_in.txt`;
 const DC_OUT = `${RUN_DIR}/waifu_dc_out.json`;
 const HOME = os.homedir();
-const WHISPER_BIN = `${HOME}/.local/bin/whisper-cli`;
+const WHISPER_BIN = process.platform === "win32" ? `${HOME}/.local/bin/whisper-cli.exe` : `${HOME}/.local/bin/whisper-cli`;
 const WHISPER_MODEL = `${HOME}/.local/share/whisper.cpp/models/ggml-base.bin`;
 const TTS_URL = "http://127.0.0.1:5055/tts";
 

@@ -96,7 +96,12 @@ func tick(delta: float, active: bool, on_context: Callable) -> void:
 	var cur_moved: bool = cur_info["moved"]
 	WorkerThreadPool.add_task(func():
 		var out := []
-		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(), out)
+		var is_win := OS.get_name() == "Windows"
+		var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
+		if not FileAccess.file_exists(bin):
+			return
+		var args := PackedStringArray(["observe"]) if is_win else PackedStringArray()
+		OS.execute(bin, args, out)
 		var base_ctx := ("".join(out)).strip_edges()
 		if base_ctx != "":
 			call_deferred("_finish_tick", base_ctx, cur_text, cur_moved, on_context)
@@ -127,7 +132,13 @@ func snapshot_async(on_done: Callable) -> void:
 		return
 	WorkerThreadPool.add_task(func():
 		var out := []
-		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--snapshot"]), out)
+		var is_win := OS.get_name() == "Windows"
+		var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
+		if not FileAccess.file_exists(bin):
+			call_deferred("_finish_snapshot", "", on_done)
+			return
+		var args := PackedStringArray(["observe", "--snapshot"]) if is_win else PackedStringArray(["--snapshot"])
+		OS.execute(bin, args, out)
 		var snap := ("".join(out)).strip_edges()
 		call_deferred("_finish_snapshot", snap, on_done)
 	)

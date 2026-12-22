@@ -16,7 +16,8 @@ CPU_THREADS = 2 if _CORES <= 4 else (3 if _CORES <= 8 else 4)
 os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", str(CPU_THREADS))
 try:
-    os.nice(2)
+    if hasattr(os, "nice"):
+        os.nice(2)
 except OSError:
     pass
 
@@ -43,16 +44,46 @@ PREWARM_PHRASES = [
     "やったな！",
 ]
 
-from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
+vv_syn = None
+piper_voice = None
+try:
+    from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
+    ort_libs = glob.glob(f"{VV_ASSETS}/onnxruntime/lib/voicevox_onnxruntime*.dll") if os.name == "nt" else glob.glob(f"{VV_ASSETS}/onnxruntime/lib/libvoicevox_onnxruntime.so*")
+    dict_dir = f"{VV_ASSETS}/dict/open_jtalk_dic_utf_8-1.11"
+    vvm_path = f"{VV_ASSETS}/models/vvms/0.vvm"
+    if ort_libs and os.path.isdir(dict_dir) and os.path.isfile(vvm_path):
+        vv_syn = Synthesizer(Onnxruntime.load_once(filename=ort_libs[0]), OpenJtalk(dict_dir), cpu_num_threads=CPU_THREADS)
+        with VoiceModelFile.open(vvm_path) as m:
+            vv_syn.load_voice_model(m)
+except Exception:
+    vv_syn = None
 
-ort_libs = glob.glob(f"{VV_ASSETS}/onnxruntime/lib/libvoicevox_onnxruntime.so*")
-dict_dir = f"{VV_ASSETS}/dict/open_jtalk_dic_utf_8-1.11"
-vvm_path = f"{VV_ASSETS}/models/vvms/0.vvm"
-if not (ort_libs and os.path.isdir(dict_dir) and os.path.isfile(vvm_path)):
-    raise RuntimeError(f"VOICEVOX assets missing under {VV_ASSETS}")
-vv_syn = Synthesizer(Onnxruntime.load_once(filename=ort_libs[0]), OpenJtalk(dict_dir), cpu_num_threads=CPU_THREADS)
-with VoiceModelFile.open(vvm_path) as m:
-    vv_syn.load_voice_model(m)
+if vv_syn is None:
+    import asyncio, io, wave, av, edge_tts
+    EDGE_VOICE = os.environ.get("EDGE_TTS_VOICE", "ja-JP-NanamiNeural")
+
+    def _edge_tts_wav(text: str) -> bytes:
+        async def _gen() -> bytes:
+            comm = edge_tts.Communicate(text, EDGE_VOICE, pitch="+6Hz")
+            chunks = []
+            async for ch in comm.stream():
+                if ch["type"] == "audio":
+                    chunks.append(ch["data"])
+            return b"".join(chunks)
+        mp3_bytes = asyncio.run(_gen())
+        out_buf = io.BytesIO()
+        with av.open(io.BytesIO(mp3_bytes), format="mp3") as container:
+            resampler = av.AudioResampler(format="s16", layout="mono", rate=24000)
+            pcm = bytearray()
+            for frame in container.decode(audio=0):
+                for rf in resampler.resample(frame):
+                    pcm.extend(rf.to_ndarray().tobytes())
+        with wave.open(out_buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(pcm)
+        return out_buf.getvalue()
 
 
 def _clean_tts(text: str) -> str:
@@ -109,16 +140,18 @@ def _concat_wavs(wavs: list[bytes]) -> bytes:
 
 def _synth_one(text: str, m_style: int, m_speed: float, m_pitch: float, m_into: float, m_vol: float, mood: str) -> bytes:
     with SYNTH_LOCK:
-        q = vv_syn.create_audio_query(text, m_style)
-        q.speed_scale = m_speed / PITCH_RATE_MULT
-        q.pitch_scale = m_pitch
-        q.intonation_scale = m_into
-        q.volume_scale = m_vol
-        q.pre_phoneme_length = 0.02
-        q.post_phoneme_length = 0.06
-        shape_mora_contour(q, mood)
-        raw_wav = vv_syn.synthesis(q, m_style)
-    return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
+        if vv_syn is not None:
+            q = vv_syn.create_audio_query(text, m_style)
+            q.speed_scale = m_speed / PITCH_RATE_MULT
+            q.pitch_scale = m_pitch
+            q.intonation_scale = m_into
+            q.volume_scale = m_vol
+            q.pre_phoneme_length = 0.02
+            q.post_phoneme_length = 0.06
+            shape_mora_contour(q, mood)
+            raw_wav = vv_syn.synthesis(q, m_style)
+            return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
+        return _edge_tts_wav(text)
 
 
 def synthesize_bytes(text: str, speed: float = VV_SPEED, mood: str = "happy") -> bytes:

@@ -353,7 +353,10 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 			if summon_kw != "":
 				args.append(summon_kw)
 			var out := []
-			OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), args, out)
+			var is_win := OS.get_name() == "Windows"
+			var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
+			var exec_args := PackedStringArray(["observe"]) + args if is_win else args
+			OS.execute(bin, exec_args, out)
 			if is_yt:
 				call_deferred("_emit_music_dance")
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
@@ -402,7 +405,10 @@ func _ask_with_screenshot(full_p: String) -> void:
 	var shot_path := ProjectSettings.globalize_path("user://waifu_screen.png")
 	WorkerThreadPool.add_task(func():
 		var out := []
-		var code := OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--screenshot", shot_path]), out)
+		var is_win := OS.get_name() == "Windows"
+		var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
+		var exec_args := PackedStringArray(["observe", "--screenshot", shot_path]) if is_win else PackedStringArray(["--screenshot", shot_path])
+		var code := OS.execute(bin, exec_args, out)
 		var ok := code == 0 and FileAccess.file_exists(shot_path)
 		Callable(self, "_on_screenshot_ready").call_deferred(full_p, shot_path if ok else "")
 	)
@@ -421,7 +427,10 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 		Executor.run_async(bg_cmd)
 		OS.delay_msec(500)
 		var out := []
-		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--summon-window"]), out)
+		var is_win := OS.get_name() == "Windows"
+		var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
+		var exec_args := PackedStringArray(["observe", "--summon-window"]) if is_win else PackedStringArray(["--summon-window"])
+		OS.execute(bin, exec_args, out)
 	)
 
 func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false) -> void:

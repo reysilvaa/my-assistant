@@ -294,6 +294,7 @@ func _send() -> void:
 	rf.store_string(body)
 	rf.close()
 	var auth_cfg := _write_curl_auth(key)
+	var resp_path := ProjectSettings.globalize_path("user://llm_resp_%d.txt" % my_seq)
 	WorkerThreadPool.add_task(func():
 		var out := []
 		OS.execute("curl", PackedStringArray([
@@ -303,6 +304,7 @@ func _send() -> void:
 			"--max-time", "45",
 			"--speed-limit", "1",
 			"--speed-time", "7",
+			"-o", resp_path,
 			"-w", "\n__HTTP:%{http_code}",
 			"-X", "POST",
 			"-K", auth_cfg,
@@ -310,9 +312,11 @@ func _send() -> void:
 			"--data-binary", "@" + req_path,
 			req_url,
 		]), out)
+		var body_str := FileAccess.get_file_as_string(resp_path) if FileAccess.file_exists(resp_path) else ""
+		DirAccess.remove_absolute(resp_path)
 		DirAccess.remove_absolute(req_path)
 		DirAccess.remove_absolute(auth_cfg)
-		call_deferred("_on_stream_done", "".join(out), my_seq)
+		call_deferred("_on_stream_done", body_str + "".join(out), my_seq)
 	)
 
 func _write_curl_auth(key: String) -> String:

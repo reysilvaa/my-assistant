@@ -43,6 +43,14 @@ static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
+	if OS.get_name() == "Windows":
+		var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe")
+		var ps_cmd := cmd.replace("observe.sh", "& '" + sysd + "' observe").replace("browse.sh", "& '" + sysd + "' browse")
+		var code := OS.execute("powershell", PackedStringArray(["-NoProfile", "-Command", ps_cmd]), out, true)
+		var text := ("".join(out)).strip_edges()
+		if text.length() > 2400:
+			text = text.substr(0, 2400) + "..."
+		return {"ok": code == 0, "code": code, "blocked": false, "output": text}
 	# Chesterton's Fence: Godot OS.execute(..., read_stderr=true) uses popen() on Linux,
 	# which shell-expands $VAR/quotes in args. Base64 keeps argv strictly [A-Za-z0-9+/=].
 	var wrapped := "set -o pipefail; " + _SCRUB_ENV + _PATH_PREFIX + cmd
