@@ -13,6 +13,11 @@ config_version=5
 config/name="Desktop Waifu"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 0)
+boot_splash/fullsize=false
+boot_splash/use_filter=false
+boot_splash/minimum_display_time=0
 
 [display]
 
@@ -40,3 +45,4 @@ lights_and_shadows/directional_shadow/size=256
 lights_and_shadows/positional_shadow/atlas_size=0
 scaling_3d/scale=0.85
 viewport/transparent_background=true
+environment/defaults/default_clear_color=Color(0, 0, 0, 0)

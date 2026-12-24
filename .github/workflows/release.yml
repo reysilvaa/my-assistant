@@ -2,19 +2,42 @@ name: Release
 
 on:
   push:
+    branches: [main, master, windows-beta]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0)"
-        required: true
+        description: "Release tag (optional, defaults to latest tag)"
+        required: false
         type: string
 
 permissions:
   contents: write
 
 jobs:
+  resolve-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.get.outputs.tag }}
+      ver: ${{ steps.get.outputs.ver }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: get
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo v1.0.0)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+
   build-linux:
+    needs: resolve-tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +47,9 @@ jobs:
       - name: Build sysd (Linux amd64)
         working-directory: godot/scripts/sysd
         run: go build -o ../system/sysd ./cmd/sysd
-      - name: Package tarball & .deb
+      - name: Package tarball, .deb, .rpm & .AppImage
         run: |
-          VER="${{ inputs.tag || github.ref_name }}"
-          VER="${VER#v}"
+          VER="${{ needs.resolve-tag.outputs.ver }}"
           mkdir -p dist/pkg/usr/local/bin dist/pkg/opt/my-assistant dist/pkg/DEBIAN
           cp -r assist prompt.txt .env.example godot discord-voice dist/pkg/opt/my-assistant/
           chmod +x dist/pkg/opt/my-assistant/assist
@@ -35,14 +57,36 @@ jobs:
           printf "Package: my-assistant\nVersion: %s\nArchitecture: amd64\nMaintainer: my-assistant\nDescription: Desktop Anime Assistant (Chelsea)\n" "$VER" > dist/pkg/DEBIAN/control
           ln -s /opt/my-assistant/assist dist/pkg/usr/local/bin/my-assistant
           dpkg-deb --build dist/pkg dist/my-assistant-linux-amd64.deb
+          # .rpm (Fedora / RHEL / openSUSE)
+          sudo apt-get update -qq && sudo apt-get install -y -qq ruby ruby-dev rpm >/dev/null
+          sudo gem install --no-document fpm >/dev/null
+          fpm -s dir -t rpm -n my-assistant -v "$VER" -a x86_64 -p dist/my-assistant-linux-x86_64.rpm \
+            dist/pkg/opt/my-assistant=/opt/ dist/pkg/usr/local/bin/my-assistant=/usr/local/bin/my-assistant
+          # .AppImage (universal Linux)
+          mkdir -p dist/AppDir/usr/bin
+          cp -r assist prompt.txt .env.example godot discord-voice dist/AppDir/
+          cat > dist/AppDir/AppRun <<'EOF'
+          #!/usr/bin/env bash
+          HERE="$(cd "$(dirname "$0")" && pwd)"
+          exec "$HERE/assist" "$@"
+          EOF
+          chmod +x dist/AppDir/AppRun dist/AppDir/assist
+          printf "[Desktop Entry]\nName=Chelsea Assistant\nExec=AppRun\nIcon=icon\nType=Application\nCategories=Utility;\n" > dist/AppDir/my-assistant.desktop
+          printf '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="16" fill="#6C63FF"/><text x="32" y="42" font-size="30" text-anchor="middle" fill="#fff">C</text></svg>' > dist/AppDir/icon.svg
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/AppDir dist/my-assistant-linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
           path: |
             dist/my-assistant-linux-amd64.tar.gz
             dist/my-assistant-linux-amd64.deb
+            dist/my-assistant-linux-x86_64.rpm
+            dist/my-assistant-linux-x86_64.AppImage
 
   build-windows:
+    needs: resolve-tag
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +98,7 @@ jobs:
         run: go build -o ../system/sysd.exe ./cmd/sysd
       - name: Package Windows installer (.exe)
         run: |
-          $ver = "${{ inputs.tag || github.ref_name }}".TrimStart('v')
+          $ver = "${{ needs.resolve-tag.outputs.ver }}"
           New-Item -ItemType Directory -Force -Path dist/my-assistant | Out-Null
           Copy-Item -Recurse assist.bat, prompt.txt, .env.example, godot, discord-voice -Destination dist/my-assistant
           @"
@@ -82,7 +126,7 @@ jobs:
           path: dist/my-assistant-setup-windows-amd64.exe
 
   publish:
-    needs: [build-linux, build-windows]
+    needs: [resolve-tag, build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -91,9 +135,11 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
+          tag_name: ${{ needs.resolve-tag.outputs.tag }}
           generate_release_notes: true
           files: |
             artifacts/my-assistant-linux-amd64.tar.gz
             artifacts/my-assistant-linux-amd64.deb
+            artifacts/my-assistant-linux-x86_64.rpm
+            artifacts/my-assistant-linux-x86_64.AppImage
             artifacts/my-assistant-setup-windows-amd64.exe
