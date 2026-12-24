@@ -14,6 +14,7 @@ static var _rx_jp: RegEx
 static var _rx_promised_cmd: RegEx
 static var _rx_dsml_param: RegEx
 static var _rx_dsml_invoke: RegEx
+static var _rx_promo: RegEx
 
 static func _ensure_rx() -> void:
 	if _rx_think != null:
@@ -27,6 +28,7 @@ static func _ensure_rx() -> void:
 	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(setel(?:in|kan)?|puter(?:in|kan)?|putar(?:in|kan)?|play\\s+\\S|ganti(?:in|kan)?\\s+(?:baju|outfit|lagu)|buka(?:in|kan)?\\s+\\S|tutup(?:in|kan)?\\s+\\S|beres(?:in|kan)?|bersih(?:in|kan)?|close\\s+\\S|cari(?:in|kan)?\\s+\\S|search\\s+\\S|pose:|outfit:|joget|dance|ketuk\\s+kaca|tepuk\\s+tangan|volume\\s+\\S|jalankan\\s+\\S|gali\\s+\\S)\\b")
 	_rx_dsml_param = RegEx.new(); _rx_dsml_param.compile("(?s)<[｜|]DSML[｜|]\\s*parameter[^>]*>(.*?)</[｜|]DSML[｜|]\\s*parameter>")
 	_rx_dsml_invoke = RegEx.new(); _rx_dsml_invoke.compile("(?s)<[｜|]DSML[｜|]\\s*invoke[^>]*>(.*?)</[｜|]DSML[｜|]\\s*(?:parameter|invoke)>")
+	_rx_promo = RegEx.new(); _rx_promo.compile("(?is)\\s*(?:[-·•]+\\s*)?(?:free\\s+ai\\s+access|seen\\s+this\\s+resold|powered\\s+by\\s+\\S+|report\\s+it\\s+on\\s+discord).*$")
 
 static func recover_dsml_cmd(s: String) -> String:
 	_ensure_rx()
@@ -51,9 +53,7 @@ static func strip_think(s: String) -> String:
 	var open_idx := out.find("<think>")
 	if open_idx != -1:
 		out = out.substr(0, open_idx)
-	var ad_idx := out.find("- Free AI access by RDHX")
-	if ad_idx != -1:
-		out = out.substr(0, ad_idx)
+	out = _rx_promo.sub(out, "", true)
 	return out.strip_edges()
 
 static func strip_history_tags(s: String) -> String:

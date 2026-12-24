@@ -36,6 +36,7 @@ var _fallback_reply := {}
 var _model_cooldown := {}
 var _model_stats := {}
 var _probe_timer: Timer
+const MODEL_STATS_PATH := "user://model_stats.json"
 var on_reply: Callable
 var _env_cache := {}
 var _env_mtime := 0
@@ -55,6 +56,7 @@ func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	_probe_timer.autostart = true
 	_probe_timer.timeout.connect(_probe_skipped_models)
 	parent_node.add_child(_probe_timer)
+	_load_model_stats()
 	discover_models_async()
 
 func discover_models_async() -> void:
@@ -120,6 +122,7 @@ func _on_models_discovered(found: Array[Dictionary]) -> void:
 	_discovering = false
 	if not found.is_empty():
 		providers = found
+		_sort_providers()
 		sticky_idx = 0
 		AppLogger.write("MODELS", "discovered=%d first=%s" % [providers.size(), providers[0]["model"]])
 	if _pending_send:
@@ -521,6 +524,23 @@ func _record_model(model: String, ok: bool, http_code := 200) -> void:
 			_model_cooldown[model] = Time.get_ticks_msec() + 300000
 	_model_stats[model] = st
 	_sort_providers()
+	_save_model_stats()
+
+func _load_model_stats() -> void:
+	if not FileAccess.file_exists(MODEL_STATS_PATH):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(MODEL_STATS_PATH))
+	if typeof(parsed) == TYPE_DICTIONARY:
+		if typeof(parsed.get("stats")) == TYPE_DICTIONARY:
+			_model_stats = parsed["stats"]
+		if typeof(parsed.get("cooldown")) == TYPE_DICTIONARY:
+			_model_cooldown = parsed["cooldown"]
+
+func _save_model_stats() -> void:
+	var f := FileAccess.open(MODEL_STATS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"stats": _model_stats, "cooldown": _model_cooldown}))
+		f.close()
 
 func _sort_providers() -> void:
 	providers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -555,6 +575,7 @@ func _on_probe_done(model: String, ok: bool) -> void:
 		AppLogger.write("MODEL_PROBE", "recovered=%s" % model)
 	else:
 		_model_cooldown[model] = Time.get_ticks_msec() + 300000
+	_save_model_stats()
 
 func _on_summary_done(summary_text: String) -> void:
 	if summary_text != "":
