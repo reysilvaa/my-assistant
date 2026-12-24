@@ -10,6 +10,7 @@ var facts: Array[String] = []
 var lessons: Array[String] = []
 var history: Array[Dictionary] = []
 var summary := ""
+var daily_memories: Array[Dictionary] = []
 var user_mood := ""
 var bot_mood := "happy"
 var affection := 60
@@ -39,6 +40,10 @@ func load_disk() -> void:
 		if typeof(h) == TYPE_DICTIONARY and h.has("role") and h.has("content"):
 			history.append({"role": str(h["role"]), "content": str(h["content"])})
 	summary = str(parsed.get("summary", ""))
+	daily_memories.clear()
+	for dm in parsed.get("daily_memories", []):
+		if typeof(dm) == TYPE_DICTIONARY and dm.has("date") and dm.has("text"):
+			daily_memories.append({"date": str(dm["date"]), "text": str(dm["text"])})
 	user_mood = str(parsed.get("user_mood", ""))
 	bot_mood = str(parsed.get("bot_mood", "happy"))
 	affection = clampi(int(parsed.get("affection", 60)), 0, 100)
@@ -54,6 +59,7 @@ func save_disk() -> void:
 		"lessons": lessons,
 		"history": history,
 		"summary": summary,
+		"daily_memories": daily_memories,
 		"user_mood": user_mood,
 		"bot_mood": bot_mood,
 		"affection": affection,
@@ -175,12 +181,40 @@ func set_summary(text: String) -> void:
 	var clean := text.strip_edges().replace("\n", " ").left(450)
 	if clean != "":
 		summary = clean
+		var today := Time.get_date_string_from_system()
+		var updated := false
+		for i in daily_memories.size():
+			if daily_memories[i]["date"] == today:
+				daily_memories[i]["text"] = clean
+				updated = true
+				break
+		if not updated:
+			daily_memories.append({"date": today, "text": clean})
+		if daily_memories.size() > 30:
+			daily_memories = daily_memories.slice(daily_memories.size() - 30)
 		_mark_dirty()
+
+func recall_relevant(query: String, limit := 2) -> Array[String]:
+	var q := query.to_lower()
+	var scored: Array = []
+	for dm in daily_memories:
+		var t := str(dm["text"])
+		var s := _jaccard(q, t.to_lower())
+		if s > 0.0:
+			scored.append({"score": s, "line": "%s: %s" % [dm["date"], t]})
+	scored.sort_custom(func(a, b): return a["score"] > b["score"])
+	var out: Array[String] = []
+	for i in mini(limit, scored.size()):
+		out.append(scored[i]["line"])
+	return out
 
 func facts_prompt() -> String:
 	var out := ""
 	if summary != "":
 		out += "\n[Ringkasan obrolan lalu: " + summary + "]"
+	if daily_memories.size() > 1:
+		var prev: Dictionary = daily_memories[daily_memories.size() - 2]
+		out += "\n[Catatan hari sebelumnya (%s): %s]" % [prev["date"], prev["text"]]
 	if not facts.is_empty():
 		out += "\n[Memori tentang user: " + "; ".join(facts) + "]"
 	if not lessons.is_empty():

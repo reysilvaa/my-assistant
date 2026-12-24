@@ -1,0 +1,37 @@
+name: Build Linux
+
+on:
+  workflow_run:
+    workflows: ["Test"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Build sysd (Linux amd64)
+        working-directory: godot/scripts/sysd
+        run: go build -o ../system/sysd ./cmd/sysd
+      - name: Package tarball & .deb
+        run: |
+          mkdir -p dist/pkg/usr/local/bin dist/pkg/opt/my-assistant dist/pkg/DEBIAN
+          cp -r assist prompt.txt .env.example godot discord-voice dist/pkg/opt/my-assistant/
+          chmod +x dist/pkg/opt/my-assistant/assist
+          tar -czf dist/my-assistant-linux-amd64.tar.gz -C dist/pkg/opt my-assistant
+          printf "Package: my-assistant\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: my-assistant\nDescription: Desktop Anime Assistant (Chelsea)\n" > dist/pkg/DEBIAN/control
+          ln -s /opt/my-assistant/assist dist/pkg/usr/local/bin/my-assistant
+          dpkg-deb --build dist/pkg dist/my-assistant-linux-amd64.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-assistant-linux
+          path: |
+            dist/my-assistant-linux-amd64.tar.gz
+            dist/my-assistant-linux-amd64.deb

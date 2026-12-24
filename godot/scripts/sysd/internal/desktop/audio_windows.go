@@ -3,6 +3,7 @@
 package desktop
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ var (
 	iidIAudioSessionMgr2    = guid{0x77AA99A0, 0x1BD6, 0x484F, [8]byte{0x8B, 0xC7, 0x2C, 0x65, 0x4C, 0x9A, 0x9B, 0x6F}}
 	iidIAudioSessionCtrl2   = guid{0xBFB7FF88, 0x7239, 0x4FC9, [8]byte{0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D}}
 	iidISimpleAudioVolume   = guid{0x87CE5498, 0x68D6, 0x44E5, [8]byte{0x92, 0x15, 0x6D, 0xA4, 0x7E, 0xF8, 0x83, 0xD8}}
+	iidIAudioMeterInfo      = guid{0xC02216F6, 0x8C67, 0x4B5B, [8]byte{0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}}
 
 	duckMu    sync.Mutex
 	duckTimer *time.Timer
@@ -162,4 +164,44 @@ func UnduckAudio() (string, int) {
 	})
 	savedVols = map[uint32]float32{}
 	return "unducked", 0
+}
+
+// AudioLevel returns real-time output peak (0.00..1.00) via WASAPI IAudioMeterInformation.
+func AudioLevel() (string, int) {
+	hr, _, _ := procCoInitializeEx.Call(0, 0)
+	if hr == 0 || hr == 1 {
+		defer procCoUninitialize.Call()
+	}
+	var enumerator uintptr
+	if r, _, _ := procCoCreateInstance.Call(
+		uintptr(unsafe.Pointer(&clsidMMDeviceEnumerator)), 0, 23,
+		uintptr(unsafe.Pointer(&iidIMMDeviceEnumerator)),
+		uintptr(unsafe.Pointer(&enumerator)),
+	); r != 0 || enumerator == 0 {
+		return "0.00", 0
+	}
+	defer comRelease(enumerator)
+
+	var device uintptr
+	if r, _, _ := syscall.SyscallN(vtbl(enumerator, 4), enumerator, 0, 0, uintptr(unsafe.Pointer(&device))); r != 0 || device == 0 {
+		return "0.00", 0
+	}
+	defer comRelease(device)
+
+	var meter uintptr
+	if r, _, _ := syscall.SyscallN(vtbl(device, 3), device, uintptr(unsafe.Pointer(&iidIAudioMeterInfo)), 23, 0, uintptr(unsafe.Pointer(&meter))); r != 0 || meter == 0 {
+		return "0.00", 0
+	}
+	defer comRelease(meter)
+
+	var peak float32
+	if r, _, _ := syscall.SyscallN(vtbl(meter, 3), meter, uintptr(unsafe.Pointer(&peak))); r != 0 {
+		return "0.00", 0
+	}
+	if peak < 0 {
+		peak = 0
+	} else if peak > 1 {
+		peak = 1
+	}
+	return fmt.Sprintf("%.2f", peak), 0
 }

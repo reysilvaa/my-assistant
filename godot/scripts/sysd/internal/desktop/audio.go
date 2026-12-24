@@ -154,3 +154,24 @@ func getStreamVolume(id string) (string, bool) {
 	}
 	return fields[1], true
 }
+
+// AudioLevel returns a rough output energy (0.00..1.00) on Linux using wpctl/PipeWire.
+func AudioLevel() (string, int) {
+	if out, err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Output(); err == nil {
+		if strings.Contains(string(out), "MUTED") {
+			return "0.00", 0
+		}
+		fields := strings.Fields(string(out))
+		if len(fields) >= 2 {
+			if v, err := strconv.ParseFloat(fields[1], 64); err == nil {
+				if v < 0 {
+					v = 0
+				} else if v > 1 {
+					v = 1
+				}
+				return fmt.Sprintf("%.2f", v), 0
+			}
+		}
+	}
+	return "0.00", 0
+}

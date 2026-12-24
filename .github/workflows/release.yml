@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Build sysd (Linux amd64)
+        working-directory: godot/scripts/sysd
+        run: go build -o ../system/sysd ./cmd/sysd
+      - name: Package tarball & .deb
+        run: |
+          VER="${{ inputs.tag || github.ref_name }}"
+          VER="${VER#v}"
+          mkdir -p dist/pkg/usr/local/bin dist/pkg/opt/my-assistant dist/pkg/DEBIAN
+          cp -r assist prompt.txt .env.example godot discord-voice dist/pkg/opt/my-assistant/
+          chmod +x dist/pkg/opt/my-assistant/assist
+          tar -czf dist/my-assistant-linux-amd64.tar.gz -C dist/pkg/opt my-assistant
+          printf "Package: my-assistant\nVersion: %s\nArchitecture: amd64\nMaintainer: my-assistant\nDescription: Desktop Anime Assistant (Chelsea)\n" "$VER" > dist/pkg/DEBIAN/control
+          ln -s /opt/my-assistant/assist dist/pkg/usr/local/bin/my-assistant
+          dpkg-deb --build dist/pkg dist/my-assistant-linux-amd64.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/my-assistant-linux-amd64.tar.gz
+            dist/my-assistant-linux-amd64.deb
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Build sysd.exe (Windows amd64)
+        working-directory: godot/scripts/sysd
+        run: go build -o ../system/sysd.exe ./cmd/sysd
+      - name: Package Windows installer (.exe)
+        run: |
+          $ver = "${{ inputs.tag || github.ref_name }}".TrimStart('v')
+          New-Item -ItemType Directory -Force -Path dist/my-assistant | Out-Null
+          Copy-Item -Recurse assist.bat, prompt.txt, .env.example, godot, discord-voice -Destination dist/my-assistant
+          @"
+          [Setup]
+          AppName=My Assistant (Chelsea)
+          AppVersion=$ver
+          DefaultDirName={localappdata}\my-assistant
+          DefaultGroupName=My Assistant
+          OutputDir=dist
+          OutputBaseFilename=my-assistant-setup-windows-amd64
+          Compression=lzma
+          SolidCompression=yes
+          [Files]
+          Source: "dist\my-assistant\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{group}\Chelsea Assistant"; Filename: "{app}\assist.bat"
+          Name: "{autodesktop}\Chelsea Assistant"; Filename: "{app}\assist.bat"
+          [Run]
+          Filename: "{app}\assist.bat"; Description: "Launch Chelsea"; Flags: nowait postinstall skipifsilent
+          "@ | Set-Content -Path installer.iss -Encoding UTF8
+          iscc installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/my-assistant-setup-windows-amd64.exe
+
+  publish:
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/my-assistant-linux-amd64.tar.gz
+            artifacts/my-assistant-linux-amd64.deb
+            artifacts/my-assistant-setup-windows-amd64.exe
