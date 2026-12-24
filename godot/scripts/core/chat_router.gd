@@ -8,7 +8,7 @@ signal music_dance_requested()
 const COMMENT_ANGLES := [
 	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
 	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: browse.sh youtube \"<lagu baru>\" atau ganti pose joget",
-	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ganti baju sendiri pakai | CMD: outfit:next atau pose:touch_glass",
+	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ketuk kaca pakai | CMD: pose:body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock",
 	"inisiatif perhatian penjaga rumah: kalau sudah larut/lama fokus boleh kirim notifikasi | CMD: notify-send \"Chelsea\" \"...\" atau | CMD: observe.sh --minimize-all biar user minum air & istirahat mata",
 	"inisiatif bersih-bersih laptop: kalau RAM tinggi/tab numpuk boleh cek | CMD: free -h atau rapikan tab/app boros (JANGAN tutup Antigravity atau Callin?)",
 	"inisiatif rasa ingin tahu: boleh cari 1 fakta unik/cuaca/info menarik pakai | CMD: browse.sh search \"<topik>\" (tab auto-close) atau beri reaksi segar soal aktivitas di Flow",
@@ -166,9 +166,10 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
 	var now_ms := Time.get_ticks_msec()
+	var has_tg := OS.get_environment("TELEGRAM_BOT_TOKEN").strip_edges() != ""
 	if _next_tg_auto_ms == 0:
 		_next_tg_auto_ms = now_ms + randi_range(300000, 720000)  # first random ping 5-12m after start
-	elif now_ms >= _next_tg_auto_ms:
+	elif has_tg and now_ms >= _next_tg_auto_ms:
 		_next_tg_auto_ms = now_ms + randi_range(720000, 1500000)  # next random ping 12-25m
 		var tg_acts := [
 			"tiba-tiba kangen & kirim selfie lucu ke Telegram user pakai | CMD: %s/observe.sh --tg-selfie \"<caption singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
@@ -182,7 +183,8 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	var want_vision := (_obs_vision_tick % 3 == 0) or (cur_app != "" and cur_app != _last_obs_app)
 	_last_obs_app = cur_app
 	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
-	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all/--tg-selfie/--tg-vn/--tg-msg, notify-send, pactl, pose:, outfit:, free -h/df -h/uptime). NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle]
+	var tg_hint := "/--tg-selfie/--tg-vn/--tg-msg" if has_tg else ""
+	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all%s, notify-send, pose:). NEVER re-run a song that is already playing, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
 	if want_vision:
 		busy = true
 		last_ai_ms = Time.get_ticks_msec()
