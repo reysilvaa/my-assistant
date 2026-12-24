@@ -9,3 +9,4 @@ godot/scripts/system/sysd
 *.zip
 discord-voice/node_modules/
 godot/
+app.log

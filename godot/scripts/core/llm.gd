@@ -12,7 +12,7 @@ const SOURCES := [
 ]
 
 # Skip non-chat model types only; broken chat models auto-cooldown via _model_cooldown
-const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen"]
+const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen", "agnes"]
 
 var san_http: HTTPRequest
 var _san_pending_text := ""

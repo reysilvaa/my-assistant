@@ -69,16 +69,18 @@ func _pick_action(talking: bool) -> void:
 	elif active_mood == "sad":
 		pool = ["body=bow,arms=front", "body=close,arms=glass,head=down", "idle"]
 	elif talking:
-		pool = ["arms=front,head=nod", "la=front,ra=wide,head=tilt_r", "arms=hip,body=lean_back", "la=down,ra=point,head=tilt_r", "arms=fist_up,body=bounce", "body=weight_r,la=down,ra=wave,hr=open,head=tilt_r", "la=down,ra=salute"]
+		pool = DancePoses.TALK_POOL
 	elif music_playing:
 		pool = DancePoses.pool_for(music_vibe)
 	else:
-		pool = ["idle", "idle", "body=sway", "head=tilt_r", "body=float,legs=hover,arms=wide", "arms=stretch,body=lean_back", "body=sit,legs=swing,arms=front", "head=droop", "body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", "body=peek,la=glass,ra=down", "body=close,arms=glass,hand=open,head=curious", "body=walk,legs=walk,arms=down"]
+		pool = DancePoses.IDLE_POOL
 
 	var pick_idx := rng.randi() % pool.size()
 	var next_act := pool[pick_idx]
 	if next_act == action_name and next_act != "idle" and pool.size() > 1:
 		next_act = pool[(pick_idx + 1) % pool.size()]
+	if music_playing and rng.randf() < 0.45 and not next_act.contains("mir="):
+		next_act += ",mir=1"
 	action_name = next_act
 	walk_dir = 0.0
 	if action_name.contains("body=walk"):

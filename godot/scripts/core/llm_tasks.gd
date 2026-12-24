@@ -63,7 +63,7 @@ static func plan_job(user_prompt: String, targets: Array[Dictionary], callback: 
 		callback.call_deferred(plan)
 	)
 
-static func summarize_async(msgs: Array[Dictionary], targets: Array[Dictionary], on_done: Callable) -> void:
+static func summarize_async(msgs: Array, targets: Array[Dictionary], on_done: Callable) -> void:
 	WorkerThreadPool.add_task(func():
 		for t in targets:
 			var body := JSON.stringify({"model": t["model"], "max_tokens": 160, "messages": msgs})
