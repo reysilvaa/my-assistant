@@ -119,7 +119,7 @@ const BY_VIBE := {
 }
 
 const IDLE_POOL: Array[String] = [
-	"idle", "idle", "body=sway", "head=tilt_r", "head=droop",
+	"idle", "body=sway", "head=tilt_r", "head=droop",
 	"body=float,legs=hover,arms=wide", "arms=stretch,body=lean_back",
 	"body=sit,legs=swing,arms=front", "body=sit,legs=swing,la=chin,ra=front,head=tilt_l",
 	"body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious",
@@ -143,7 +143,24 @@ const TALK_POOL: Array[String] = [
 	"arms=clap,hand=open,body=bounce,mouth=grin",
 ]
 
+static var _bags := {}
+
 static func pool_for(vibe: String) -> Array[String]:
 	var out: Array[String] = []
 	out.assign(BY_VIBE.get(vibe, BY_VIBE["upbeat"]))
 	return out
+
+static func next_fair(key: String, pool: Array[String], rng: RandomNumberGenerator) -> String:
+	if pool.is_empty():
+		return "idle"
+	var bag: Array = _bags.get(key, [])
+	if bag.is_empty():
+		bag = pool.duplicate()
+		for i in range(bag.size() - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var tmp = bag[i]
+			bag[i] = bag[j]
+			bag[j] = tmp
+	var picked: String = bag.pop_back()
+	_bags[key] = bag
+	return picked

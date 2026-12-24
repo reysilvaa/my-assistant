@@ -75,10 +75,8 @@ func _pick_action(talking: bool) -> void:
 	else:
 		pool = DancePoses.IDLE_POOL
 
-	var pick_idx := rng.randi() % pool.size()
-	var next_act := pool[pick_idx]
-	if next_act == action_name and next_act != "idle" and pool.size() > 1:
-		next_act = pool[(pick_idx + 1) % pool.size()]
+	var bag_key := "mood_" + active_mood if (not talking and not music_playing and active_mood in ["angry", "sad"]) else ("talk" if talking else ("dance_" + music_vibe if music_playing else "idle"))
+	var next_act := DancePoses.next_fair(bag_key, pool, rng)
 	if music_playing and rng.randf() < 0.45 and not next_act.contains("mir="):
 		next_act += ",mir=1"
 	action_name = next_act
