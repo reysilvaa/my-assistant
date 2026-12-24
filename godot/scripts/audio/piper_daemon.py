@@ -26,11 +26,11 @@ CACHE_DIR = os.path.join(HOME, ".cache", "anime-assist", "tts")
 os.makedirs(CACHE_DIR, exist_ok=True)
 SYNTH_LOCK = threading.Lock()
 
-DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "1"))  # 1=Zundamon Sweet (あまあま)
-VV_SPEED = float(os.environ.get("VOICEVOX_SPEED", "1.18"))
-VV_PITCH = float(os.environ.get("VOICEVOX_PITCH", "0.08"))
-VV_INTONATION = float(os.environ.get("VOICEVOX_INTONATION", "1.50"))
-PITCH_RATE_MULT = 1.0  # Zundamon + +0.08 pitch already matches Paimon register without rate-shift artifacts
+DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "0"))  # 0=Metan Sweet
+VV_SPEED = float(os.environ.get("VOICEVOX_SPEED", "1.06"))
+VV_PITCH = float(os.environ.get("VOICEVOX_PITCH", "0.01"))
+VV_INTONATION = float(os.environ.get("VOICEVOX_INTONATION", "1.32"))
+PITCH_RATE_MULT = 1.05  # mild youthful formant shift without shrillness
 VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", f"{HOME}/.local/share/voicevox_core/assets")
 
 PREWARM_PHRASES = [
