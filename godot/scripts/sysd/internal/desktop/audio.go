@@ -1,3 +1,5 @@
+//go:build !windows
+
 package desktop
 
 import (
@@ -12,7 +14,12 @@ import (
 	"time"
 )
 
-const duckStateFile = "/tmp/waifu_duck_vols.json"
+func duckStatePath() string {
+	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" {
+		return d + "/waifu_duck_vols.json"
+	}
+	return os.TempDir() + "/waifu_duck_vols.json"
+}
 
 var (
 	duckMu    sync.Mutex
@@ -22,7 +29,7 @@ var (
 
 func loadSavedVols() map[string]string {
 	m := map[string]string{}
-	b, err := os.ReadFile(duckStateFile)
+	b, err := os.ReadFile(duckStatePath())
 	if err == nil {
 		_ = json.Unmarshal(b, &m)
 	}
@@ -30,14 +37,15 @@ func loadSavedVols() map[string]string {
 }
 
 func saveVols(m map[string]string) {
+	p := duckStatePath()
 	if len(m) == 0 {
-		_ = os.Remove(duckStateFile)
+		_ = os.Remove(p)
 		return
 	}
 	if b, err := json.Marshal(m); err == nil {
-		tmp := duckStateFile + ".tmp"
+		tmp := p + ".tmp"
 		if os.WriteFile(tmp, b, 0600) == nil {
-			_ = os.Rename(tmp, duckStateFile)
+			_ = os.Rename(tmp, p)
 		}
 	}
 }
@@ -145,4 +153,25 @@ func getStreamVolume(id string) (string, bool) {
 		return "", false
 	}
 	return fields[1], true
+}
+
+// AudioLevel returns a rough output energy (0.00..1.00) on Linux using wpctl/PipeWire.
+func AudioLevel() (string, int) {
+	if out, err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Output(); err == nil {
+		if strings.Contains(string(out), "MUTED") {
+			return "0.00", 0
+		}
+		fields := strings.Fields(string(out))
+		if len(fields) >= 2 {
+			if v, err := strconv.ParseFloat(fields[1], 64); err == nil {
+				if v < 0 {
+					v = 0
+				} else if v > 1 {
+					v = 1
+				}
+				return fmt.Sprintf("%.2f", v), 0
+			}
+		}
+	}
+	return "0.00", 0
 }

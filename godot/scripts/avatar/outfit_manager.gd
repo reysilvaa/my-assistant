@@ -2,7 +2,6 @@ extends RefCounted
 
 const OUTFITS := {
 	"old": "res://model.vrm",
-	"normal": "res://models/backup/ミヤコ（通常）.vrm",
 }
 
 var current := "old"

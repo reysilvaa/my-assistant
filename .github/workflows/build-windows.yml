@@ -1,0 +1,49 @@
+name: Build Windows
+
+on:
+  workflow_run:
+    workflows: ["Test"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Build sysd.exe (Windows amd64)
+        working-directory: godot/scripts/sysd
+        run: go build -o ../system/sysd.exe ./cmd/sysd
+      - name: Package Windows installer (.exe)
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/my-assistant | Out-Null
+          Copy-Item -Recurse assist.bat, prompt.txt, .env.example, godot, discord-voice -Destination dist/my-assistant
+          @"
+          [Setup]
+          AppName=My Assistant (Chelsea)
+          AppVersion=1.0.0
+          DefaultDirName={localappdata}\my-assistant
+          DefaultGroupName=My Assistant
+          OutputDir=dist
+          OutputBaseFilename=my-assistant-setup-windows-amd64
+          Compression=lzma
+          SolidCompression=yes
+          [Files]
+          Source: "dist\my-assistant\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{group}\Chelsea Assistant"; Filename: "{app}\assist.bat"
+          Name: "{autodesktop}\Chelsea Assistant"; Filename: "{app}\assist.bat"
+          [Run]
+          Filename: "{app}\assist.bat"; Description: "Launch Chelsea"; Flags: nowait postinstall skipifsilent
+          "@ | Set-Content -Path installer.iss -Encoding UTF8
+          iscc installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: my-assistant-windows
+          path: dist/my-assistant-setup-windows-amd64.exe

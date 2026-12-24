@@ -29,6 +29,8 @@ func RunObserve(args []string) (string, int) {
 		return desktop.Screenshot(out)
 	case "--music":
 		return desktop.MusicPlaying()
+	case "--audio-level":
+		return desktop.AudioLevel()
 	case "--open-file":
 		return desktop.OpenFile(strings.Join(args[1:], " "))
 	case "--open":

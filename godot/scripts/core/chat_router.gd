@@ -1,27 +1,21 @@
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
+const RemoteBridge := preload("res://scripts/core/remote_bridge.gd")
 
 signal music_dance_requested()
 
 const COMMENT_ANGLES := [
 	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
 	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: browse.sh youtube \"<lagu baru>\" atau ganti pose joget",
-	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ganti baju sendiri pakai | CMD: outfit:next atau pose:touch_glass",
+	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ketuk kaca pakai | CMD: pose:body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock",
 	"inisiatif perhatian penjaga rumah: kalau sudah larut/lama fokus boleh kirim notifikasi | CMD: notify-send \"Chelsea\" \"...\" atau | CMD: observe.sh --minimize-all biar user minum air & istirahat mata",
 	"inisiatif bersih-bersih laptop: kalau RAM tinggi/tab numpuk boleh cek | CMD: free -h atau rapikan tab/app boros (JANGAN tutup Antigravity atau Callin?)",
 	"inisiatif rasa ingin tahu: boleh cari 1 fakta unik/cuaca/info menarik pakai | CMD: browse.sh search \"<topik>\" (tab auto-close) atau beri reaksi segar soal aktivitas di Flow",
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
-static func _run_dir() -> String:
-	var d := OS.get_environment("XDG_RUNTIME_DIR")
-	return d if d != "" else "/tmp"
-
-var tg_in_file := _run_dir().path_join("waifu_tg_in.txt")
-var tg_out_file := _run_dir().path_join("waifu_tg_out.txt")
-var dc_in_file := _run_dir().path_join("waifu_dc_in.txt")
-var dc_out_file := _run_dir().path_join("waifu_dc_out.json")
+var remote := RemoteBridge.new()
 
 const MAX_TOOL_STEPS := 8
 
@@ -40,12 +34,6 @@ var angle_idx := 0
 var last_ai_ms := 0
 var _obs_vision_tick := 0
 var _last_obs_app := ""
-var _tg_poll_t := 0.0
-var _tg_pending := false
-var _dc_pending := false
-var _tg_req_id := ""
-var _dc_req_id := ""
-var _tg_img_path := ""
 var _next_tg_auto_ms := 0
 var _rx_kind: RegEx
 var _rx_vision: RegEx
@@ -96,10 +84,9 @@ func ask(prompt: String) -> void:
 	var want_vision := _wants_vision(prompt)
 	observer.snapshot_async(func(ctx: String):
 		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
-		if _tg_img_path != "":
-			var p := _tg_img_path
-			_tg_img_path = ""
-			llm.ask_with_image(full_p, p, "none")
+		var tg_img := remote.take_tg_image()
+		if tg_img != "":
+			llm.ask_with_image(full_p, tg_img, "none")
 		elif want_vision:
 			_ask_with_screenshot(full_p)
 		elif _needs_job_plan(prompt):
@@ -133,11 +120,7 @@ func _reset_turn_state(prompt: String) -> void:
 	memory.ignored_count = 0
 
 func _build_tone_note(prompt: String) -> String:
-	var note: String = sys_mon.try_parse_timer(prompt)
-	if _tg_pending:
-		note += " | Channel=TELEGRAM (user sedang jauh dari laptop & chat dari HP, bukan duduk langsung di depan layar)"
-	elif _dc_pending:
-		note += " | Channel=DISCORD_VC (user sedang voice call langsung denganmu di Discord dari HP; jawab singkat & akrab seperti teleponan; jika user menyuruhmu keluar VC/tutup telepon, wajib sertakan | CMD: dc:leave)"
+	var note: String = sys_mon.try_parse_timer(prompt) + remote.channel_note()
 	if _classify_user_tone(prompt) == "kind":
 		memory.update_bot_state(6, "happy")
 		avatar.set_mood("happy")
@@ -161,76 +144,11 @@ func _needs_job_plan(prompt: String) -> bool:
 		_rx_complex.compile("(?i)\\b(analis[ai]|banding(?:in|kan)|compare|audit|investigasi|riset|research|debug|review|repo|codebase|semua\\s+file|cari\\s+tau\\s+detail)\\b")
 	return _rx_complex.search(prompt) != null
 
-func _parse_ipc_payload(raw: String) -> Array:
-	if raw.begins_with("{"):
-		var parsed = JSON.parse_string(raw)
-		if typeof(parsed) == TYPE_DICTIONARY and parsed.has("prompt"):
-			var raw_id = parsed.get("id", "")
-			var raw_prompt = parsed.get("prompt", "")
-			var rid := str(raw_id) if typeof(raw_id) == TYPE_STRING else ""
-			var rp := str(raw_prompt).strip_edges() if typeof(raw_prompt) == TYPE_STRING else ""
-			return [rid, rp]
-	return ["", raw]
-
 func poll_telegram(delta: float) -> void:
-	_tg_poll_t += delta
-	if _tg_poll_t < 0.35 or busy:
-		return
-	_tg_poll_t = 0.0
-	if FileAccess.file_exists(dc_in_file):
-		var df := FileAccess.open(dc_in_file, FileAccess.READ)
-		if df != null:
-			var raw_dc := df.get_as_text().strip_edges()
-			df.close()
-			DirAccess.remove_absolute(dc_in_file)
-			var parsed_dc := _parse_ipc_payload(raw_dc)
-			var dp: String = parsed_dc[1]
-			if dp != "":
-				_dc_req_id = parsed_dc[0]
-				_dc_pending = true
-				ask(dp)
-				return
-	if not FileAccess.file_exists(tg_in_file):
-		return
-	var f := FileAccess.open(tg_in_file, FileAccess.READ)
-	if f == null:
-		return
-	var raw_tg := f.get_as_text().strip_edges()
-	f.close()
-	DirAccess.remove_absolute(tg_in_file)
-	var parsed_tg := _parse_ipc_payload(raw_tg)
-	var prompt: String = parsed_tg[1]
-	if prompt != "":
-		_tg_req_id = parsed_tg[0]
-		_tg_img_path = ""
-		if prompt.begins_with("[IMG:"):
-			var end_idx := prompt.find("]")
-			if end_idx != -1:
-				_tg_img_path = prompt.substr(5, end_idx - 5).strip_edges()
-				prompt = prompt.substr(end_idx + 1).strip_edges()
-		_tg_pending = true
-		ask(prompt)
-
-# ponytail: file IPC assumes single local user; atomic tmp->rename + req id prevent partial/stale reads
-func _write_atomic(path: String, content: String) -> void:
-	var tmp := path + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f:
-		f.store_string(content)
-		f.close()
-		DirAccess.rename_absolute(tmp, path)
+	remote.poll(delta, busy, ask)
 
 func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc := false) -> void:
-	if _tg_pending:
-		_tg_pending = false
-		var tid := _tg_req_id
-		_tg_req_id = ""
-		_write_atomic(tg_out_file, JSON.stringify({"id": tid, "display": display}))
-	if _dc_pending:
-		_dc_pending = false
-		var did := _dc_req_id
-		_dc_req_id = ""
-		_write_atomic(dc_out_file, JSON.stringify({"id": did, "display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
+	remote.reply(display, tts_text, mood, leave_vc)
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
@@ -248,9 +166,10 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
 	var now_ms := Time.get_ticks_msec()
+	var has_tg := OS.get_environment("TELEGRAM_BOT_TOKEN").strip_edges() != ""
 	if _next_tg_auto_ms == 0:
 		_next_tg_auto_ms = now_ms + randi_range(300000, 720000)  # first random ping 5-12m after start
-	elif now_ms >= _next_tg_auto_ms:
+	elif has_tg and now_ms >= _next_tg_auto_ms:
 		_next_tg_auto_ms = now_ms + randi_range(720000, 1500000)  # next random ping 12-25m
 		var tg_acts := [
 			"tiba-tiba kangen & kirim selfie lucu ke Telegram user pakai | CMD: %s/observe.sh --tg-selfie \"<caption singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
@@ -264,7 +183,8 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	var want_vision := (_obs_vision_tick % 3 == 0) or (cur_app != "" and cur_app != _last_obs_app)
 	_last_obs_app = cur_app
 	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
-	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all/--tg-selfie/--tg-vn/--tg-msg, notify-send, pactl, pose:, outfit:, free -h/df -h/uptime). NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle]
+	var tg_hint := "/--tg-selfie/--tg-vn/--tg-msg" if has_tg else ""
+	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all%s, notify-send, pose:). NEVER re-run a song that is already playing, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
 	if want_vision:
 		busy = true
 		last_ai_ms = Time.get_ticks_msec()
@@ -307,7 +227,7 @@ func on_llm_reply(res: Dictionary) -> void:
 		avatar.release_pose_loop()
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
-	var was_remote := _dc_pending or _tg_pending or cmd.contains("--tg-vn")
+	var was_remote := remote.is_remote() or cmd.contains("--tg-vn")
 	var defer_remote := run_in_bg and _needs_explanation(cmd)
 	bubble_ui.show(display, 8.0)
 	if not defer_remote:
@@ -352,8 +272,7 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 			var args := PackedStringArray(["--summon-window"])
 			if summon_kw != "":
 				args.append(summon_kw)
-			var out := []
-			OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), args, out)
+			Executor.observe(args)
 			if is_yt:
 				call_deferred("_emit_music_dance")
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
@@ -390,7 +309,7 @@ func _capture_selfie_and_send(cmd: String) -> void:
 		var bg := Image.create_empty(fg.get_width(), fg.get_height(), false, Image.FORMAT_RGBA8)
 		bg.fill(palette[randi() % palette.size()])
 		bg.blend_rect(fg, Rect2i(Vector2i.ZERO, fg.get_size()), Vector2i.ZERO)
-		bg.save_png(_run_dir().path_join("waifu_tg_selfie.png"))
+		bg.save_png(Executor.run_dir().path_join("waifu_tg_selfie.png"))
 	WorkerThreadPool.add_task(func():
 		var r := Executor.run(cmd)
 		AppLogger.write("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
@@ -401,8 +320,7 @@ func _capture_selfie_and_send(cmd: String) -> void:
 func _ask_with_screenshot(full_p: String) -> void:
 	var shot_path := ProjectSettings.globalize_path("user://waifu_screen.png")
 	WorkerThreadPool.add_task(func():
-		var out := []
-		var code := OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--screenshot", shot_path]), out)
+		var code := Executor.observe(PackedStringArray(["--screenshot", shot_path]))
 		var ok := code == 0 and FileAccess.file_exists(shot_path)
 		Callable(self, "_on_screenshot_ready").call_deferred(full_p, shot_path if ok else "")
 	)
@@ -420,8 +338,7 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 		OS.delay_msec(1350)
 		Executor.run_async(bg_cmd)
 		OS.delay_msec(500)
-		var out := []
-		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--summon-window"]), out)
+		Executor.observe(PackedStringArray(["--summon-window"]))
 	)
 
 func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false) -> void:

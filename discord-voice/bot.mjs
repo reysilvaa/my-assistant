@@ -20,11 +20,11 @@ const ALLOWED_USER = (process.env.DISCORD_USER_ID || "").trim();
 const TARGET_VC = (process.env.DISCORD_VOICE_CHANNEL_ID || "").trim();
 if (!TOKEN || !ALLOWED_USER) process.exit(0);
 
-const RUN_DIR = process.env.XDG_RUNTIME_DIR || "/tmp";
+const RUN_DIR = process.env.XDG_RUNTIME_DIR || process.env.TEMP || "/tmp";
 const DC_IN = `${RUN_DIR}/waifu_dc_in.txt`;
 const DC_OUT = `${RUN_DIR}/waifu_dc_out.json`;
 const HOME = os.homedir();
-const WHISPER_BIN = `${HOME}/.local/bin/whisper-cli`;
+const WHISPER_BIN = process.platform === "win32" ? `${HOME}/.local/bin/whisper-cli.exe` : `${HOME}/.local/bin/whisper-cli`;
 const WHISPER_MODEL = `${HOME}/.local/share/whisper.cpp/models/ggml-base.bin`;
 const TTS_URL = "http://127.0.0.1:5055/tts";
 
@@ -115,10 +115,17 @@ async function handleSpeech(pcmBuf) {
       "-y", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", pcmPath,
       "-ar", "16000", "-ac", "1", wavPath,
     ]);
-    const { stdout } = await execFileAsync(WHISPER_BIN, [
-      "-m", WHISPER_MODEL, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1",
-      "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wavPath,
-    ]);
+    let stdout = "";
+    if (process.platform === "win32" && !fs.existsSync(WHISPER_BIN)) {
+      const pipxPy = `${HOME}/.local/share/pipx/venvs/piper-tts/Scripts/python.exe`;
+      const py = fs.existsSync(pipxPy) ? pipxPy : "python";
+      ({ stdout } = await execFileAsync(py, [new URL("../godot/scripts/audio/win_stt.py", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), wavPath]));
+    } else {
+      ({ stdout } = await execFileAsync(WHISPER_BIN, [
+        "-m", WHISPER_MODEL, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1",
+        "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wavPath,
+      ]));
+    }
     const txt = stdout.trim();
     if (!txt || txt.includes("[BLANK_AUDIO]") || txt.length < 3 || /^(Bahasa\s+)?Indonesia,?\s*日本語$/i.test(txt)) return;
     const reply = await askChelsea(txt);

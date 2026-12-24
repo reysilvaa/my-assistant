@@ -20,14 +20,14 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"sway":
 			var sw := sin(tt * 2.4) * k
 			st["hip_roll"] = sw * 0.065; st["c_roll"] = sw * 0.055; st["h_tilt"] = sw * 0.11
-			st["ry"] = absf(sin(tt * 3.4)) * 0.006 * k; st["ryaw"] = sin(tt * 1.7) * 0.055 * k
+			st["ry"] = -absf(sin(tt * 2.4)) * 0.008 * k; st["ryaw"] = sin(tt * 1.7) * 0.055 * k
 		"bounce", "excited":
 			var b := absf(sin(tt * 5.6)) * k
-			st["c_pitch"] = -0.03 + b * 0.04; st["ry"] = b * 0.022; st["h_tilt"] = sin(tt * 2.8) * 0.08 * k
+			st["c_pitch"] = -0.02 + b * 0.04; st["ry"] = -b * 0.028; st["h_tilt"] = sin(tt * 2.8) * 0.08 * k
 		"dance":
 			var b1 := sin(tt * 3.2) * k; var b2 := sin(tt * 6.4) * k
 			st["hip_roll"] = b1 * 0.11; st["hip_yaw"] = b1 * 0.14; st["c_roll"] = -b1 * 0.07
-			st["h_tilt"] = b1 * 0.16; st["rx"] = b1 * 0.055; st["ry"] = absf(b2) * 0.028; st["ryaw"] = b1 * 0.18
+			st["h_tilt"] = b1 * 0.16; st["rx"] = b1 * 0.045; st["ry"] = -absf(b2) * 0.026; st["ryaw"] = b1 * 0.16
 		"jump":
 			var jp := maxf(0.0, sin(tt * 7.8)) * k
 			st["c_pitch"] = -0.05 * k; st["ry"] = jp * 0.055; st["ryaw"] = sin(tt * 3.9) * 0.08 * k
@@ -46,7 +46,7 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			st["c_pitch"] = 0.05; st["h_pitch"] = -0.05; st["rz"] = 0.72; st["ry"] = -0.15; st["ryaw"] = 0.06
 		"walk":
 			var w := sin(tt * 8.5) * k
-			st["hip_roll"] = w * 0.05; st["c_pitch"] = 0.03; st["ry"] = absf(w) * 0.014
+			st["hip_roll"] = w * 0.05; st["c_pitch"] = 0.03; st["ry"] = -absf(w) * 0.012
 		"tickle":
 			var sq := sin(tt * 11.0) * k
 			st["hip_roll"] = sq * 0.09; st["c_roll"] = -sq * 0.08; st["h_tilt"] = sq * 0.14

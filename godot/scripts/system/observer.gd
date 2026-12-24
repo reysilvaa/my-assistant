@@ -12,6 +12,7 @@ var recent_flow: Array[String] = []
 var last_active_label := ""
 var active_since_sec := 0
 var idle_ticks := 0
+var _last_alert_ms := 0
 var _last_snap := ""
 var _last_snap_ms := 0
 
@@ -96,7 +97,8 @@ func tick(delta: float, active: bool, on_context: Callable) -> void:
 	var cur_moved: bool = cur_info["moved"]
 	WorkerThreadPool.add_task(func():
 		var out := []
-		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(), out)
+		if Executor.observe(PackedStringArray(), out) == -1:
+			return
 		var base_ctx := ("".join(out)).strip_edges()
 		if base_ctx != "":
 			call_deferred("_finish_tick", base_ctx, cur_text, cur_moved, on_context)
@@ -112,8 +114,18 @@ func _finish_tick(base_ctx: String, cur_text: String, cur_moved: bool, on_contex
 			vibe = " || Status: user diam/bengong ~%ds" % int(idle_ticks * interval)
 	else:
 		idle_ticks = 0
-	var full_ctx := "%s || Kursor: %s%s%s" % [base_ctx, cur_text, (" || " + flow) if flow != "" else "", vibe]
-	if cur_moved or typing_active or base_ctx != last_context or idle_ticks == 3:
+	var alert := ""
+	var low_ctx := base_ctx.to_lower()
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_alert_ms > 60000:
+		if low_ctx.contains("build failed") or low_ctx.contains("compilation failed") or low_ctx.contains("traceback") or low_ctx.contains("panic:") or low_ctx.contains("fatal error"):
+			alert = " || Alert: terdeteksi error/crash di layar, tawarkan bantuan singkat"
+			_last_alert_ms = now_ms
+		elif low_ctx.contains("build succeeded") or low_ctx.contains("build complete"):
+			alert = " || Alert: build selesai sukses"
+			_last_alert_ms = now_ms
+	var full_ctx := "%s || Kursor: %s%s%s%s" % [base_ctx, cur_text, (" || " + flow) if flow != "" else "", vibe, alert]
+	if cur_moved or typing_active or base_ctx != last_context or idle_ticks == 3 or alert != "":
 		if idle_ticks == 3:
 			idle_ticks = 0
 		last_context = base_ctx
@@ -127,7 +139,9 @@ func snapshot_async(on_done: Callable) -> void:
 		return
 	WorkerThreadPool.add_task(func():
 		var out := []
-		OS.execute(ProjectSettings.globalize_path("res://scripts/system/observe.sh"), PackedStringArray(["--snapshot"]), out)
+		if Executor.observe(PackedStringArray(["--snapshot"]), out) == -1:
+			call_deferred("_finish_snapshot", "", on_done)
+			return
 		var snap := ("".join(out)).strip_edges()
 		call_deferred("_finish_snapshot", snap, on_done)
 	)

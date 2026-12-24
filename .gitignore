@@ -1,10 +1,13 @@
 .env
 log.txt
+app.log
 memory.json
+model_stats.json
 godot/.godot/
 .lean-ctx-*
 __pycache__/
 *.pyc
 godot/scripts/system/sysd
+godot/scripts/system/sysd.exe
 *.zip
 discord-voice/node_modules/

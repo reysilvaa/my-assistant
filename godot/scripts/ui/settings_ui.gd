@@ -71,6 +71,36 @@ func build(
 	vol.value_changed.connect(on_volume)
 	vbox.add_child(vol)
 
+	var lbl_voice := Label.new()
+	lbl_voice.text = "Suara (restart)"
+	lbl_voice.add_theme_color_override("font_color", ink)
+	vbox.add_child(lbl_voice)
+
+	var voice_opt := OptionButton.new()
+	var voices := [["Metan (default)", "0"], ["Zundamon Sweet", "1"], ["Tsumugi Normal", "8"]]
+	var cur_voice := _read_env("VOICEVOX_STYLE", "0")
+	for i in voices.size():
+		voice_opt.add_item(voices[i][0])
+		if voices[i][1] == cur_voice:
+			voice_opt.selected = i
+	voice_opt.item_selected.connect(func(idx: int):
+		_save_env("VOICEVOX_STYLE", voices[idx][1])
+	)
+	vbox.add_child(voice_opt)
+
+	var lbl_br := Label.new()
+	lbl_br.text = "Browser EXE (opsional)"
+	lbl_br.add_theme_color_override("font_color", ink)
+	vbox.add_child(lbl_br)
+
+	var br_edit := LineEdit.new()
+	br_edit.placeholder_text = "Auto (default OS browser)"
+	br_edit.text = _read_env("WAIFU_BROWSER", "")
+	br_edit.text_submitted.connect(func(t: String):
+		_save_env("WAIFU_BROWSER", t.strip_edges())
+	)
+	vbox.add_child(br_edit)
+
 	var dance_btn := Button.new()
 	dance_btn.text = "Joget / Dance"
 	dance_btn.pressed.connect(func():
@@ -89,3 +119,32 @@ func build(
 	close_btn.text = "Tutup"
 	close_btn.pressed.connect(on_toggle)
 	vbox.add_child(close_btn)
+
+static func _env_path() -> String:
+	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir().path_join(".env")
+
+static func _read_env(key: String, fallback: String) -> String:
+	var p := _env_path()
+	if not FileAccess.file_exists(p):
+		return fallback
+	for line in FileAccess.get_file_as_string(p).split("\n"):
+		var t := line.strip_edges()
+		if t.begins_with(key + "="):
+			return t.substr(key.length() + 1).strip_edges()
+	return fallback
+
+static func _save_env(key: String, value: String) -> void:
+	var p := _env_path()
+	var lines: PackedStringArray = FileAccess.get_file_as_string(p).split("\n") if FileAccess.file_exists(p) else PackedStringArray()
+	var found := false
+	for i in lines.size():
+		if lines[i].strip_edges().begins_with(key + "="):
+			lines[i] = key + "=" + value
+			found = true
+			break
+	if not found:
+		lines.append(key + "=" + value)
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	if f:
+		f.store_string("\n".join(lines).strip_edges() + "\n")
+		f.close()

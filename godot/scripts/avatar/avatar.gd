@@ -2,6 +2,8 @@ class_name AvatarController
 extends RefCounted
 
 const AvatarPoses := preload("res://scripts/avatar/avatar_poses.gd")
+const AvatarRig := preload("res://scripts/avatar/avatar_rig.gd")
+const DancePoses := preload("res://scripts/avatar/poses/dances.gd")
 const AvatarFace := preload("res://scripts/avatar/avatar_face.gd")
 const _FINGER_NAMES := ["Index", "Middle", "Ring", "Little", "Thumb"]
 
@@ -67,46 +69,16 @@ func _pick_action(talking: bool) -> void:
 	elif active_mood == "sad":
 		pool = ["body=bow,arms=front", "body=close,arms=glass,head=down", "idle"]
 	elif talking:
-		pool = ["arms=front,head=nod", "la=front,ra=wide,head=tilt_r", "arms=hip,body=lean_back", "la=down,ra=point,head=tilt_r", "arms=fist_up,body=bounce", "body=weight_r,la=down,ra=wave,hr=open,head=tilt_r", "la=down,ra=salute"]
+		pool = DancePoses.TALK_POOL
 	elif music_playing:
-		match music_vibe:
-			"hype":
-				pool = [
-					"body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open,speed=1.45,amp=1.3,eyes=joy,mouth=grin",
-					"body=jump,legs=hop,arms=fist_up,speed=1.4,amp=1.25,eyes=joy,mouth=open",
-					"body=dance,legs=step,hips=wiggle,arms=wave,hand=open,speed=1.45,amp=1.2,eyes=wink_l,mouth=grin",
-				]
-			"rock":
-				pool = [
-					"body=bounce,legs=step,la=hip,ra=fist_up,hr=rock,head=nod,speed=1.3,amp=1.2,mouth=grin",
-					"body=dance,arms=wide,hand=rock,head=nod,speed=1.25,amp=1.15,eyes=squint,mouth=grin",
-					"body=bounce,hips=twist_l,arms=fist_up,hand=rock,head=nod,speed=1.35,mouth=open",
-				]
-			"sad":
-				pool = [
-					"body=sway,arms=heart,head=tilt_l,speed=0.55,amp=0.6,eyes=close,mouth=smile,brows=sad",
-					"body=sway,arms=front,head=down,speed=0.5,amp=0.55,eyes=close,brows=sad",
-					"body=sigh,la=heart,ra=down,head=tilt_r,speed=0.55,amp=0.6,eyes=squint",
-				]
-			"chill":
-				pool = [
-					"body=sway,arms=front,head=nod,speed=0.72,amp=0.75,eyes=squint,mouth=smile",
-					"body=float,legs=hover,arms=wide,head=tilt_r,speed=0.7,amp=0.75,eyes=close,mouth=smile",
-					"body=sit,legs=swing,la=chin,ra=front,head=nod,speed=0.75,amp=0.7,mouth=smile",
-				]
-			_:
-				pool = [
-					"body=dance,legs=step,la=wave,ra=up,hl=peace,hr=open,speed=1.05,eyes=joy,mouth=smile",
-					"body=sway,hips=sway,la=hip,ra=wave,hr=peace,head=tilt_r,speed=1.0,eyes=wink_l,mouth=smile",
-					"body=bounce,legs=hop,arms=up,hand=open,speed=1.05,eyes=joy,mouth=grin",
-				]
+		pool = DancePoses.pool_for(music_vibe)
 	else:
-		pool = ["idle", "idle", "body=sway", "head=tilt_r", "body=float,legs=hover,arms=wide", "arms=stretch,body=lean_back", "body=sit,legs=swing,arms=front", "head=droop", "body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", "body=peek,la=glass,ra=down", "body=close,arms=glass,hand=open,head=curious", "body=walk,legs=walk,arms=down"]
+		pool = DancePoses.IDLE_POOL
 
-	var pick_idx := rng.randi() % pool.size()
-	var next_act := pool[pick_idx]
-	if next_act == action_name and next_act != "idle" and pool.size() > 1:
-		next_act = pool[(pick_idx + 1) % pool.size()]
+	var bag_key := "mood_" + active_mood if (not talking and not music_playing and active_mood in ["angry", "sad"]) else ("talk" if talking else ("dance_" + music_vibe if music_playing else "idle"))
+	var next_act := DancePoses.next_fair(bag_key, pool, rng)
+	if music_playing and rng.randf() < 0.45 and not next_act.contains("mir="):
+		next_act += ",mir=1"
 	action_name = next_act
 	walk_dir = 0.0
 	if action_name.contains("body=walk"):
@@ -238,8 +210,8 @@ func frame_camera(cam: Camera3D) -> void:
 			base_x = root.position.x
 			base_y = root.position.y
 		var center := aabb.get_center()
-		var dist := aabb.size.y * 2.55
-		var focus_y := aabb.position.y + aabb.size.y * 0.58
+		var dist := aabb.size.y * 3.2
+		var focus_y := aabb.position.y + aabb.size.y * 0.62
 		var cx := center.x - root.position.x + base_x
 		var cy := focus_y - root.position.y + base_y
 		var cz := center.z - root.position.z
@@ -446,115 +418,16 @@ func _find_rig(node: Node) -> void:
 func _cache_bone_rests() -> void:
 	if skeleton == null:
 		return
-	for bname in [
-		"Hips", "UpperChest", "Spine", "Neck",
-		"LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm",
-		"LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand",
-		"LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg",
-		"LeftFoot", "RightFoot",
-	]:
-		var idx := skeleton.find_bone(bname)
-		if idx != -1:
-			bone_ids[bname] = idx
-	finger_groups = {
-		"L": {"Index": [], "Middle": [], "Ring": [], "Little": [], "Thumb": []},
-		"R": {"Index": [], "Middle": [], "Ring": [], "Little": [], "Thumb": []},
-	}
-	for i in skeleton.get_bone_count():
-		bone_rest[i] = skeleton.get_bone_pose_rotation(i)
-		bone_inv_rest[i] = skeleton.get_bone_global_rest(i).basis.inverse()
-		var n := skeleton.get_bone_name(i)
-		for side in [["L", "Left"], ["R", "Right"]]:
-			if n.begins_with(side[1]):
-				for fname in ["Index", "Middle", "Ring", "Little", "Thumb"]:
-					if n.contains(fname):
-						finger_groups[side[0]][fname].append(i)
-						break
+	finger_groups = AvatarRig.cache_bones(skeleton, bone_ids, bone_rest, bone_inv_rest)
 
 func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weight: float) -> void:
-	var prefix := "Left" if side_key == "L" else "Right"
-	var down: float = p[0] + wb
-	var fwd: float = p[1] + wa
-	var twist: float = p[2]
-	var elbow: float = maxf(0.15, p[3] + wa * 1.2)
-	var wrist: float = p[4] + wb * 1.5
-	var shape_name: String = p[5]
-
-	if bone_ids.has(prefix + "Shoulder"):
-		var sh_idx: int = bone_ids[prefix + "Shoulder"]
-		var inv: Basis = bone_inv_rest[sh_idx]
-		var sh_off: float = float(_pose_st["sh_l" if side_key == "L" else "sh_r"])
-		var sh_lift := clampf((0.7 - down) * 0.22 + sh_off, -0.15, 0.38)
-		var q_sh: Quaternion = bone_rest[sh_idx] * Quaternion((inv * Vector3.BACK).normalized(), s * sh_lift)
-		skeleton.set_bone_pose_rotation(sh_idx, skeleton.get_bone_pose_rotation(sh_idx).slerp(q_sh, weight))
-
-	if bone_ids.has(prefix + "UpperArm"):
-		var u_idx: int = bone_ids[prefix + "UpperArm"]
-		var inv: Basis = bone_inv_rest[u_idx]
-		var q_u: Quaternion = bone_rest[u_idx] \
-			* Quaternion((inv * Vector3.BACK).normalized(), -s * down) \
-			* Quaternion((inv * Vector3.UP).normalized(), -s * fwd) \
-			* Quaternion((inv * Vector3.RIGHT).normalized(), -twist)
-		skeleton.set_bone_pose_rotation(u_idx, skeleton.get_bone_pose_rotation(u_idx).slerp(q_u, weight))
-
-	if bone_ids.has(prefix + "LowerArm"):
-		var l_idx: int = bone_ids[prefix + "LowerArm"]
-		var inv: Basis = bone_inv_rest[l_idx]
-		var q_l: Quaternion = bone_rest[l_idx] * Quaternion((inv * Vector3.UP).normalized(), -s * elbow)
-		skeleton.set_bone_pose_rotation(l_idx, skeleton.get_bone_pose_rotation(l_idx).slerp(q_l, weight))
-
-	if bone_ids.has(prefix + "Hand"):
-		var h_idx: int = bone_ids[prefix + "Hand"]
-		var inv: Basis = bone_inv_rest[h_idx]
-		var w_twist: float = float(p[6]) if p.size() > 6 else 0.0
-		var w_dev: float = float(p[7]) if p.size() > 7 else 0.0
-		var q_h: Quaternion = bone_rest[h_idx] \
-			* Quaternion((inv * Vector3.BACK).normalized(), -s * wrist) \
-			* Quaternion((inv * Vector3.UP).normalized(), -s * (wa + w_dev)) \
-			* Quaternion((inv * Vector3.RIGHT).normalized(), -w_twist)
-		skeleton.set_bone_pose_rotation(h_idx, skeleton.get_bone_pose_rotation(h_idx).slerp(q_h, weight))
-
-	# Per-finger hand shapes — skip once settled so we don't slerp 30 finger bones every frame
-	if _last_hand_shape[side_key] != shape_name:
-		_last_hand_shape[side_key] = shape_name
-		_hand_settle[side_key] = 14
-	if _hand_settle[side_key] > 0:
-		_hand_settle[side_key] -= 1
-		var curls: Array = AvatarPoses.Fingers.resolve(shape_name)
-		for fi in _FINGER_NAMES.size():
-			var c: float = curls[fi]
-			var axis := Vector3.UP if fi == 4 else Vector3.BACK
-			var scale := 0.55 if fi == 4 else 1.0
-			for b_idx in finger_groups[side_key][_FINGER_NAMES[fi]]:
-				var inv: Basis = bone_inv_rest[b_idx]
-				var q_f: Quaternion = bone_rest[b_idx] * Quaternion((inv * axis).normalized(), -s * c * scale)
-				skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, weight))
+	AvatarRig.pose_arm(skeleton, bone_ids, bone_rest, bone_inv_rest, finger_groups, _pose_st, _last_hand_shape, _hand_settle, side_key, s, p, wa, wb, weight)
 
 func _pose_legs(p: Array, weight: float) -> void:
-	var lr: float = float(p[6]) if p.size() > 6 else 0.0
-	var rr: float = float(p[7]) if p.size() > 7 else 0.0
-	var ly: float = float(p[8]) if p.size() > 8 else 0.0
-	var ry: float = float(p[9]) if p.size() > 9 else 0.0
-	_look_bone("LeftUpperLeg", ly, p[0], lr, weight)
-	_look_bone("RightUpperLeg", ry, p[1], rr, weight)
-	_look_bone("LeftLowerLeg", 0.0, p[2], 0.0, weight)
-	_look_bone("RightLowerLeg", 0.0, p[3], 0.0, weight)
-	var lfr: float = float(p[10]) if p.size() > 10 else (-lr * 0.5)
-	var rfr: float = float(p[11]) if p.size() > 11 else (-rr * 0.5)
-	var lfy: float = float(p[12]) if p.size() > 12 else (ly * 0.4)
-	var rfy: float = float(p[13]) if p.size() > 13 else (ry * 0.4)
-	_look_bone("LeftFoot", lfy, p[4], lfr, weight)
-	_look_bone("RightFoot", rfy, p[5], rfr, weight)
+	AvatarRig.pose_legs(skeleton, bone_ids, bone_rest, bone_inv_rest, p, weight)
 
 func _look_bone(bname: String, yaw: float, pitch: float, roll: float, weight := 1.0) -> void:
-	if skeleton == null or not bone_ids.has(bname):
-		return
-	_look_bone_idx(bone_ids[bname], yaw, pitch, roll, weight)
+	AvatarRig.look_bone(skeleton, bone_ids, bone_rest, bone_inv_rest, bname, yaw, pitch, roll, weight)
 
 func _look_bone_idx(idx: int, yaw: float, pitch: float, roll: float, weight := 1.0) -> void:
-	var inv: Basis = bone_inv_rest[idx]
-	var q_yaw := Quaternion((inv * Vector3.UP).normalized(), yaw)
-	var q_pitch := Quaternion((inv * Vector3.RIGHT).normalized(), pitch)
-	var q_roll := Quaternion((inv * Vector3.BACK).normalized(), roll)
-	var target_q: Quaternion = bone_rest[idx] * q_yaw * q_pitch * q_roll
-	skeleton.set_bone_pose_rotation(idx, skeleton.get_bone_pose_rotation(idx).slerp(target_q, weight))
+	AvatarRig.look_bone_idx(skeleton, bone_rest, bone_inv_rest, idx, yaw, pitch, roll, weight)

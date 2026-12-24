@@ -1,0 +1,32 @@
+name: Test
+
+on:
+  push:
+    branches: [main, master, windows-beta]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build sysd
+        working-directory: godot/scripts/sysd
+        run: go build ./cmd/sysd
+      - name: Check Discord bot syntax
+        run: node --check discord-voice/bot.mjs
+      - name: Check Python scripts syntax
+        run: python -m py_compile godot/scripts/audio/piper_daemon.py godot/scripts/audio/prosody.py godot/scripts/audio/win_rec.py godot/scripts/audio/win_stt.py

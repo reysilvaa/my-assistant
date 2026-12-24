@@ -118,9 +118,13 @@ func update_passthrough(win_size: Vector2, is_settings_open := false) -> void:
 		Vector2(w * 0.28, head_top), Vector2(w * 0.70, head_top),
 		Vector2(w - bw, bh)
 	])
+	if OS.get_name() == "Windows":
+		return
 	DisplayServer.window_set_mouse_passthrough(poly)
 
 func apply_wm_hints() -> void:
+	if OS.get_name() == "Windows":
+		return
 	WorkerThreadPool.add_task(func():
 		OS.execute("bash", PackedStringArray(["-c", "sleep 0.4; wmctrl -r 'Desktop Waifu' -b add,skip_taskbar,skip_pager 2>/dev/null || true"]))
 	)

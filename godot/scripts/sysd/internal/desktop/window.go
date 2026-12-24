@@ -1,3 +1,5 @@
+//go:build !windows
+
 package desktop
 
 import (
@@ -209,16 +211,4 @@ func CloseWindows(query string) (string, int) {
 		return "No matching window", 0
 	}
 	return "Closed: " + strings.Join(closed, ", "), 0
-}
-
-func isProtectedTitle(tl string) bool {
-	if strings.Contains(tl, "antigravity") || strings.Contains(tl, "callin?") {
-		return true
-	}
-	for _, p := range []string{"xfce4-panel", "desktop", "datetimeconky", "cloudflare one client"} {
-		if strings.HasPrefix(tl, p) {
-			return true
-		}
-	}
-	return false
 }

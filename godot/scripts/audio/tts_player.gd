@@ -91,12 +91,10 @@ func set_duck(enabled: bool, sync := false) -> void:
 	_duck_seq += 1
 	var my_seq := _duck_seq
 	var flag := "--duck" if enabled else "--unduck"
-	var obs := ProjectSettings.globalize_path("res://scripts/system/observe.sh")
 	var exec_flag := func():
 		_duck_mtx.lock()
 		if sync or my_seq == _duck_seq:
-			var out := []
-			OS.execute(obs, PackedStringArray([flag]), out)
+			Executor.observe(PackedStringArray([flag]))
 		_duck_mtx.unlock()
 	if sync:
 		exec_flag.call()

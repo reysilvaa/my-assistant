@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -80,16 +81,59 @@ func PageTabs() []Tab {
 	return pages
 }
 
+func defaultWindowsBrowser() string {
+	out, err := exec.Command("powershell", "-NoProfile", "-Command",
+		`$p=(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoiceLatest\ProgId' -ErrorAction SilentlyContinue).ProgId; if(-not $p){ $p=(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId }; if($p){ $c=(Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$p\shell\open\command" -ErrorAction SilentlyContinue).'(default)'; if($c -match '^"([^"]+)"'){ $matches[1] } elseif($c -match '^(\S+)'){ $matches[1] } }`).Output()
+	if err != nil {
+		return ""
+	}
+	p := strings.TrimSpace(string(out))
+	if info, err := os.Stat(p); err == nil && !info.IsDir() {
+		return p
+	}
+	return ""
+}
+
 func EnsureCDP(ensureWS func(), moveToWS func()) error {
 	if CDPReady() {
 		return nil
 	}
 	ensureWS()
 	var bin string
-	for _, cand := range []string{"brave-browser", "brave", "google-chrome", "chromium"} {
-		if p, err := exec.LookPath(cand); err == nil {
-			bin = p
-			break
+	if envBin := strings.TrimSpace(os.Getenv("WAIFU_BROWSER")); envBin != "" {
+		if info, err := os.Stat(envBin); err == nil && !info.IsDir() {
+			bin = envBin
+		}
+	}
+	if bin == "" && runtime.GOOS == "windows" {
+		bin = defaultWindowsBrowser()
+	}
+	if bin == "" {
+		for _, cand := range []string{"brave-browser", "brave", "google-chrome", "chrome", "chromium", "msedge"} {
+			if p, err := exec.LookPath(cand); err == nil {
+				bin = p
+				break
+			}
+		}
+	}
+	if bin == "" && runtime.GOOS == "windows" {
+		localApp := os.Getenv("LOCALAPPDATA")
+		progFiles := os.Getenv("ProgramFiles")
+		progFiles86 := os.Getenv("ProgramFiles(x86)")
+		winCands := []string{
+			filepath.Join(progFiles, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+			filepath.Join(localApp, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+			filepath.Join(progFiles, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(progFiles86, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(localApp, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(progFiles86, "Microsoft", "Edge", "Application", "msedge.exe"),
+			filepath.Join(progFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+		}
+		for _, p := range winCands {
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				bin = p
+				break
+			}
 		}
 	}
 	if bin == "" {
