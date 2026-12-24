@@ -24,6 +24,21 @@ const BLOCKED_REGEX := [
 ]
 
 static var _blocked_rx: Array[RegEx] = []
+static var _rx_obs: RegEx
+static var _rx_brw: RegEx
+
+static func run_dir() -> String:
+	if OS.get_name() == "Windows":
+		var t := OS.get_environment("TEMP")
+		return t if t != "" else "C:/Windows/Temp"
+	var d := OS.get_environment("XDG_RUNTIME_DIR")
+	return d if d != "" else "/tmp"
+
+static func observe(args: PackedStringArray = PackedStringArray(), out: Array = []) -> int:
+	var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if OS.get_name() == "Windows" else "res://scripts/system/sysd")
+	if not FileAccess.file_exists(bin):
+		return -1
+	return OS.execute(bin, PackedStringArray(["observe"]) + args, out)
 
 static func is_dangerous(cmd: String) -> bool:
 	var clean := cmd.strip_edges()
@@ -39,13 +54,24 @@ static func is_dangerous(cmd: String) -> bool:
 			return true
 	return false
 
+static func _to_ps_cmd(cmd: String) -> String:
+	var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe")
+	if _rx_obs == null:
+		_rx_obs = RegEx.new()
+		_rx_obs.compile("(?:[^\\s\"']*[\\\\/])?observe\\.sh\\b")
+		_rx_brw = RegEx.new()
+		_rx_brw.compile("(?:[^\\s\"']*[\\\\/])?browse\\.sh\\b")
+	var ps_cmd := _rx_obs.sub(cmd, "& '" + sysd + "' observe", true)
+	ps_cmd = _rx_brw.sub(ps_cmd, "& '" + sysd + "' browse", true)
+	var scrub := "Remove-Item Env:RDHX_API_KEY,Env:RDHX_SANITIZED_API_KEY,Env:SANITATOR_API_KEY,Env:SANITATOR_HMAC_SECRET,Env:TELEGRAM_BOT_TOKEN,Env:DISCORD_BOT_TOKEN -ErrorAction SilentlyContinue; "
+	return scrub + ps_cmd
+
 static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
 	var out := []
 	if OS.get_name() == "Windows":
-		var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe")
-		var ps_cmd := cmd.replace("observe.sh", "& '" + sysd + "' observe").replace("browse.sh", "& '" + sysd + "' browse")
+		var ps_cmd := _to_ps_cmd(cmd)
 		var code := OS.execute("powershell", PackedStringArray(["-NoProfile", "-Command", ps_cmd]), out, true)
 		var text := ("".join(out)).strip_edges()
 		if text.length() > 2400:
@@ -67,5 +93,8 @@ static func run(cmd: String) -> Dictionary:
 static func run_async(cmd: String) -> bool:
 	if is_dangerous(cmd):
 		return false
+	if OS.get_name() == "Windows":
+		OS.create_process("powershell", PackedStringArray(["-NoProfile", "-WindowStyle", "Hidden", "-Command", _to_ps_cmd(cmd)]))
+		return true
 	OS.create_process("bash", PackedStringArray(["-c", _SCRUB_ENV + _PATH_PREFIX + cmd]))
 	return true

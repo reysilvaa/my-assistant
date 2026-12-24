@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,9 @@ import (
 )
 
 func runFile(name string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.TempDir(), name)
+	}
 	d := os.Getenv("XDG_RUNTIME_DIR")
 	if d == "" {
 		d = "/tmp"
@@ -288,12 +292,30 @@ func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 		return ""
 	}
 	home, _ := os.UserHomeDir()
-	out, err := exec.Command(
-		home+"/.local/bin/whisper-cli",
-		"-m", home+"/.local/share/whisper.cpp/models/ggml-base.bin",
-		"-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np",
-		"--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav,
-	).Output()
+	var out []byte
+	var err error
+	if runtime.GOOS == "windows" {
+		whisperBin := filepath.Join(home, ".local", "bin", "whisper-cli.exe")
+		modelPath := filepath.Join(home, ".local", "share", "whisper.cpp", "models", "ggml-base.bin")
+		if _, stErr := os.Stat(whisperBin); stErr == nil {
+			out, err = exec.Command(whisperBin, "-m", modelPath, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav).Output()
+		} else {
+			py := filepath.Join(home, ".local", "share", "pipx", "venvs", "piper-tts", "Scripts", "python.exe")
+			if _, pyErr := os.Stat(py); pyErr != nil {
+				py = "python"
+			}
+			exePath, _ := os.Executable()
+			sttScript := filepath.Join(filepath.Dir(exePath), "..", "audio", "win_stt.py")
+			out, err = exec.Command(py, sttScript, wav).Output()
+		}
+	} else {
+		out, err = exec.Command(
+			home+"/.local/bin/whisper-cli",
+			"-m", home+"/.local/share/whisper.cpp/models/ggml-base.bin",
+			"-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np",
+			"--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav,
+		).Output()
+	}
 	if err != nil {
 		return ""
 	}

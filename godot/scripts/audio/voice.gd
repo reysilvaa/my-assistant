@@ -5,17 +5,10 @@ const AppLogger := preload("res://scripts/core/logger.gd")
 
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
 
-static func _run_dir() -> String:
-	if OS.get_name() == "Windows":
-		var t := OS.get_environment("TEMP")
-		return t if t != "" else "C:/Windows/Temp"
-	var d := OS.get_environment("XDG_RUNTIME_DIR")
-	return d if d != "" else "/tmp"
-
-var ptt_trigger_file := _run_dir().path_join("waifu_ptt_trigger")
+var ptt_trigger_file := Executor.run_dir().path_join("waifu_ptt_trigger")
 var recording := false
 var rec_pid := -1
-var rec_wav := _run_dir().path_join("waifu_rec.wav")
+var rec_wav := Executor.run_dir().path_join("waifu_rec.wav")
 var _ptt_accum := 0.0
 
 func poll_ptt(delta: float, on_trigger: Callable) -> void:
@@ -51,7 +44,7 @@ func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed 
 	AppLogger.write("TTS", "req style=%d speed=%.2f mood=%s text=%s" % [style_id, speed, mood, tts_text.replace("\n", " ")])
 	var url := "%s?style=%d&speed=%.2f&mood=%s" % [DAEMON_URL, style_id, speed, mood.uri_encode()]
 	WorkerThreadPool.add_task(func():
-		var req_file := _run_dir().path_join("waifu_tts_req_%d.txt" % Time.get_ticks_usec())
+		var req_file := Executor.run_dir().path_join("waifu_tts_req_%d.txt" % Time.get_ticks_usec())
 		var f := FileAccess.open(req_file, FileAccess.WRITE)
 		if f:
 			f.store_string(tts_text)

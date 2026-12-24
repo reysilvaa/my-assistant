@@ -92,13 +92,9 @@ func tick(delta: float, can_poll_music: bool) -> void:
 		music_polling = true
 		WorkerThreadPool.add_task(func():
 			var out := []
-			var is_win := OS.get_name() == "Windows"
-			var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
-			if not FileAccess.file_exists(bin):
+			if Executor.observe(PackedStringArray(["--music"]), out) == -1:
 				call_deferred("_emit_music_state", false, "upbeat")
 				return
-			var args := PackedStringArray(["observe", "--music"]) if is_win else PackedStringArray(["--music"])
-			OS.execute(bin, args, out)
 			var raw := ("".join(out)).strip_edges()
 			var playing := raw.begins_with("1")
 			var vibe := raw.substr(2) if raw.begins_with("1|") and raw.length() > 2 else "upbeat"

@@ -1,3 +1,5 @@
+//go:build !windows
+
 package desktop
 
 import (
@@ -12,7 +14,12 @@ import (
 	"time"
 )
 
-const duckStateFile = "/tmp/waifu_duck_vols.json"
+func duckStatePath() string {
+	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" {
+		return d + "/waifu_duck_vols.json"
+	}
+	return os.TempDir() + "/waifu_duck_vols.json"
+}
 
 var (
 	duckMu    sync.Mutex
@@ -22,7 +29,7 @@ var (
 
 func loadSavedVols() map[string]string {
 	m := map[string]string{}
-	b, err := os.ReadFile(duckStateFile)
+	b, err := os.ReadFile(duckStatePath())
 	if err == nil {
 		_ = json.Unmarshal(b, &m)
 	}
@@ -30,14 +37,15 @@ func loadSavedVols() map[string]string {
 }
 
 func saveVols(m map[string]string) {
+	p := duckStatePath()
 	if len(m) == 0 {
-		_ = os.Remove(duckStateFile)
+		_ = os.Remove(p)
 		return
 	}
 	if b, err := json.Marshal(m); err == nil {
-		tmp := duckStateFile + ".tmp"
+		tmp := p + ".tmp"
 		if os.WriteFile(tmp, b, 0600) == nil {
-			_ = os.Rename(tmp, duckStateFile)
+			_ = os.Rename(tmp, p)
 		}
 	}
 }

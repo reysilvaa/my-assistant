@@ -1,3 +1,5 @@
+//go:build !windows
+
 package desktop
 
 import (
@@ -7,9 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
-
-	"sysd/internal/browser"
 )
 
 func Screenshot(outPath string) (string, int) {
@@ -66,88 +65,44 @@ func MusicPlaying() (string, int) {
 	return "0", 0
 }
 
-func detectMusicVibe() string {
-	var titles []string
-	for _, t := range browser.PageTabs() {
-		u := strings.ToLower(t.URL)
-		if strings.Contains(u, "youtube.com") || strings.Contains(u, "music.") || strings.Contains(u, "spotify") || strings.Contains(u, "soundcloud") {
-			titles = append(titles, strings.ToLower(t.Title))
-		}
-	}
-	if len(titles) == 0 {
-		if out, err := exec.Command("wmctrl", "-l").Output(); err == nil {
-			for _, l := range strings.Split(string(out), "\n") {
-				ll := strings.ToLower(l)
-				if strings.Contains(ll, "youtube") || strings.Contains(ll, "spotify") || strings.Contains(ll, "music") {
-					titles = append(titles, ll)
-				}
+func listWindowTitles() []string {
+	var out []string
+	if raw, err := exec.Command("wmctrl", "-l").Output(); err == nil {
+		for _, l := range strings.Split(string(raw), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				out = append(out, l)
 			}
 		}
 	}
-	hay := strings.Join(titles, " ")
-	for _, kw := range []string{"funkot", "jedag", "jedug", "dj ", "remix", "phonk", "edm", "hardstyle", "nightcore", "dubstep", "techno", "rave", "breakbeat", "bass boosted"} {
-		if strings.Contains(hay, kw) {
-			return "hype"
-		}
-	}
-	for _, kw := range []string{"nirvana", "rock", "metal", "punk", "grunge", "slipknot", "linkin park", "green day", "bmth", "foo fighters", "muse", "mcr", "guitar"} {
-		if strings.Contains(hay, kw) {
-			return "rock"
-		}
-	}
-	for _, kw := range []string{"sad", "galau", "sedih", "ballad", "acoustic", "akustik", "slowed", "reverb", "piano", "heartbreak", "lonely", "mellow", "melancholy"} {
-		if strings.Contains(hay, kw) {
-			return "sad"
-		}
-	}
-	for _, kw := range []string{"lofi", "lo-fi", "chill", "jazz", "study", "ambient", "cafe", "bossa", "relax", "city pop", "sleep"} {
-		if strings.Contains(hay, kw) {
-			return "chill"
-		}
-	}
-	return "upbeat"
+	return out
 }
 
-func Observe(snapshot bool) (string, int) {
-	var wid, act, pid, app string
+func collectObs(snapshot bool) obsData {
+	var d obsData
+	var wid, pid string
 	if w, err := exec.Command("xdotool", "getactivewindow").Output(); err == nil {
 		wid = strings.TrimSpace(string(w))
 	}
 	if wid != "" {
 		if a, err := exec.Command("xdotool", "getwindowname", wid).Output(); err == nil {
-			act = strings.TrimSpace(string(a))
+			d.act = strings.TrimSpace(string(a))
 		}
 		if p, err := exec.Command("xdotool", "getwindowpid", wid).Output(); err == nil {
 			pid = strings.TrimSpace(string(p))
 		}
 		if pid != "" {
 			if c, err := exec.Command("ps", "-p", pid, "-o", "comm=").Output(); err == nil {
-				app = strings.TrimSpace(string(c))
+				d.app = strings.TrimSpace(string(c))
 			}
 		}
 	}
-
-	var tabTitles []string
-	for i, t := range browser.PageTabs() {
-		if i >= 5 {
-			break
-		}
-		tt := t.Title
-		if len(tt) > 45 {
-			tt = tt[:45]
-		}
-		tabTitles = append(tabTitles, tt)
-	}
-	tabs := strings.Join(tabTitles, " ; ")
-
-	proj := ""
 	if pid != "" {
 		if cwd, err := os.Readlink("/proc/" + pid + "/cwd"); err == nil {
 			home, _ := os.UserHomeDir()
 			if cwd != "" && cwd != home && cwd != "/" {
 				brOut, _ := exec.Command("git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD").Output()
 				br := strings.TrimSpace(string(brOut))
-				proj = filepath.Base(cwd)
+				d.proj = filepath.Base(cwd)
 				if br != "" {
 					stOut, _ := exec.Command("git", "-C", cwd, "status", "--porcelain").Output()
 					dirty := 0
@@ -157,46 +112,22 @@ func Observe(snapshot bool) (string, int) {
 						}
 					}
 					if dirty > 0 {
-						proj += fmt.Sprintf("(%s,%dM)", br, dirty)
+						d.proj += fmt.Sprintf("(%s,%dM)", br, dirty)
 					} else {
-						proj += "(" + br + ")"
+						d.proj += "(" + br + ")"
 					}
 				}
 			}
 		}
 	}
-
 	if snapshot {
-		bat, st := readBattery()
-		ram := readRAM()
-		temp := readCPUTemp()
-		topProc := readTopProc()
-		t := time.Now().Format("15:04")
-		if app == "" {
-			app = "?"
-		}
-		if act == "" {
-			act = "Desktop"
-		}
-		if tabs == "" {
-			tabs = "none"
-		}
-		projSeg := ""
-		if proj != "" {
-			projSeg = " | Proj=" + proj
-		}
-		extra := ""
-		if temp != "" {
-			extra += " | Temp=" + temp
-		}
-		if topProc != "" {
-			extra += " | Top=" + topProc
-		}
-		return fmt.Sprintf("Time=%s | Bat=%s%%(%s) | RAM=%s%s | App=%s | Active=%s%s | BrowserTabs=%s", t, bat, st, ram, extra, app, act, projSeg, tabs), 0
+		d.bat, d.batSt = readBattery()
+		d.ram = readRAM()
+		d.temp = readCPUTemp()
+		d.topProc = readTopProc()
+		return d
 	}
-
 	cur := currentDesktop()
-	var winsList []string
 	if wOut, err := exec.Command("wmctrl", "-l").Output(); err == nil {
 		for _, line := range strings.Split(string(wOut), "\n") {
 			f := strings.Fields(line)
@@ -205,31 +136,15 @@ func Observe(snapshot bool) (string, int) {
 			}
 			title := strings.Join(f[3:], " ")
 			if !strings.Contains(strings.ToLower(title), "desktop waifu") {
-				winsList = append(winsList, title)
+				d.wins = append(d.wins, title)
 			}
 		}
 	}
-	if len(winsList) > 5 {
-		winsList = winsList[len(winsList)-5:]
+	if len(d.wins) > 5 {
+		d.wins = d.wins[len(d.wins)-5:]
 	}
-	wins := strings.Join(winsList, " | ")
-
-	typ, clicks := readInputActivity()
-	if app == "" {
-		app = "?"
-	}
-	if act == "" {
-		act = "Desktop"
-	}
-	projSeg := ""
-	if proj != "" {
-		projSeg = " | Proj=" + proj
-	}
-	tabSeg := ""
-	if tabs != "" {
-		tabSeg = " | BrowserTabs=" + tabs
-	}
-	return fmt.Sprintf("App=%s | Active=%s%s%s || Ketikan: %s, klik=%d || Open: %s", app, act, projSeg, tabSeg, typ, clicks, wins), 0
+	d.typ, d.clicks = readInputActivity()
+	return d
 }
 
 func readInputActivity() (string, int) {

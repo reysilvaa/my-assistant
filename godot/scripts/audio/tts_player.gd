@@ -91,16 +91,10 @@ func set_duck(enabled: bool, sync := false) -> void:
 	_duck_seq += 1
 	var my_seq := _duck_seq
 	var flag := "--duck" if enabled else "--unduck"
-	var is_win := OS.get_name() == "Windows"
-	var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/observe.sh")
-	if not FileAccess.file_exists(bin):
-		return
-	var args := PackedStringArray(["observe", flag]) if is_win else PackedStringArray([flag])
 	var exec_flag := func():
 		_duck_mtx.lock()
 		if sync or my_seq == _duck_seq:
-			var out := []
-			OS.execute(bin, args, out)
+			Executor.observe(PackedStringArray([flag]))
 		_duck_mtx.unlock()
 	if sync:
 		exec_flag.call()

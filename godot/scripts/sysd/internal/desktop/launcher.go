@@ -1,7 +1,8 @@
+//go:build !windows
+
 package desktop
 
 import (
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,107 +10,10 @@ import (
 	"strings"
 )
 
-var (
-	rxFieldCode = regexp.MustCompile(`%[fFuUdDnNickvm]`)
-	rxSplitSep  = regexp.MustCompile(`[\s._-]+`)
-)
+var rxFieldCode = regexp.MustCompile(`%[fFuUdDnNickvm]`)
 
-func OpenFile(query string) (string, int) {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return "Missing file name", 1
-	}
-	var tokens []string
-	for _, t := range rxSplitSep.Split(q, -1) {
-		if t != "" {
-			tokens = append(tokens, t)
-		}
-	}
-	home, _ := os.UserHomeDir()
-	skip := map[string]bool{
-		".git": true, ".cache": true, ".local": true, ".config": true, ".npm": true,
-		".cargo": true, ".rustup": true, ".mozilla": true, ".steam": true, ".venv": true,
-		"venv": true, "node_modules": true, "__pycache__": true, "target": true,
-		"build": true, "dist": true, ".gradle": true, ".vscode": true, ".antigravity": true,
-	}
-	var roots []string
-	for _, d := range []string{"Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "Projects"} {
-		p := filepath.Join(home, d)
-		if info, err := os.Stat(p); err == nil && info.IsDir() {
-			roots = append(roots, p)
-		}
-	}
-	roots = append(roots, home)
-
-	type cand struct {
-		score int
-		mtime int64
-		path  string
-	}
-	var best *cand
-	seen := map[string]bool{}
-
-	for _, root := range roots {
-		maxDepth := 4
-		if root == home {
-			maxDepth = 1
-		}
-		baseDepth := strings.Count(strings.TrimRight(root, string(os.PathSeparator)), string(os.PathSeparator))
-		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			name := d.Name()
-			if p != root && strings.HasPrefix(name, ".") {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if d.IsDir() && p != root {
-				if skip[name] {
-					return filepath.SkipDir
-				}
-				depth := strings.Count(strings.TrimRight(p, string(os.PathSeparator)), string(os.PathSeparator)) - baseDepth
-				if depth > maxDepth {
-					return filepath.SkipDir
-				}
-			}
-			if p == root || seen[p] {
-				return nil
-			}
-			seen[p] = true
-			nl := strings.ToLower(name)
-			stem := strings.TrimSuffix(nl, filepath.Ext(nl))
-			score := 0
-			if nl == q || stem == q {
-				score = 100
-			} else if strings.Contains(nl, q) {
-				score = 80
-			} else if len(tokens) > 0 && allTokensIn(tokens, nl) {
-				score = 60
-			}
-			if score > 0 {
-				if !d.IsDir() {
-					score += 5
-				}
-				var mt int64
-				if info, e := d.Info(); e == nil {
-					mt = info.ModTime().Unix()
-				}
-				if best == nil || score > best.score || (score == best.score && mt > best.mtime) {
-					best = &cand{score: score, mtime: mt, path: p}
-				}
-			}
-			return nil
-		})
-	}
-
-	if best != nil {
-		_ = exec.Command("xdg-open", best.path).Start()
-		return "Opened file: " + filepath.Base(best.path), 0
-	}
-	return "File not found: " + query, 1
+func openPath(p string) error {
+	return exec.Command("xdg-open", p).Start()
 }
 
 func OpenApp(query string) (string, int) {
@@ -220,15 +124,6 @@ func parseDesktopEntry(raw string) map[string]string {
 		}
 	}
 	return out
-}
-
-func allTokensIn(tokens []string, hay string) bool {
-	for _, t := range tokens {
-		if !strings.Contains(hay, t) {
-			return false
-		}
-	}
-	return true
 }
 
 func splitShellArgs(s string) []string {

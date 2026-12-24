@@ -228,7 +228,8 @@ func _load_system_prompt() -> String:
 			f.close()
 			if s != "":
 				var scripts_dir := ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/")
-				_cached_prompt = s.replace("{{SCRIPTS_DIR}}", scripts_dir)
+				var os_label := "Windows (PowerShell)" if OS.get_name() == "Windows" else "Linux (bash)"
+				_cached_prompt = s.replace("{{SCRIPTS_DIR}}", scripts_dir).replace("{{OS}}", os_label)
 				_cached_prompt_mtime = mtime
 				return _cached_prompt
 	return FALLBACK_PROMPT

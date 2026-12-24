@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -86,10 +87,30 @@ func EnsureCDP(ensureWS func(), moveToWS func()) error {
 	}
 	ensureWS()
 	var bin string
-	for _, cand := range []string{"brave-browser", "brave", "google-chrome", "chromium"} {
+	for _, cand := range []string{"brave-browser", "brave", "google-chrome", "chrome", "chromium", "msedge"} {
 		if p, err := exec.LookPath(cand); err == nil {
 			bin = p
 			break
+		}
+	}
+	if bin == "" && runtime.GOOS == "windows" {
+		localApp := os.Getenv("LOCALAPPDATA")
+		progFiles := os.Getenv("ProgramFiles")
+		progFiles86 := os.Getenv("ProgramFiles(x86)")
+		winCands := []string{
+			filepath.Join(progFiles, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+			filepath.Join(localApp, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+			filepath.Join(progFiles, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(progFiles86, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(localApp, "Google", "Chrome", "Application", "chrome.exe"),
+			filepath.Join(progFiles86, "Microsoft", "Edge", "Application", "msedge.exe"),
+			filepath.Join(progFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+		}
+		for _, p := range winCands {
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				bin = p
+				break
+			}
 		}
 	}
 	if bin == "" {

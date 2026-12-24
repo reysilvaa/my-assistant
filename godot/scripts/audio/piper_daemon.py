@@ -26,11 +26,11 @@ CACHE_DIR = os.path.join(HOME, ".cache", "anime-assist", "tts")
 os.makedirs(CACHE_DIR, exist_ok=True)
 SYNTH_LOCK = threading.Lock()
 
-DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "0"))  # 0=Metan Sweet
-VV_SPEED = float(os.environ.get("VOICEVOX_SPEED", "0.94"))
-VV_PITCH = float(os.environ.get("VOICEVOX_PITCH", "0.0"))
-VV_INTONATION = float(os.environ.get("VOICEVOX_INTONATION", "1.60"))
-PITCH_RATE_MULT = 1.10  # natural child formant shift without chipmunk shrillness
+DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "1"))  # 1=Zundamon Sweet (あまあま)
+VV_SPEED = float(os.environ.get("VOICEVOX_SPEED", "1.18"))
+VV_PITCH = float(os.environ.get("VOICEVOX_PITCH", "0.08"))
+VV_INTONATION = float(os.environ.get("VOICEVOX_INTONATION", "1.50"))
+PITCH_RATE_MULT = 1.0  # Zundamon + +0.08 pitch already matches Paimon register without rate-shift artifacts
 VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", f"{HOME}/.local/share/voicevox_core/assets")
 
 PREWARM_PHRASES = [
@@ -146,8 +146,8 @@ def _synth_one(text: str, m_style: int, m_speed: float, m_pitch: float, m_into: 
             q.pitch_scale = m_pitch
             q.intonation_scale = m_into
             q.volume_scale = m_vol
-            q.pre_phoneme_length = 0.02
-            q.post_phoneme_length = 0.06
+            q.pre_phoneme_length = 0.05
+            q.post_phoneme_length = 0.05
             shape_mora_contour(q, mood)
             raw_wav = vv_syn.synthesis(q, m_style)
             return _shift_wav_rate(raw_wav, PITCH_RATE_MULT)
