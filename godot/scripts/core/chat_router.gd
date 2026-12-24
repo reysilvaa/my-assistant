@@ -1,6 +1,7 @@
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
+const RemoteBridge := preload("res://scripts/core/remote_bridge.gd")
 
 signal music_dance_requested()
 
@@ -14,10 +15,7 @@ const COMMENT_ANGLES := [
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
-var tg_in_file := Executor.run_dir().path_join("waifu_tg_in.txt")
-var tg_out_file := Executor.run_dir().path_join("waifu_tg_out.txt")
-var dc_in_file := Executor.run_dir().path_join("waifu_dc_in.txt")
-var dc_out_file := Executor.run_dir().path_join("waifu_dc_out.json")
+var remote := RemoteBridge.new()
 
 const MAX_TOOL_STEPS := 8
 
@@ -36,12 +34,6 @@ var angle_idx := 0
 var last_ai_ms := 0
 var _obs_vision_tick := 0
 var _last_obs_app := ""
-var _tg_poll_t := 0.0
-var _tg_pending := false
-var _dc_pending := false
-var _tg_req_id := ""
-var _dc_req_id := ""
-var _tg_img_path := ""
 var _next_tg_auto_ms := 0
 var _rx_kind: RegEx
 var _rx_vision: RegEx
@@ -92,10 +84,9 @@ func ask(prompt: String) -> void:
 	var want_vision := _wants_vision(prompt)
 	observer.snapshot_async(func(ctx: String):
 		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
-		if _tg_img_path != "":
-			var p := _tg_img_path
-			_tg_img_path = ""
-			llm.ask_with_image(full_p, p, "none")
+		var tg_img := remote.take_tg_image()
+		if tg_img != "":
+			llm.ask_with_image(full_p, tg_img, "none")
 		elif want_vision:
 			_ask_with_screenshot(full_p)
 		elif _needs_job_plan(prompt):
@@ -129,11 +120,7 @@ func _reset_turn_state(prompt: String) -> void:
 	memory.ignored_count = 0
 
 func _build_tone_note(prompt: String) -> String:
-	var note: String = sys_mon.try_parse_timer(prompt)
-	if _tg_pending:
-		note += " | Channel=TELEGRAM (user sedang jauh dari laptop & chat dari HP, bukan duduk langsung di depan layar)"
-	elif _dc_pending:
-		note += " | Channel=DISCORD_VC (user sedang voice call langsung denganmu di Discord dari HP; jawab singkat & akrab seperti teleponan; jika user menyuruhmu keluar VC/tutup telepon, wajib sertakan | CMD: dc:leave)"
+	var note: String = sys_mon.try_parse_timer(prompt) + remote.channel_note()
 	if _classify_user_tone(prompt) == "kind":
 		memory.update_bot_state(6, "happy")
 		avatar.set_mood("happy")
@@ -157,76 +144,11 @@ func _needs_job_plan(prompt: String) -> bool:
 		_rx_complex.compile("(?i)\\b(analis[ai]|banding(?:in|kan)|compare|audit|investigasi|riset|research|debug|review|repo|codebase|semua\\s+file|cari\\s+tau\\s+detail)\\b")
 	return _rx_complex.search(prompt) != null
 
-func _parse_ipc_payload(raw: String) -> Array:
-	if raw.begins_with("{"):
-		var parsed = JSON.parse_string(raw)
-		if typeof(parsed) == TYPE_DICTIONARY and parsed.has("prompt"):
-			var raw_id = parsed.get("id", "")
-			var raw_prompt = parsed.get("prompt", "")
-			var rid := str(raw_id) if typeof(raw_id) == TYPE_STRING else ""
-			var rp := str(raw_prompt).strip_edges() if typeof(raw_prompt) == TYPE_STRING else ""
-			return [rid, rp]
-	return ["", raw]
-
 func poll_telegram(delta: float) -> void:
-	_tg_poll_t += delta
-	if _tg_poll_t < 0.35 or busy:
-		return
-	_tg_poll_t = 0.0
-	if FileAccess.file_exists(dc_in_file):
-		var df := FileAccess.open(dc_in_file, FileAccess.READ)
-		if df != null:
-			var raw_dc := df.get_as_text().strip_edges()
-			df.close()
-			DirAccess.remove_absolute(dc_in_file)
-			var parsed_dc := _parse_ipc_payload(raw_dc)
-			var dp: String = parsed_dc[1]
-			if dp != "":
-				_dc_req_id = parsed_dc[0]
-				_dc_pending = true
-				ask(dp)
-				return
-	if not FileAccess.file_exists(tg_in_file):
-		return
-	var f := FileAccess.open(tg_in_file, FileAccess.READ)
-	if f == null:
-		return
-	var raw_tg := f.get_as_text().strip_edges()
-	f.close()
-	DirAccess.remove_absolute(tg_in_file)
-	var parsed_tg := _parse_ipc_payload(raw_tg)
-	var prompt: String = parsed_tg[1]
-	if prompt != "":
-		_tg_req_id = parsed_tg[0]
-		_tg_img_path = ""
-		if prompt.begins_with("[IMG:"):
-			var end_idx := prompt.find("]")
-			if end_idx != -1:
-				_tg_img_path = prompt.substr(5, end_idx - 5).strip_edges()
-				prompt = prompt.substr(end_idx + 1).strip_edges()
-		_tg_pending = true
-		ask(prompt)
-
-# ponytail: file IPC assumes single local user; atomic tmp->rename + req id prevent partial/stale reads
-func _write_atomic(path: String, content: String) -> void:
-	var tmp := path + ".tmp"
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f:
-		f.store_string(content)
-		f.close()
-		DirAccess.rename_absolute(tmp, path)
+	remote.poll(delta, busy, ask)
 
 func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc := false) -> void:
-	if _tg_pending:
-		_tg_pending = false
-		var tid := _tg_req_id
-		_tg_req_id = ""
-		_write_atomic(tg_out_file, JSON.stringify({"id": tid, "display": display}))
-	if _dc_pending:
-		_dc_pending = false
-		var did := _dc_req_id
-		_dc_req_id = ""
-		_write_atomic(dc_out_file, JSON.stringify({"id": did, "display": display, "tts": tts_text, "mood": mood, "leave": leave_vc}))
+	remote.reply(display, tts_text, mood, leave_vc)
 
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
@@ -303,7 +225,7 @@ func on_llm_reply(res: Dictionary) -> void:
 		avatar.release_pose_loop()
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94
-	var was_remote := _dc_pending or _tg_pending or cmd.contains("--tg-vn")
+	var was_remote := remote.is_remote() or cmd.contains("--tg-vn")
 	var defer_remote := run_in_bg and _needs_explanation(cmd)
 	bubble_ui.show(display, 8.0)
 	if not defer_remote:

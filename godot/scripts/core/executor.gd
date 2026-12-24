@@ -63,8 +63,9 @@ static func _to_ps_cmd(cmd: String) -> String:
 		_rx_brw.compile("(?:[^\\s\"']*[\\\\/])?browse\\.sh\\b")
 	var ps_cmd := _rx_obs.sub(cmd, "& '" + sysd + "' observe", true)
 	ps_cmd = _rx_brw.sub(ps_cmd, "& '" + sysd + "' browse", true)
+	var ns_shim := "function notify-send($t,$m=''){ Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $n=New-Object System.Windows.Forms.NotifyIcon; $n.Icon=[System.Drawing.SystemIcons]::Information; $n.Visible=$true; $n.ShowBalloonTip(4000,$t,$m,'Info'); Start-Sleep -Milliseconds 300; $n.Dispose() }; "
 	var scrub := "Remove-Item Env:RDHX_API_KEY,Env:RDHX_SANITIZED_API_KEY,Env:SANITATOR_API_KEY,Env:SANITATOR_HMAC_SECRET,Env:TELEGRAM_BOT_TOKEN,Env:DISCORD_BOT_TOKEN -ErrorAction SilentlyContinue; "
-	return scrub + ps_cmd
+	return scrub + (ns_shim if ps_cmd.contains("notify-send") else "") + ps_cmd
 
 static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):

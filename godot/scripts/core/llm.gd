@@ -3,14 +3,16 @@ extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
 const LLMParser := preload("res://scripts/core/llm_parser.gd")
+const LLMTasks := preload("res://scripts/core/llm_tasks.gd")
 
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
 const SOURCES := [
-	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY", "fallback": ["glm-5.3-flash", "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214"]},
+	{"base": "https://api.rdhx.tech/v1", "key_env": "RDHX_API_KEY", "fallback": []},
 ]
 
-const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen", "agnes", "minimax", "lfm", "muse", "mercury", "astra", "luna", "flint", "mimo"]
+# Skip non-chat model types only; broken chat models auto-cooldown via _model_cooldown
+const SKIP_MODEL_TOKENS := ["embed", "whisper", "tts", "dall-e", "flux", "rerank", "moderation", "audio", "transcribe", "imagen"]
 
 var san_http: HTTPRequest
 var _san_pending_text := ""
@@ -32,6 +34,8 @@ var _req_effort := ""
 var cmd_retry_done := false
 var _fallback_reply := {}
 var _model_cooldown := {}
+var _model_stats := {}
+var _probe_timer: Timer
 var on_reply: Callable
 var _env_cache := {}
 var _env_mtime := 0
@@ -46,6 +50,11 @@ func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	san_http.timeout = 3.0
 	parent_node.add_child(san_http)
 	san_http.request_completed.connect(_on_sanitize_done)
+	_probe_timer = Timer.new()
+	_probe_timer.wait_time = 180.0
+	_probe_timer.autostart = true
+	_probe_timer.timeout.connect(_probe_skipped_models)
+	parent_node.add_child(_probe_timer)
 	discover_models_async()
 
 func discover_models_async() -> void:
@@ -159,62 +168,16 @@ func ask_with_image(prompt: String, img_path: String, effort := "") -> void:
 	_send()
 
 func plan_job(user_prompt: String, callback: Callable) -> void:
-	if providers.is_empty():
-		callback.call({})
-		return
 	var targets: Array[Dictionary] = []
 	for i in providers.size():
 		var prov: Dictionary = providers[(sticky_idx + i) % providers.size()]
 		var key := _pick_key(prov["key_env"])
 		if key != "":
 			targets.append({"url": prov["url"], "model": prov["model"], "key": key})
-	if targets.is_empty():
-		callback.call({})
-		return
-	var sys_p := "Classify the user request for an autonomous Linux/dev assistant with shell, gh CLI, and browse.sh tools. Output ONLY compact valid JSON (no markdown, no prose): {\"difficulty\":\"simple|medium|hard\",\"effort\":\"none|low|medium|high\",\"max_steps\":1,\"jobs\":[]}. Rules: simple (chat, greeting, single action like play music/pose/open app/selfie/quick check) -> effort=\"none\", max_steps=1, jobs=[]; medium (check 1-2 sources, quick lookup, simple debug) -> effort=\"low\" or \"medium\", max_steps=2..4, jobs=[2-4 concise steps]; hard (deep research, repo/codebase comparison, multi-file audit, investigation) -> effort=\"high\", max_steps=5..8, jobs=[3-6 ordered steps from discovery to deep code/content inspection]."
-	var req_prompt := user_prompt.left(400)
-	WorkerThreadPool.add_task(func():
-		var plan := {}
-		for t in targets:
-			var body := JSON.stringify({
-				"model": t["model"],
-				"max_tokens": 600,
-				"reasoning_effort": "none",
-				"thinking": {"type": "disabled"},
-				"messages": [
-					{"role": "system", "content": sys_p},
-					{"role": "user", "content": req_prompt},
-				],
-			})
-			var out := []
-			var cfg := _write_curl_auth(str(t["key"]))
-			var code := OS.execute("curl", PackedStringArray([
-				"-fsS", "--max-time", "8", "-X", "POST",
-				"-K", cfg,
-				"-H", "Content-Type: application/json",
-				"-d", body, str(t["url"]),
-			]), out)
-			DirAccess.remove_absolute(cfg)
-			if code != 0:
-				continue
-			var parsed = JSON.parse_string("".join(out))
-			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("choices") and parsed["choices"].size() > 0:
-				var raw_c = parsed["choices"][0]["message"].get("content")
-				if raw_c != null:
-					var s := LLMParser.strip_think(str(raw_c))
-					var l := s.find("{")
-					var r := s.rfind("}")
-					if l != -1 and r > l:
-						var jp = JSON.parse_string(s.substr(l, r - l + 1))
-						if typeof(jp) == TYPE_DICTIONARY:
-							plan = jp
-							break
-		call_deferred("_finish_plan", callback, plan)
+	LLMTasks.plan_job(user_prompt, targets, func(plan: Dictionary):
+		if callback.is_valid():
+			callback.call(plan)
 	)
-
-func _finish_plan(callback: Callable, plan: Dictionary) -> void:
-	if callback.is_valid():
-		callback.call(plan)
 
 func _load_system_prompt() -> String:
 	var prompt_path := AppLogger.root_dir().path_join("prompt.txt")
@@ -301,10 +264,10 @@ func _send() -> void:
 		OS.execute("curl", PackedStringArray([
 			"-sS", "-N",
 			"--retry", "1", "--retry-delay", "1",
-			"--connect-timeout", "5",
-			"--max-time", "45",
+			"--connect-timeout", "8",
+			"--max-time", "60",
 			"--speed-limit", "1",
-			"--speed-time", "7",
+			"--speed-time", "25",
 			"-o", resp_path,
 			"-w", "\n__HTTP:%{http_code}",
 			"-X", "POST",
@@ -413,12 +376,13 @@ func _handle_llm_result(code: int, text: String) -> void:
 		return
 
 	if text == "" and _attempts < providers.size():
-		_model_cooldown[cur_model] = Time.get_ticks_msec() + 300000  # skip broken model for 5m
+		_record_model(cur_model, false, code)
 		model_idx = (model_idx + 1) % providers.size()
 		_send()
 		return
 
 	if text == "":
+		_record_model(cur_model, false, code)
 		if not _fallback_reply.is_empty():
 			var fb := _fallback_reply
 			_fallback_reply = {}
@@ -428,7 +392,8 @@ func _handle_llm_result(code: int, text: String) -> void:
 		on_reply.call({"ok": false, "display": "Gagal menghubungi API.", "tts": "", "cmd": ""})
 		return
 
-	sticky_idx = model_idx
+	_record_model(cur_model, true, code)
+	sticky_idx = 0
 	text = LLMParser.strip_think(text)
 	text = LLMParser.recover_dsml_cmd(text)
 	var needs_san := text.contains("\n") or text.contains("RDHX") or text.contains("free-pi") or text.contains("DSML") or text.contains("Powered by") or text.contains("</")
@@ -541,27 +506,55 @@ func _summarize_async(old_turns: Array[Dictionary]) -> void:
 		{"role": "system", "content": "Ringkas percakapan berikut jadi 2-3 kalimat padat bahasa Indonesia (topik penting, emosi, rencana). Tanpa format lain."},
 		{"role": "user", "content": "\n".join(lines)},
 	]
-	WorkerThreadPool.add_task(func():
-		for t in targets:
-			var body := JSON.stringify({"model": t["model"], "max_tokens": 160, "messages": msgs})
-			var out := []
-			var cfg := _write_curl_auth(str(t["key"]))
-			var code := OS.execute("curl", PackedStringArray([
-				"-fsS", "--max-time", "12", "-X", "POST",
-				"-K", cfg,
-				"-H", "Content-Type: application/json",
-				"-d", body, str(t["url"]),
-			]), out)
-			DirAccess.remove_absolute(cfg)
-			if code != 0:
-				continue
-			var parsed = JSON.parse_string("".join(out))
-			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("choices") and parsed["choices"].size() > 0:
-				var raw_c = parsed["choices"][0]["message"].get("content")
-				if raw_c != null:
-					call_deferred("_on_summary_done", LLMParser.strip_think(str(raw_c)))
-					return
+	LLMTasks.summarize_async(msgs, targets, _on_summary_done)
+
+func _record_model(model: String, ok: bool, http_code := 200) -> void:
+	var st: Dictionary = _model_stats.get(model, {"ok": 0, "fail": 0, "streak_fail": 0})
+	if ok:
+		st["ok"] = int(st["ok"]) + 1
+		st["streak_fail"] = 0
+		_model_cooldown.erase(model)
+	else:
+		st["fail"] = int(st["fail"]) + 1
+		st["streak_fail"] = int(st["streak_fail"]) + 1
+		if int(st["streak_fail"]) >= 2 or http_code == 0 or http_code >= 500:
+			_model_cooldown[model] = Time.get_ticks_msec() + 300000
+	_model_stats[model] = st
+	_sort_providers()
+
+func _sort_providers() -> void:
+	providers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa: Dictionary = _model_stats.get(a["model"], {"ok": 0, "fail": 0})
+		var sb: Dictionary = _model_stats.get(b["model"], {"ok": 0, "fail": 0})
+		var score_a := int(sa["ok"]) * 2 - int(sa["fail"]) * 3 + (1 if a.get("fast", false) else 0)
+		var score_b := int(sb["ok"]) * 2 - int(sb["fail"]) * 3 + (1 if b.get("fast", false) else 0)
+		return score_a > score_b
 	)
+
+func _probe_skipped_models() -> void:
+	if _model_cooldown.is_empty() or providers.is_empty():
+		return
+	var target: Dictionary = {}
+	for p in providers:
+		if _model_cooldown.has(p["model"]):
+			var key := _pick_key(p["key_env"])
+			if key != "":
+				target = {"url": p["url"], "model": p["model"], "key": key}
+				break
+	if target.is_empty():
+		return
+	LLMTasks.probe_model_async(target, _on_probe_done)
+
+func _on_probe_done(model: String, ok: bool) -> void:
+	if ok:
+		_model_cooldown.erase(model)
+		var st: Dictionary = _model_stats.get(model, {"ok": 0, "fail": 0, "streak_fail": 0})
+		st["streak_fail"] = 0
+		_model_stats[model] = st
+		_sort_providers()
+		AppLogger.write("MODEL_PROBE", "recovered=%s" % model)
+	else:
+		_model_cooldown[model] = Time.get_ticks_msec() + 300000
 
 func _on_summary_done(summary_text: String) -> void:
 	if summary_text != "":
@@ -569,23 +562,4 @@ func _on_summary_done(summary_text: String) -> void:
 		AppLogger.write("MEMORY", "summary=%s" % summary_text.left(120))
 
 static func _is_safe_autonomous_cmd(cmd: String) -> bool:
-	var c := cmd.strip_edges()
-	if c == "":
-		return false
-	if c.begins_with("outfit:") or c.begins_with("pose:") or c.begins_with("dc:"):
-		return not c.contains("\n")
-	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "#"]:
-		if c.contains(bad):
-			return false
-	var first_tok := c.split(" ", false, 1)[0]
-	if first_tok == "browse.sh" or first_tok.ends_with("/browse.sh") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
-		return true
-	if first_tok == "observe.sh" or first_tok.ends_with("/observe.sh"):
-		for flag in [" --open", " --minimize-all", " --tg-"]:
-			if c.contains(flag):
-				return true
-		return false
-	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh api ", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
-		if c == ro or c.begins_with(ro + " ") or (ro.ends_with(" ") and c.begins_with(ro)):
-			return true
-	return false
+	return LLMTasks.is_safe_autonomous_cmd(cmd)

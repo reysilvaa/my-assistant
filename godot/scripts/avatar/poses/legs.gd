@@ -14,16 +14,24 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	var hp: float = float(st["hip_pitch"])
 	var wl := maxf(0.0, -hr * 2.2)
 	var wr := maxf(0.0, hr * 2.2)
+	var body_mode: String = str(kv.get("body", ""))
+	var beat_dip := 0.0
+	if body_mode in ["bounce", "excited"]:
+		beat_dip = absf(sin(tt * 5.6)) * 0.26 * k
+	elif body_mode == "dance":
+		beat_dip = absf(sin(tt * 6.4)) * 0.24 * k
+	elif body_mode == "sway":
+		beat_dip = absf(sin(tt * 2.4)) * 0.12 * k
 	var lg: Array = [
-		-0.02 - wl * 0.08, -0.02 - wr * 0.08,
-		0.04 + wl * 0.20, 0.04 + wr * 0.20,
+		-0.04 - wl * 0.10 - beat_dip * 0.55, -0.04 - wr * 0.10 - beat_dip * 0.55,
+		0.08 + wl * 0.24 + beat_dip, 0.08 + wr * 0.24 + beat_dip,
 		0.0, 0.0,
-		0.03, -0.03,
-		0.05, -0.05,
+		0.04, -0.04,
+		0.06, -0.06,
 	]
 	var airborne := false
-	var l_lifted := false
-	var r_lifted := false
+	var l_lift := 0.0
+	var r_lift := 0.0
 	var leg_mode: String = str(kv.get("legs", ""))
 	match leg_mode:
 		"sit":
@@ -40,9 +48,9 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"lunge":
 			lg = [-0.72 * k, 0.40 * k, 0.86 * k, 0.46 * k, 0.0, 0.0, 0.08 * k, -0.08 * k, 0.10 * k, -0.08 * k]
 		"one_leg":
-			r_lifted = true
+			r_lift = 1.0
 			var sw := sin(tt * 2.4 - 0.6) * 0.10 * k
-			lg = [-0.03, -0.82 * k, 0.08, 1.32 * k, 0.0, 0.34 * k + sw, 0.04, -0.10 * k, 0.05, -0.12 * k]
+			lg = [-0.06, -0.72 * k, 0.14, 1.18 * k, 0.0, 0.30 * k + sw, 0.04, -0.10 * k, 0.05, -0.12 * k]
 		"swing":
 			airborne = true
 			var sw := sin(tt * 3.0) * k
@@ -56,32 +64,42 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"cross":
 			lg = [-0.16 * k, 0.06 * k, 0.28 * k, 0.08 * k, 0.0, 0.0, -0.16 * k, 0.07 * k, -0.14 * k, -0.06 * k]
 		"tiptoe":
-			airborne = true
-			lg = [-0.08 * k, -0.08 * k, 0.16 * k, 0.16 * k, 0.38 * k, 0.38 * k, 0.05, -0.05, 0.06, -0.06]
-			st["ry"] += 0.025 * k
+			lg = [-0.10 * k, -0.10 * k, 0.18 * k + beat_dip * 0.5, 0.18 * k + beat_dip * 0.5, 0.32 * k, 0.32 * k, 0.05, -0.05, 0.06, -0.06]
 		"kick":
-			r_lifted = true
 			var kc := maxf(0.0, sin(tt * 4.2)) * k
 			var lag := maxf(0.0, sin(tt * 4.2 - 0.55)) * k
-			lg = [-0.04, -0.44 * kc, 0.10, 0.62 * (1.0 - kc), 0.0, 0.28 * lag, 0.05, -0.08 * kc, 0.06, -0.10 * kc]
+			r_lift = clampf(kc * 2.0, 0.0, 1.0)
+			lg = [-0.12, -0.46 * kc, 0.24, 0.68 * (1.0 - kc * 0.75), 0.0, 0.26 * lag, 0.05, -0.08 * kc, 0.06, -0.10 * kc]
 		"hop":
 			airborne = true
 			var jp := maxf(0.0, sin(tt * 7.8)) * k
 			var lag := maxf(0.0, sin(tt * 7.8 - 0.45)) * k
-			lg = [-0.12 + jp * 0.26, -0.12 + jp * 0.26, 0.22 + jp * 0.44, 0.22 + jp * 0.44, 0.26 * lag, 0.26 * lag, 0.07, -0.07, 0.08, -0.08]
+			lg = [-0.14 - jp * 0.18, -0.14 - jp * 0.18, 0.26 + jp * 0.42, 0.26 + jp * 0.42, 0.24 * lag, 0.24 * lag, 0.07, -0.07, 0.08, -0.08]
 		"step":
 			var ph := sin(tt * 6.4)
+			var ph_lag := sin(tt * 6.4 - 0.45)
 			var sp := maxf(0.0, ph) * k
 			var sp2 := maxf(0.0, -ph) * k
-			l_lifted = sp > 0.15
-			r_lifted = sp2 > 0.15
-			lg = [-0.18 * sp, -0.18 * sp2, 0.36 * sp + 0.06, 0.36 * sp2 + 0.06, 0.22 * sp, 0.22 * sp2, 0.06, -0.06, 0.07, -0.07]
+			var sp_lag := maxf(0.0, ph_lag) * k
+			var sp2_lag := maxf(0.0, -ph_lag) * k
+			l_lift = clampf(sp * 1.6, 0.0, 1.0)
+			r_lift = clampf(sp2 * 1.6, 0.0, 1.0)
+			var stance_bend := 0.14 + beat_dip * 0.5
+			lg = [
+				-0.22 * sp - 0.06 * (1.0 - l_lift),
+				-0.22 * sp2 - 0.06 * (1.0 - r_lift),
+				0.42 * sp + stance_bend,
+				0.42 * sp2 + stance_bend,
+				0.20 * sp_lag,
+				0.20 * sp2_lag,
+				0.05, -0.05, 0.07, -0.07,
+			]
 		"walk":
 			var w := sin(tt * 8.5) * k
 			var w_lag := sin(tt * 8.5 - 0.55) * k
-			l_lifted = w > 0.12
-			r_lifted = w < -0.12
-			lg = [-w * 0.32, w * 0.32, maxf(0.0, w) * 0.52 + 0.06, maxf(0.0, -w) * 0.52 + 0.06, -w_lag * 0.24, w_lag * 0.24, 0.04, -0.04, 0.05, -0.05]
+			l_lift = clampf(maxf(0.0, w) * 1.8, 0.0, 1.0)
+			r_lift = clampf(maxf(0.0, -w) * 1.8, 0.0, 1.0)
+			lg = [-w * 0.34 - 0.06, w * 0.34 - 0.06, maxf(0.0, w) * 0.54 + 0.10, maxf(0.0, -w) * 0.54 + 0.10, -w_lag * 0.20, w_lag * 0.20, 0.04, -0.04, 0.05, -0.05]
 
 	# Independent thigh / knee / spread / turnout overrides
 	if kv.has("lleg"): lg[0] = _val(kv["lleg"], LEG_MAP, -1.40, 0.70)
@@ -102,30 +120,30 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	if kv.has("lturn"): lg[8] = clampf(float(kv["lturn"]), -0.30, 0.35)
 	if kv.has("rturn"): lg[9] = clampf(float(kv["rturn"]), -0.35, 0.30)
 
-	# Grounded hip-to-foot isolation: counter-rotate thighs against Hips so pelvis moves without swinging legs in mid-air
-	if not airborne:
-		if not l_lifted:
-			lg[0] = clampf(float(lg[0]) - hp * 0.85, -1.40, 0.70)
-			lg[6] = clampf(float(lg[6]) - hr * 0.90, -0.35, 0.40)
-			lg[8] = clampf(float(lg[8]) - hy * 0.85, -0.35, 0.35)
-		if not r_lifted:
-			lg[1] = clampf(float(lg[1]) - hp * 0.85, -1.40, 0.70)
-			lg[7] = clampf(float(lg[7]) - hr * 0.90, -0.40, 0.35)
-			lg[9] = clampf(float(lg[9]) - hy * 0.85, -0.35, 0.35)
+	# Smooth grounded hip-to-foot isolation (no binary snap when lifting/planting)
+	var lg_w := 0.0 if airborne else (1.0 - l_lift)
+	var rg_w := 0.0 if airborne else (1.0 - r_lift)
+	if lg_w > 0.001:
+		lg[0] = clampf(float(lg[0]) - hp * 0.85 * lg_w, -1.40, 0.70)
+		lg[6] = clampf(float(lg[6]) - hr * 0.90 * lg_w, -0.35, 0.40)
+		lg[8] = clampf(float(lg[8]) - hy * 0.85 * lg_w, -0.35, 0.35)
+	if rg_w > 0.001:
+		lg[1] = clampf(float(lg[1]) - hp * 0.85 * rg_w, -1.40, 0.70)
+		lg[7] = clampf(float(lg[7]) - hr * 0.90 * rg_w, -0.40, 0.35)
+		lg[9] = clampf(float(lg[9]) - hy * 0.85 * rg_w, -0.35, 0.35)
 
-	# Grounded foot planting: exact 1.0x world pitch & roll counter-rotation so soles stay flat on floor
+	# Smooth grounded foot planting: blend toward flat floor pitch
 	var has_foot := kv.has("feet") or kv.has("lfoot") or kv.has("rfoot")
 	if not has_foot and not airborne:
-		if not l_lifted:
-			lg[4] = clampf(-(hp + float(lg[0]) + float(lg[2])), -0.65, 0.65)
-		if not r_lifted:
-			lg[5] = clampf(-(hp + float(lg[1]) + float(lg[3])), -0.65, 0.65)
+		var flat_l := clampf(-(hp + float(lg[0]) + float(lg[2])), -0.65, 0.65)
+		var flat_r := clampf(-(hp + float(lg[1]) + float(lg[3])), -0.65, 0.65)
+		lg[4] = lerpf(float(lg[4]), flat_l, lg_w)
+		lg[5] = lerpf(float(lg[5]), flat_r, rg_w)
 		# Drop pelvis proportionally to the planted knee bend so feet stay on the floor
-		var body_mode: String = str(kv.get("body", ""))
 		if not kv.has("y") and not (body_mode in ["sit", "float", "jump", "selfie"]):
-			var planted_knee := float(lg[3]) if l_lifted else (float(lg[2]) if r_lifted else minf(float(lg[2]), float(lg[3])))
-			if planted_knee > 0.10:
-				st["ry"] -= (1.0 - cos(clampf(planted_knee, 0.0, 1.8) * 0.55)) * 0.34
+			var planted_knee := float(lg[3]) if l_lift > 0.5 else (float(lg[2]) if r_lift > 0.5 else minf(float(lg[2]), float(lg[3])))
+			if planted_knee > 0.06:
+				st["ry"] -= (1.0 - cos(clampf(planted_knee, 0.0, 1.8) * 0.58)) * 0.42
 
 	var fb: String = str(kv.get("feet", ""))
 	if fb != "":
@@ -134,11 +152,11 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	if kv.has("lfoot"): lg[4] = _val(kv["lfoot"], FOOT_MAP, -0.45, 0.55)
 	if kv.has("rfoot"): lg[5] = _val(kv["rfoot"], FOOT_MAP, -0.45, 0.55)
 
-	# Ankle roll (exact world roll = 0) & toe yaw (rooted on floor)
-	var lfr := clampf(-(hr + float(lg[6])), -0.35, 0.35) if (not airborne and not l_lifted) else -float(lg[6]) * 0.4
-	var rfr := clampf(-(hr + float(lg[7])), -0.35, 0.35) if (not airborne and not r_lifted) else -float(lg[7]) * 0.4
-	var lfy := clampf(-(hy + float(lg[8])) * 0.6, -0.35, 0.35) if (not airborne and not l_lifted) else float(lg[8]) * 0.35
-	var rfy := clampf(-(hy + float(lg[9])) * 0.6, -0.35, 0.35) if (not airborne and not r_lifted) else float(lg[9]) * 0.35
+	# Smooth ankle roll & toe yaw
+	var lfr := lerpf(-float(lg[6]) * 0.4, clampf(-(hr + float(lg[6])), -0.35, 0.35), lg_w)
+	var rfr := lerpf(-float(lg[7]) * 0.4, clampf(-(hr + float(lg[7])), -0.35, 0.35), rg_w)
+	var lfy := lerpf(float(lg[8]) * 0.35, clampf(-(hy + float(lg[8])) * 0.6, -0.35, 0.35), lg_w)
+	var rfy := lerpf(float(lg[9]) * 0.35, clampf(-(hy + float(lg[9])) * 0.6, -0.35, 0.35), rg_w)
 	var ab: String = str(kv.get("ankles", ""))
 	if ab != "":
 		var av := _val(ab, ANKLE_MAP, -0.35, 0.35)
