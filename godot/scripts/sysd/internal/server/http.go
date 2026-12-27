@@ -40,11 +40,7 @@ var (
 
 func getMemStore() *memory.Store {
 	memOnce.Do(func() {
-		p := os.Getenv("MEMORY_DB")
-		if p == "" {
-			p = "memory.jsonl"
-		}
-		if s, err := memory.Open(p); err == nil {
+		if s, err := memory.Open(memoryDBPath()); err == nil {
 			memStore = s
 		}
 	})
@@ -71,11 +67,7 @@ func loadMCPClient(name string) (*mcp.Client, error) {
 	if c, ok := mcpClients[name]; ok {
 		return c, nil
 	}
-	cfgPath := os.Getenv("MCP_CONFIG")
-	if cfgPath == "" {
-		cfgPath = "mcp.json"
-	}
-	cfg, err := mcp.LoadConfig(cfgPath)
+	cfg, err := mcp.LoadConfig(mcpConfigPath())
 	if err != nil {
 		return nil, err
 	}
@@ -223,11 +215,7 @@ func handleMCPTools(w http.ResponseWriter, r *http.Request) {
 	if !checkAuth(w, r) {
 		return
 	}
-	cfgPath := os.Getenv("MCP_CONFIG")
-	if cfgPath == "" {
-		cfgPath = "mcp.json"
-	}
-	cfg, err := mcp.LoadConfig(cfgPath)
+	cfg, err := mcp.LoadConfig(mcpConfigPath())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

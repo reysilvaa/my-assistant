@@ -19,11 +19,26 @@ jobs:
           go-version: "1.24"
       - name: Build sysd.exe (Windows amd64)
         working-directory: godot/scripts/sysd
-        run: go build -o ../system/sysd.exe ./cmd/sysd
+        run: go build -ldflags="-s -w" -o ../system/sysd.exe ./cmd/sysd
+      - name: Export Godot binary (Windows x86_64)
+        shell: pwsh
+        run: |
+          $ver = "4.4.1-stable"
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/$ver/Godot_v${ver}_win64.exe.zip" -OutFile "$env:TEMP\godot.zip"
+          Expand-Archive "$env:TEMP\godot.zip" -DestinationPath "$env:TEMP\godot" -Force
+          $godot = "$env:TEMP\godot\Godot_v${ver}_win64.exe"
+          $tplDir = Join-Path $env:APPDATA "Godot\export_templates\4.4.1.stable"
+          New-Item -ItemType Directory -Force -Path $tplDir, "dist" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/godotengine/godot/releases/download/$ver/Godot_v${ver}_export_templates.tpz" -OutFile "$env:TEMP\templates.zip"
+          Expand-Archive "$env:TEMP\templates.zip" -DestinationPath "$env:TEMP\tpl" -Force
+          Move-Item -Force "$env:TEMP\tpl\templates\windows_release_x86_64.exe" "$tplDir\"
+          & $godot --headless --path godot --export-release "Windows Desktop" ../dist/chelsea.exe
       - name: Package Windows installer (.exe)
         run: |
           New-Item -ItemType Directory -Force -Path dist/my-assistant | Out-Null
-          Copy-Item -Recurse assist.bat, prompts, .env.example, godot, discord-voice -Destination dist/my-assistant
+          Copy-Item -Recurse assist.bat, prompts, .env.example, discord-voice, dist/chelsea.exe -Destination dist/my-assistant
+          New-Item -ItemType Directory -Force -Path dist/my-assistant/godot/scripts | Out-Null
+          Copy-Item -Recurse godot/scripts/system, godot/scripts/audio -Destination dist/my-assistant/godot/scripts
           @"
           [Setup]
           AppName=My Assistant (Chelsea)

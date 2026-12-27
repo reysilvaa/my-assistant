@@ -76,7 +76,7 @@ if ($Cmd -eq "install") {
     $EnvFile = Join-Path $RootDir ".env"
     if (-not (Test-Path $EnvFile)) {
         Copy-Item (Join-Path $RootDir ".env.example") $EnvFile
-        Write-Host "    Created $EnvFile - isi HOWTOCODE_API_KEY sebelum run!"
+        Write-Host "    Created $EnvFile - isi RDHX_API_KEY sebelum run!"
     } else { Write-Host "    .env already exists" }
 
     Write-Host "`nSelesai! Jalankan: .\assist.bat"
@@ -107,18 +107,42 @@ Get-CimInstance Win32_Process | Where-Object {
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 300
 
+$BundledExe = Join-Path $RootDir "chelsea.exe"
+if (Test-Path $BundledExe) {
+    $SysdExe = Join-Path $RootDir "godot\scripts\system\sysd.exe"
+    if (Test-Path $SysdExe) { Start-Process -FilePath $SysdExe -ArgumentList "daemon" -WindowStyle Hidden }
+    Start-Process -FilePath $BundledExe
+    exit 0
+}
 $GodotExe = Join-Path $env:USERPROFILE ".local\bin\godot.exe"
+if (-not (Test-Path $GodotExe)) {
+    $Found = Get-Command godot -ErrorAction SilentlyContinue
+    if ($Found) { $GodotExe = $Found.Source }
+}
+if (-not (Test-Path $GodotExe)) {
+    Write-Host "Godot belum terinstall, menjalankan install otomatis..."
+    & (Join-Path $RootDir "assist.bat") install
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $GodotExe)) {
+        Write-Host "Gagal install Godot. Cek koneksi internet lalu coba lagi."
+        exit 1
+    }
+}
 $SysdExe = Join-Path $RootDir "godot\scripts\system\sysd.exe"
 $PiperPy = Join-Path $env:USERPROFILE ".local\share\pipx\venvs\piper-tts\Scripts\python.exe"
-if (-not (Test-Path $PiperPy)) { $PiperPy = "python" }
+if (-not (Test-Path $PiperPy)) {
+    $PyCmd = Get-Command python -ErrorAction SilentlyContinue
+    $PiperPy = if ($PyCmd) { $PyCmd.Source } else { "" }
+}
 
 if ((Get-Command go -ErrorAction SilentlyContinue) -and (-not (Test-Path $SysdExe))) {
     Push-Location (Join-Path $RootDir "godot\scripts\sysd")
-    go build -o $SysdExe ./cmd/sysd
+    go build -ldflags="-s -w" -o $SysdExe ./cmd/sysd
     Pop-Location
 }
 
-Start-Process -FilePath $PiperPy -ArgumentList "`"$(Join-Path $RootDir 'godot\scripts\audio\piper_daemon.py')`"" -WindowStyle Hidden
+if ($PiperPy -and (Test-Path (Join-Path $RootDir 'godot\scripts\audio\piper_daemon.py'))) {
+    Start-Process -FilePath $PiperPy -ArgumentList "`"$(Join-Path $RootDir 'godot\scripts\audio\piper_daemon.py')`"" -WindowStyle Hidden
+}
 if (Test-Path $SysdExe) { Start-Process -FilePath $SysdExe -ArgumentList "daemon" -WindowStyle Hidden }
 
 $BotScript = Join-Path $RootDir "discord-voice\bot.mjs"

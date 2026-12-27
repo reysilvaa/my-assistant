@@ -19,12 +19,26 @@ jobs:
           go-version: "1.24"
       - name: Build sysd (Linux amd64)
         working-directory: godot/scripts/sysd
-        run: go build -o ../system/sysd ./cmd/sysd
+        run: go build -ldflags="-s -w" -o ../system/sysd ./cmd/sysd
+      - name: Export Godot binary (Linux x86_64)
+        run: |
+          GODOT_VER="4.4.1-stable"
+          curl -fSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VER}/Godot_v${GODOT_VER}_linux.x86_64.zip"
+          unzip -o -q /tmp/godot.zip -d /tmp
+          mv "/tmp/Godot_v${GODOT_VER}_linux.x86_64" /tmp/godot && chmod +x /tmp/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          curl -fSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VER}/Godot_v${GODOT_VER}_export_templates.tpz"
+          unzip -o -q /tmp/templates.tpz "templates/linux_release.x86_64" -d /tmp/tpl
+          mv /tmp/tpl/templates/linux_release.x86_64 "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          mkdir -p dist
+          /tmp/godot --headless --path godot --export-release "Linux" ../dist/chelsea.x86_64
       - name: Package tarball & .deb
         run: |
           mkdir -p dist/pkg/usr/local/bin dist/pkg/opt/my-assistant dist/pkg/DEBIAN
-          cp -r assist prompts .env.example godot discord-voice dist/pkg/opt/my-assistant/
-          chmod +x dist/pkg/opt/my-assistant/assist
+          cp -r assist prompts .env.example discord-voice dist/chelsea.x86_64 dist/pkg/opt/my-assistant/
+          mkdir -p dist/pkg/opt/my-assistant/godot/scripts
+          cp -r godot/scripts/system godot/scripts/audio dist/pkg/opt/my-assistant/godot/scripts/
+          chmod +x dist/pkg/opt/my-assistant/assist dist/pkg/opt/my-assistant/chelsea.x86_64
           tar -czf dist/my-assistant-linux-amd64.tar.gz -C dist/pkg/opt my-assistant
           printf "Package: my-assistant\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: my-assistant\nDescription: Desktop Anime Assistant (Chelsea)\n" > dist/pkg/DEBIAN/control
           ln -s /opt/my-assistant/assist dist/pkg/usr/local/bin/my-assistant

@@ -420,7 +420,17 @@ static func _env_path() -> String:
 
 static func _mcp_path() -> String:
 	var custom := _read_env("MCP_CONFIG", "")
-	return custom if custom != "" else _base_dir().path_join("mcp.json")
+	if custom != "":
+		return custom
+	var dir := ""
+	if OS.get_name() == "Windows":
+		var la := OS.get_environment("LOCALAPPDATA")
+		dir = la.path_join("anime-assist") if la != "" else OS.get_environment("USERPROFILE").path_join("AppData/Local/anime-assist")
+	else:
+		var xdg := OS.get_environment("XDG_DATA_HOME")
+		dir = xdg.path_join("anime-assist") if xdg != "" else OS.get_environment("HOME").path_join(".local/share/anime-assist")
+	DirAccess.make_dir_recursive_absolute(dir)
+	return dir.path_join("mcp.json")
 
 static func _load_mcp_cfg() -> Dictionary:
 	var p := _mcp_path()
