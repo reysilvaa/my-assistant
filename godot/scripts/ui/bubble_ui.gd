@@ -18,6 +18,8 @@ var _chunk_step_dur := 0.0
 var _dots_base := ""
 var _dots_timer := 0.0
 var _dots_phase := 0
+var _confirm_row: HBoxContainer
+var _confirm_cb: Callable
 
 func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Button, p_bar: HBoxContainer) -> void:
 	bubble_panel = p_panel
@@ -34,6 +36,7 @@ func _style() -> void:
 	UITheme.style_btn(mic_btn, true, 0)
 
 func show(msg: String, duration := 8.0) -> void:
+	_clear_confirm()
 	_pages = _split_pages(msg)
 	_page_idx = 0
 	_audio_synced = false
@@ -51,6 +54,51 @@ func show(msg: String, duration := 8.0) -> void:
 		total_dur = maxf(duration, est + 1.5)
 	bubble_timer = total_dur
 	AppLogger.write("BUBBLE", "visible=true dur=%.1f pages=%d text=%s" % [total_dur, _pages.size(), msg.replace("\n", "\\n")])
+
+func ask_confirm(msg: String, on_decide: Callable) -> void:
+	_clear_confirm()
+	_confirm_cb = on_decide
+	_pages = [msg]
+	_page_idx = 0
+	_dots_base = ""
+	bubble_label.text = msg
+	bubble_label.max_lines_visible = 4
+	bubble_timer = 60.0
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var allow_btn := Button.new()
+	allow_btn.text = "Allow"
+	allow_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.style_btn(allow_btn, true, 30)
+	allow_btn.pressed.connect(func(): _resolve_confirm(true))
+	row.add_child(allow_btn)
+	var deny_btn := Button.new()
+	deny_btn.text = "Deny"
+	deny_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.style_btn(deny_btn, false, 30)
+	deny_btn.pressed.connect(func(): _resolve_confirm(false))
+	row.add_child(deny_btn)
+	_confirm_row = row
+	bubble_panel.get_parent().add_child(row)
+	row.anchor_left = bubble_panel.anchor_left
+	row.anchor_right = bubble_panel.anchor_right
+	row.offset_left = bubble_panel.offset_left
+	row.offset_right = bubble_panel.offset_right
+	row.offset_top = bubble_panel.offset_bottom + 6.0
+	row.offset_bottom = row.offset_top + 32.0
+	UITheme.pop_in(bubble_panel)
+
+func _resolve_confirm(allowed: bool) -> void:
+	var cb := _confirm_cb
+	_clear_confirm()
+	if cb.is_valid():
+		cb.call(allowed)
+
+func _clear_confirm() -> void:
+	_confirm_cb = Callable()
+	if _confirm_row and is_instance_valid(_confirm_row):
+		_confirm_row.queue_free()
+	_confirm_row = null
 
 func _page_duration(pg: String) -> float:
 	return clampf(1.8 + float(pg.length()) * 0.042, 2.6, 5.2)

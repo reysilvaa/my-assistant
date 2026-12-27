@@ -2,6 +2,8 @@ extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
 const RemoteBridge := preload("res://scripts/core/remote_bridge.gd")
+const LLMTasks := preload("res://scripts/core/llm_tasks.gd")
+const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 signal music_dance_requested()
 
@@ -267,7 +269,19 @@ func on_llm_reply(res: Dictionary) -> void:
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
-		_run_bg_cmd(cmd, res, leave_vc, defer_remote)
+		var risk := LLMTasks.classify_risk("mcp_call" if cmd.begins_with("mcp:") else "run_cmd", cmd)
+		if risk == "confirm" and not cmd.contains("--tg-selfie") and not defer_remote:
+			busy = true
+			bubble_ui.ask_confirm("Izinkan eksekusi?\n" + cmd.left(120), func(allowed: bool):
+				if allowed:
+					_run_bg_cmd(cmd, res, leave_vc, defer_remote)
+				else:
+					bubble_ui.show("Dibatalkan.", 3.0)
+					busy = false
+					_drain_ask_queue()
+			)
+		else:
+			_run_bg_cmd(cmd, res, leave_vc, defer_remote)
 
 func _drain_ask_queue() -> void:
 	if not busy and not _ask_queue.is_empty():
@@ -275,6 +289,22 @@ func _drain_ask_queue() -> void:
 		ask(next_p)
 
 func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
+	if cmd.begins_with("mcp:"):
+		var parts := cmd.split(":", false, 3)
+		if parts.size() >= 3:
+			var srv := parts[1]
+			var tname := parts[2]
+			var targs := {}
+			if parts.size() >= 4:
+				var parsed = JSON.parse_string(parts[3])
+				if typeof(parsed) == TYPE_DICTIONARY:
+					targs = parsed
+			WorkerThreadPool.add_task(func():
+				var r := SysdAPI.mcp_call(srv, tname, targs)
+				AppLogger.write("MCP", "server=%s tool=%s ok=%s out=%s" % [srv, tname, str(r["ok"]), str(r["output"]).replace("\n", "\\n").left(240)])
+				Callable(self, "_on_cmd_result").call_deferred(cmd, bool(r["ok"]), int(r.get("code", -1)), str(r["output"]), deferred_remote)
+			)
+			return
 	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
 	var is_yt := cmd.contains("browse.sh youtube")

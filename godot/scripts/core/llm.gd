@@ -3,6 +3,7 @@ extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
 const EnvStore := preload("res://scripts/core/env_store.gd")
+const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 const LLMParser := preload("res://scripts/core/llm_parser.gd")
 const LLMTasks := preload("res://scripts/core/llm_tasks.gd")
 
@@ -263,26 +264,62 @@ func _send() -> void:
 	var prov: Dictionary = providers[model_idx]
 	_attempts += 1
 	var max_tok := 1000 if _req_effort == "none" else (1800 if _req_effort == "low" else (3200 if _req_effort == "high" else 2400))
+	var tools_arr: Array = [{
+		"type": "function",
+		"function": {
+			"name": "run_cmd",
+			"description": "Execute a safe shell command, browse.sh, observe.sh, or pose: action on the user's computer.",
+			"parameters": {
+				"type": "object",
+				"properties": {
+					"cmd": {"type": "string", "description": "Exact command to run"},
+					"say": {"type": "string", "description": "Short cheerful Indonesian line to tell the user"},
+				},
+				"required": ["cmd"],
+			},
+		},
+	}, {
+		"type": "function",
+		"function": {
+			"name": "mcp_call",
+			"description": "Call an external MCP server tool configured in Settings.",
+			"parameters": {
+				"type": "object",
+				"properties": {
+					"server": {"type": "string", "description": "MCP server name"},
+					"tool": {"type": "string", "description": "MCP tool name"},
+					"args": {"type": "object", "description": "Tool arguments"},
+					"say": {"type": "string", "description": "Short Indonesian line to tell the user"},
+				},
+				"required": ["server", "tool"],
+			},
+		},
+	}]
+	var mcp_list := SysdAPI.mcp_tools()
+	var recalled := SysdAPI.memory_search(pending_prompt)
+	var extra_ctx := ""
+	if not recalled.is_empty():
+		var mem_lines := PackedStringArray()
+		for h in recalled:
+			if typeof(h) == TYPE_DICTIONARY and str(h.get("text", "")) != "":
+				mem_lines.append("- [%s] %s" % [str(h.get("kind", "fact")), str(h.get("text", ""))])
+		if not mem_lines.is_empty():
+			extra_ctx += "\n[RECALLED_MEMORY]\n" + "\n".join(mem_lines)
+	if not mcp_list.is_empty():
+		var tnames := PackedStringArray()
+		for mt in mcp_list:
+			if typeof(mt) == TYPE_DICTIONARY:
+				tnames.append("%s.%s" % [str(mt.get("server", "")), str(mt.get("name", ""))])
+		if not tnames.is_empty():
+			extra_ctx += "\n[AVAILABLE_MCP_TOOLS]: " + ", ".join(tnames)
+	if extra_ctx != "" and msgs.size() > 0 and msgs[0].get("role") == "system":
+		msgs[0]["content"] = str(msgs[0]["content"]) + extra_ctx
 	var req_dict := {
 		"model": prov["model"],
 		"messages": msgs,
 		"max_tokens": max_tok,
 		"stream": false,
-		"tools": [{
-			"type": "function",
-			"function": {
-				"name": "run_cmd",
-				"description": "Execute a safe shell command, browse.sh, observe.sh, or pose: action on the user's computer.",
-				"parameters": {
-					"type": "object",
-					"properties": {
-						"cmd": {"type": "string", "description": "Exact command to run"},
-						"say": {"type": "string", "description": "Short cheerful Indonesian line to tell the user"},
-					},
-					"required": ["cmd"],
-				},
-			},
-		}],
+		"tools": tools_arr,
 	}
 	if _req_effort != "":
 		req_dict["reasoning_effort"] = _req_effort
@@ -388,13 +425,21 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 				var tcs = msg.get("tool_calls")
 				if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0:
 					var fn = tcs[0].get("function", {})
+					var fn_name := str(fn.get("name", "run_cmd"))
 					var args_parsed = JSON.parse_string(str(fn.get("arguments", "{}")))
 					if typeof(args_parsed) == TYPE_DICTIONARY:
-						var tc_cmd := str(args_parsed.get("cmd", "")).strip_edges()
 						var tc_say := str(args_parsed.get("say", "")).strip_edges()
-						if tc_cmd != "":
-							var left := tc_say if tc_say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku jalanin sekarang ya!")
-							text = "%s | よし、いまやるぞ！ | CMD: %s" % [left, tc_cmd]
+						var left := tc_say if tc_say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
+						if fn_name == "mcp_call":
+							var srv := str(args_parsed.get("server", "")).strip_edges()
+							var tname := str(args_parsed.get("tool", "")).strip_edges()
+							var targs := JSON.stringify(args_parsed.get("args", {}))
+							if srv != "" and tname != "":
+								text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, targs]
+						else:
+							var tc_cmd := str(args_parsed.get("cmd", "")).strip_edges()
+							if tc_cmd != "":
+								text = "%s | よし、いまやるぞ！ | CMD: %s" % [left, tc_cmd]
 	_handle_llm_result(code, text)
 
 func _handle_llm_result(code: int, text: String) -> void:
@@ -496,8 +541,10 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	var mood: String = parsed["mood"]
 	if parsed["fact"] != "":
 		memory.add_fact(parsed["fact"])
+		SysdAPI.memory_save_async("fact", parsed["fact"])
 	if parsed["learn"] != "":
 		memory.add_lesson(parsed["learn"])
+		SysdAPI.memory_save_async("lesson", parsed["learn"])
 		AppLogger.write("LEARN", parsed["learn"])
 	if parsed["feel"] != "":
 		memory.set_user_mood(parsed["feel"])
