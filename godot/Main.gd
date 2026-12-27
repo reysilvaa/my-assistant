@@ -35,6 +35,14 @@ var tts_player := TtsPlayer.new()
 var outfits := OutfitManager.new()
 var router := ChatRouter.new()
 
+const EDGE_HIDE_DELAY := 18.0
+const EDGE_PEEK_PX := 56
+const EDGE_WALK_IN_SPD := 240.0
+const EDGE_WALK_OUT_SPD := 180.0
+const HOVER_BOTTOM_PX := 68.0
+const HOVER_RIGHT_W := 52.0
+const HOVER_RIGHT_H := 190.0
+
 var quiet_mode := false
 var _ui_fade := 0.0
 var _ui_hold := 0.0
@@ -57,9 +65,9 @@ func _ready() -> void:
 	var _wp0 := DisplayServer.window_get_position()
 	var _us0 := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 	_home_x = _wp0.x
-	_slide_x = float(_us0.position.x + _us0.size.x - 56)
+	_slide_x = float(_us0.position.x + _us0.size.x - EDGE_PEEK_PX)
 	_peeking = true
-	_edge_idle = 18.0
+	_edge_idle = EDGE_HIDE_DELAY
 	DisplayServer.window_set_position(Vector2i(int(_slide_x), _wp0.y))
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size)
 	win_ctrl.apply_wm_hints()
@@ -159,7 +167,7 @@ func _process(delta: float) -> void:
 	bubble_ui.tick(delta, is_idle)
 	var mpos := get_viewport().get_mouse_position()
 	var vp_sz := get_viewport().get_visible_rect().size
-	var hover_ui := mpos.y > vp_sz.y - 68.0 or (mpos.x > vp_sz.x - 52.0 and mpos.y < 190.0)
+	var hover_ui := mpos.y > vp_sz.y - HOVER_BOTTOM_PX or (mpos.x > vp_sz.x - HOVER_RIGHT_W and mpos.y < HOVER_RIGHT_H)
 	var triggered := bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or (settings_ui.panel and settings_ui.panel.visible) or hover_ui
 	if triggered:
 		_ui_hold = 3.5
@@ -182,16 +190,15 @@ func _process(delta: float) -> void:
 	# Edge walk-in / walk-out: tuck to right screen edge when idle, walk back in on any trigger
 	var awake := _last_music or bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or panel_open or hover_ui or win_ctrl.dragging
 	var wp := DisplayServer.window_get_position()
-	var ws := DisplayServer.window_get_size()
 	var us := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
-	var peek_x := us.position.x + us.size.x - 56
+	var peek_x := us.position.x + us.size.x - EDGE_PEEK_PX
 	if _home_x < 0:
 		_home_x = wp.x
 		_slide_x = float(wp.x)
 	if awake:
 		_edge_idle = 0.0
 		if _peeking and not win_ctrl.dragging:
-			_slide_x = move_toward(_slide_x, float(_home_x), 240.0 * delta)
+			_slide_x = move_toward(_slide_x, float(_home_x), EDGE_WALK_IN_SPD * delta)
 			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
 			if absf(_slide_x - float(_home_x)) < 2.0:
 				_peeking = false
@@ -204,13 +211,13 @@ func _process(delta: float) -> void:
 			_slide_x = float(wp.x)
 	else:
 		_edge_idle += delta
-		if _edge_idle >= 18.0 and not win_ctrl.dragging:
+		if _edge_idle >= EDGE_HIDE_DELAY and not win_ctrl.dragging:
 			if not _peeking:
 				_home_x = wp.x
 				_slide_x = float(wp.x)
 				_peeking = true
 			if _slide_x < float(peek_x) - 2.0:
-				_slide_x = move_toward(_slide_x, float(peek_x), 180.0 * delta)
+				_slide_x = move_toward(_slide_x, float(peek_x), EDGE_WALK_OUT_SPD * delta)
 				DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
 				avatar.action_name = "body=walk,legs=walk,arms=down"
 				avatar.walk_dir = 1.0

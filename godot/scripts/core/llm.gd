@@ -40,8 +40,6 @@ var _model_stats := {}
 var _probe_timer: Timer
 const MODEL_STATS_PATH := "user://model_stats.json"
 var on_reply: Callable
-var _env_cache := {}
-var _env_mtime := 0
 var _key_rot := {}
 
 func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
@@ -295,25 +293,6 @@ func _send() -> void:
 			},
 		},
 	}]
-	var mcp_list := SysdAPI.mcp_tools()
-	var recalled := SysdAPI.memory_search(pending_prompt)
-	var extra_ctx := ""
-	if not recalled.is_empty():
-		var mem_lines := PackedStringArray()
-		for h in recalled:
-			if typeof(h) == TYPE_DICTIONARY and str(h.get("text", "")) != "":
-				mem_lines.append("- [%s] %s" % [str(h.get("kind", "fact")), str(h.get("text", ""))])
-		if not mem_lines.is_empty():
-			extra_ctx += "\n[RECALLED_MEMORY]\n" + "\n".join(mem_lines)
-	if not mcp_list.is_empty():
-		var tnames := PackedStringArray()
-		for mt in mcp_list:
-			if typeof(mt) == TYPE_DICTIONARY:
-				tnames.append("%s.%s" % [str(mt.get("server", "")), str(mt.get("name", ""))])
-		if not tnames.is_empty():
-			extra_ctx += "\n[AVAILABLE_MCP_TOOLS]: " + ", ".join(tnames)
-	if extra_ctx != "" and msgs.size() > 0 and msgs[0].get("role") == "system":
-		msgs[0]["content"] = str(msgs[0]["content"]) + extra_ctx
 	var req_dict := {
 		"model": prov["model"],
 		"messages": msgs,
@@ -325,21 +304,41 @@ func _send() -> void:
 		req_dict["reasoning_effort"] = _req_effort
 		if _req_effort == "none":
 			req_dict["thinking"] = {"type": "disabled"}
-	var body := JSON.stringify(req_dict)
 	var key := _pick_key(prov["key_env"])
 	var req_url: String = prov["url"]
+	var q_prompt := pending_prompt
 	_req_seq += 1
 	var my_seq := _req_seq
 	var req_path := ProjectSettings.globalize_path("user://llm_req_%d.json" % my_seq)
-	var rf := FileAccess.open(req_path, FileAccess.WRITE)
-	if rf == null:
-		on_reply.call({"ok": false, "display": "Gagal menulis request API.", "tts": "", "cmd": ""})
-		return
-	rf.store_string(body)
-	rf.close()
 	var auth_cfg := _write_curl_auth(key)
 	var resp_path := ProjectSettings.globalize_path("user://llm_resp_%d.txt" % my_seq)
 	WorkerThreadPool.add_task(func():
+		var mcp_list := SysdAPI.mcp_tools()
+		var recalled := SysdAPI.memory_search(q_prompt)
+		var extra_ctx := ""
+		if not recalled.is_empty():
+			var mem_lines := PackedStringArray()
+			for h in recalled:
+				if typeof(h) == TYPE_DICTIONARY and str(h.get("text", "")) != "":
+					mem_lines.append("- [%s] %s" % [str(h.get("kind", "fact")), str(h.get("text", ""))])
+			if not mem_lines.is_empty():
+				extra_ctx += "\n[RECALLED_MEMORY]\n" + "\n".join(mem_lines)
+		if not mcp_list.is_empty():
+			var tnames := PackedStringArray()
+			for mt in mcp_list:
+				if typeof(mt) == TYPE_DICTIONARY:
+					tnames.append("%s.%s" % [str(mt.get("server", "")), str(mt.get("name", ""))])
+			if not tnames.is_empty():
+				extra_ctx += "\n[AVAILABLE_MCP_TOOLS]: " + ", ".join(tnames)
+		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
+			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
+		var rf := FileAccess.open(req_path, FileAccess.WRITE)
+		if rf == null:
+			DirAccess.remove_absolute(auth_cfg)
+			call_deferred("_on_stream_done", "\n__HTTP:0", my_seq)
+			return
+		rf.store_string(JSON.stringify(req_dict))
+		rf.close()
 		var out := []
 		OS.execute("curl", PackedStringArray([
 			"-sS",

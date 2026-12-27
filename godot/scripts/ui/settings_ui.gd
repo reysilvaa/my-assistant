@@ -2,6 +2,7 @@ extends RefCounted
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const EnvStore := preload("res://scripts/core/env_store.gd")
+const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 var panel: PanelContainer
 var button: Button
@@ -64,7 +65,7 @@ func build(
 	hdr_wrap.add_child(header)
 
 	var title := Label.new()
-	title.text = "SETTINGS"
+	title.text = "Pengaturan"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color", UITheme.INK)
 	title.add_theme_font_size_override("font_size", 15)
@@ -238,7 +239,7 @@ func build(
 	add_btn.pressed.connect(_on_mcp_add)
 	mcp_btns.add_child(add_btn)
 
-	var test_btn := _btn("Test Tools")
+	var test_btn := _btn("Cek Tools")
 	test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	test_btn.pressed.connect(_on_mcp_test)
 	mcp_btns.add_child(test_btn)
@@ -355,23 +356,9 @@ func _on_mcp_remove(name: String) -> void:
 func _on_mcp_test() -> void:
 	_set_status("Mengecek /mcp/tools...", UITheme.MUTED)
 	WorkerThreadPool.add_task(func():
-		var out := []
-		var args := PackedStringArray(["-sS", "--max-time", "5", "http://127.0.0.1:5056/mcp/tools"])
-		var tok := _read_env("SYSD_TOKEN", "")
-		if tok != "":
-			args.append("-H")
-			args.append("Authorization: Bearer " + tok)
-		var code := OS.execute("curl", args, out)
-		var raw := "".join(out).strip_edges()
-		var msg := "sysd offline atau belum jalan."
-		var col := UITheme.DANGER
-		if code == 0 and raw != "":
-			var parsed = JSON.parse_string(raw)
-			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("tools"):
-				msg = "Aktif: %d tool MCP terdeteksi." % parsed["tools"].size()
-				col = UITheme.INK
-			else:
-				msg = "Respon: " + raw.left(80)
+		var tools := SysdAPI.mcp_tools()
+		var msg := "Aktif: %d tool MCP terdeteksi." % tools.size() if not tools.is_empty() else "Tidak ada tool aktif atau sysd belum jalan."
+		var col := UITheme.INK if not tools.is_empty() else UITheme.MUTED
 		call_deferred("_set_status", msg, col)
 	)
 
