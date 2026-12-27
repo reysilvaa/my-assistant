@@ -8,6 +8,9 @@ case "$CMD" in
   mic)
     touch "${XDG_RUNTIME_DIR:-/tmp}/waifu_ptt_trigger"
     ;;
+  show)
+    touch "${XDG_RUNTIME_DIR:-/tmp}/chelsea_show_trigger"
+    ;;
   install)
     BIN_DIR="$HOME/.local/bin"
     PIPER_DIR="$HOME/.local/share/piper-voices"

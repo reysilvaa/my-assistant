@@ -107,11 +107,10 @@ static func classify_risk(tool_name: String, cmd: String = "") -> String:
 		return "auto"
 	if t == "shell" or t == "run_cmd":
 		var c := cmd.strip_edges()
+		if Executor.is_dangerous(c):
+			return "block"
 		if is_safe_autonomous_cmd(c):
 			return "auto"
-		for d in ["rm ", "git push", "git reset --hard", "curl -X DELETE", "gh pr close", "gh issue delete"]:
-			if c.contains(d):
-				return "confirm"
 		return "confirm"
 	if t == "mcp_call":
 		return "confirm"

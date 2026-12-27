@@ -36,9 +36,9 @@ var outfits := OutfitManager.new()
 var router := ChatRouter.new()
 
 const EDGE_HIDE_DELAY := 18.0
-const EDGE_PEEK_PX := 56
+const EDGE_PEEK_PX := 0
 const EDGE_WALK_IN_SPD := 240.0
-const EDGE_WALK_OUT_SPD := 180.0
+const EDGE_WALK_OUT_SPD := 220.0
 const HOVER_BOTTOM_PX := 68.0
 const HOVER_RIGHT_W := 52.0
 const HOVER_RIGHT_H := 190.0
@@ -132,8 +132,11 @@ func _toggle_settings() -> void:
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, settings_ui.panel.visible)
 
 func _process(delta: float) -> void:
-	Engine.max_fps = sys_mon.active_fps if (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or (settings_ui.panel and settings_ui.panel.visible)) else sys_mon.idle_fps
-	avatar.update(delta, get_viewport(), player.playing)
+	var panel_open: bool = settings_ui.panel and settings_ui.panel.visible
+	var model_vis: bool = avatar.root == null or avatar.root.visible
+	Engine.max_fps = sys_mon.active_fps if (model_vis and (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or panel_open)) else sys_mon.idle_fps
+	if model_vis:
+		avatar.update(delta, get_viewport(), player.playing)
 	if avatar.action_name != _last_action or avatar.active_mood != _last_mood:
 		_last_action = avatar.action_name
 		_last_mood = avatar.active_mood
@@ -145,8 +148,9 @@ func _process(delta: float) -> void:
 		sfx_player.pitch_scale = randf_range(0.95, 1.06)
 		sfx_player.play()
 
-	var can_walk := not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop
-	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not (settings_ui.panel and settings_ui.panel.visible))
+	var sliding: bool = _peeking or _edge_idle >= EDGE_HIDE_DELAY
+	var can_walk := not sliding and not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop
+	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not panel_open)
 	if dodge_dir != 0.0:
 		var walk_dsl := "body=walk,legs=walk,arms=down"
 		if avatar.action_name != walk_dsl:
@@ -168,14 +172,22 @@ func _process(delta: float) -> void:
 	var mpos := get_viewport().get_mouse_position()
 	var vp_sz := get_viewport().get_visible_rect().size
 	var hover_ui := mpos.y > vp_sz.y - HOVER_BOTTOM_PX or (mpos.x > vp_sz.x - HOVER_RIGHT_W and mpos.y < HOVER_RIGHT_H)
-	var triggered := bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or (settings_ui.panel and settings_ui.panel.visible) or hover_ui
+
+	# External trigger file: `./assist show` / `assist.bat show` wakes Chelsea immediately
+	var show_flag := Executor.run_dir().path_join("chelsea_show_trigger")
+	var forced_show := FileAccess.file_exists(show_flag)
+	if forced_show:
+		DirAccess.remove_absolute(show_flag)
+		_ui_hold = 6.0
+		_edge_idle = 0.0
+
+	var triggered := forced_show or bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or panel_open or hover_ui
 	if triggered:
 		_ui_hold = 3.5
 	else:
 		_ui_hold = maxf(0.0, _ui_hold - delta)
 	var want_a := 1.0 if _ui_hold > 0.0 else 0.0
 	_ui_fade = lerpf(_ui_fade, want_a, clampf(delta * 8.0, 0.0, 1.0))
-	var panel_open: bool = settings_ui.panel and settings_ui.panel.visible
 	bottom_bar.modulate.a = _ui_fade
 	bottom_bar.visible = _ui_fade > 0.03
 	for b in [close_btn, quiet_btn, size_btn, settings_ui.button]:
@@ -187,8 +199,8 @@ func _process(delta: float) -> void:
 			mb.modulate.a = _ui_fade if _last_music else 0.0
 			mb.visible = _last_music and _ui_fade > 0.03
 
-	# Edge walk-in / walk-out: tuck to right screen edge when idle, walk back in on any trigger
-	var awake := _last_music or bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or panel_open or hover_ui or win_ctrl.dragging
+	# Edge walk-in / walk-out: hide model + UI completely when idle, walk back in on any trigger
+	var awake := triggered or _last_music or win_ctrl.dragging
 	var wp := DisplayServer.window_get_position()
 	var us := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 	var peek_x := us.position.x + us.size.x - EDGE_PEEK_PX
@@ -197,6 +209,8 @@ func _process(delta: float) -> void:
 		_slide_x = float(wp.x)
 	if awake:
 		_edge_idle = 0.0
+		if avatar.root and not avatar.root.visible:
+			avatar.root.visible = true
 		if _peeking and not win_ctrl.dragging:
 			_slide_x = move_toward(_slide_x, float(_home_x), EDGE_WALK_IN_SPD * delta)
 			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
@@ -222,6 +236,8 @@ func _process(delta: float) -> void:
 				avatar.action_name = "body=walk,legs=walk,arms=down"
 				avatar.walk_dir = 1.0
 				avatar.action_dur = avatar.action_t + 0.25
+			elif avatar.root and avatar.root.visible:
+				avatar.root.visible = false
 	if not router.pending_followups.is_empty() and is_idle:
 		var f: String = router.pending_followups.pop_front()
 		is_idle = false

@@ -3,6 +3,10 @@ if /i "%~1"=="mic" (
     type nul > "%TEMP%\waifu_ptt_trigger"
     exit /b 0
 )
+if /i "%~1"=="show" (
+    type nul > "%TEMP%\chelsea_show_trigger"
+    exit /b 0
+)
 set "ASSIST_ROOT=%~dp0"
 set "ASSIST_CMD=%~1"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $lines = Get-Content -LiteralPath '%~f0'; $idx = [Array]::IndexOf($lines, '#__PS__'); Invoke-Expression (($lines[($idx+1)..($lines.Length-1)]) -join [Environment]::NewLine) }"
@@ -84,7 +88,7 @@ if ($Cmd -eq "install") {
 }
 
 if ($Cmd -ne "run") {
-    Write-Error "Usage: assist.bat [run|install|mic]"
+    Write-Error "Usage: assist.bat [run|install|mic|show]"
     exit 1
 }
 
