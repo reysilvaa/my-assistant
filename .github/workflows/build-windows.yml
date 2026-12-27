@@ -16,14 +16,14 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
       - name: Build sysd.exe (Windows amd64)
         working-directory: godot/scripts/sysd
         run: go build -o ../system/sysd.exe ./cmd/sysd
       - name: Package Windows installer (.exe)
         run: |
           New-Item -ItemType Directory -Force -Path dist/my-assistant | Out-Null
-          Copy-Item -Recurse assist.bat, prompt.txt, .env.example, godot, discord-voice -Destination dist/my-assistant
+          Copy-Item -Recurse assist.bat, prompts, .env.example, godot, discord-voice -Destination dist/my-assistant
           @"
           [Setup]
           AppName=My Assistant (Chelsea)

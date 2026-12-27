@@ -58,11 +58,11 @@ func _init() -> void:
 
 	# 6. IPC correlation payload parsing
 	var r_ipc := ChatRouter.new()
-	var p_json := r_ipc._parse_ipc_payload('{"id":"req-99","prompt":"  halo  "}')
+	var p_json: Array = r_ipc.remote._parse_ipc_payload('{"id":"req-99","prompt":"  halo  "}')
 	_check(p_json[0] == "req-99" and p_json[1] == "halo", "IPC json parse failed: " + str(p_json))
-	var p_plain := r_ipc._parse_ipc_payload("plain text")
+	var p_plain: Array = r_ipc.remote._parse_ipc_payload("plain text")
 	_check(p_plain[0] == "" and p_plain[1] == "plain text", "IPC plain parse failed: " + str(p_plain))
-	var p_null := r_ipc._parse_ipc_payload('{"id":null,"prompt":null}')
+	var p_null: Array = r_ipc.remote._parse_ipc_payload('{"id":null,"prompt":null}')
 	_check(p_null[0] == "" and p_null[1] == "", "IPC null parse failed: " + str(p_null))
 
 	# 7. MemoryStore key=value upsert & delete

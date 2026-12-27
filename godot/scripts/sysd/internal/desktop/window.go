@@ -51,7 +51,7 @@ func MoveToWaifuWorkspace() {
 
 func isWaifuWindow(pidStr string) bool {
 	out, err := exec.Command("ps", "-p", pidStr, "-o", "args=").Output()
-	return err == nil && strings.Contains(string(out), "waifu-brave")
+	return err == nil && (strings.Contains(string(out), "waifu-browser") || strings.Contains(string(out), "waifu-brave"))
 }
 
 func MinimizeAll() (string, int) {

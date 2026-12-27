@@ -16,16 +16,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Build sysd
+      - name: Build & test sysd
         working-directory: godot/scripts/sysd
-        run: go build ./cmd/sysd
+        run: go vet ./... && go test ./... && go build ./cmd/sysd
       - name: Check Discord bot syntax
         run: node --check discord-voice/bot.mjs
       - name: Check Python scripts syntax

@@ -26,8 +26,32 @@ type Tab struct {
 }
 
 func ProfileDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "waifu-brave")
+	var base string
+	if runtime.GOOS == "windows" {
+		base = os.Getenv("LOCALAPPDATA")
+	}
+	if base == "" {
+		home, _ := os.UserHomeDir()
+		base = filepath.Join(home, ".local", "share")
+	}
+	cur := filepath.Join(base, "waifu-browser")
+	old := filepath.Join(base, "waifu-brave")
+	if _, err := os.Stat(cur); os.IsNotExist(err) {
+		if _, errOld := os.Stat(old); errOld == nil {
+			return old
+		}
+	}
+	return cur
+}
+
+func isNonChromium(bin string) bool {
+	low := strings.ToLower(filepath.Base(bin))
+	for _, k := range []string{"firefox", "librewolf", "waterfox", "zen", "safari", "torbrowser"} {
+		if strings.Contains(low, k) {
+			return true
+		}
+	}
+	return false
 }
 
 func HTTPJSON(path, method string) (any, error) {
@@ -94,6 +118,53 @@ func defaultWindowsBrowser() string {
 	return ""
 }
 
+func defaultLinuxBrowser() string {
+	out, err := exec.Command("xdg-settings", "get", "default-web-browser").Output()
+	if err != nil {
+		return ""
+	}
+	desktop := strings.TrimSpace(string(out))
+	if desktop == "" {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	dirs := []string{
+		filepath.Join(home, ".local", "share", "applications"),
+		"/usr/local/share/applications",
+		"/usr/share/applications",
+	}
+	for _, d := range dirs {
+		data, err := os.ReadFile(filepath.Join(d, desktop))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(line, "Exec=") {
+				cmdLine := strings.TrimSpace(strings.TrimPrefix(line, "Exec="))
+				var exe string
+				if strings.HasPrefix(cmdLine, "\"") {
+					if end := strings.Index(cmdLine[1:], "\""); end >= 0 {
+						exe = cmdLine[1 : 1+end]
+					}
+				} else if fields := strings.Fields(cmdLine); len(fields) > 0 {
+					exe = fields[0]
+				}
+				if exe == "" {
+					continue
+				}
+				if strings.HasPrefix(exe, "/") {
+					if info, err := os.Stat(exe); err == nil && !info.IsDir() {
+						return exe
+					}
+				} else if p, err := exec.LookPath(exe); err == nil {
+					return p
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func EnsureCDP(ensureWS func(), moveToWS func()) error {
 	if CDPReady() {
 		return nil
@@ -106,7 +177,14 @@ func EnsureCDP(ensureWS func(), moveToWS func()) error {
 		}
 	}
 	if bin == "" && runtime.GOOS == "windows" {
-		bin = defaultWindowsBrowser()
+		if b := defaultWindowsBrowser(); b != "" && !isNonChromium(b) {
+			bin = b
+		}
+	}
+	if bin == "" && runtime.GOOS == "linux" {
+		if b := defaultLinuxBrowser(); b != "" && !isNonChromium(b) {
+			bin = b
+		}
 	}
 	if bin == "" {
 		for _, cand := range []string{"brave-browser", "brave", "google-chrome", "chrome", "chromium", "msedge"} {
@@ -137,7 +215,7 @@ func EnsureCDP(ensureWS func(), moveToWS func()) error {
 		}
 	}
 	if bin == "" {
-		return fmt.Errorf("no Chromium/Brave binary found")
+		return fmt.Errorf("no default/Chromium browser found")
 	}
 	prof := ProfileDir()
 	_ = os.MkdirAll(prof, 0o755)
@@ -162,7 +240,7 @@ func EnsureCDP(ensureWS func(), moveToWS func()) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("brave CDP failed to start on :9222")
+	return fmt.Errorf("browser CDP failed to start on :9222")
 }
 
 func EvalJS(tab Tab, expr string, userGesture bool) any {

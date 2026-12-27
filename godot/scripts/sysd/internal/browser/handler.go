@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 )
 
 func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
@@ -208,12 +209,9 @@ func finishOpenTab(cmd string, tab Tab, tabCount int, targetURL, prevTitle, expe
 		EnsureYTPlaying(tab)
 	}
 	summary := ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
-	if cmd == "search" {
-		if tabCount > 1 {
-			_, _ = HTTPJSON("/json/close/"+tab.ID, "GET")
-		} else {
-			_, _ = WSCall(tab.WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": "about:blank"})
-		}
+	if cmd == "search" && (strings.Contains(summary, "Lewati ke konten utama") || !strings.Contains(summary, "1. ")) {
+		time.Sleep(1200 * time.Millisecond)
+		summary = ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
 	}
 	return summary
 }

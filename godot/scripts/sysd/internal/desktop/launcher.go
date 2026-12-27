@@ -21,31 +21,22 @@ func OpenApp(query string) (string, int) {
 	if q == "" {
 		return "Missing app name", 1
 	}
-	aliases := map[string]string{
-		"vscode": "code", "vs code": "code", "visual studio code": "code",
-		"browser": "brave", "file manager": "thunar", "files": "thunar",
-		"folder": "thunar", "terminal": "xfce4-terminal", "kalkulator": "calculator",
-		"wa": "whatsapp", "tg": "telegram",
+	if q == "browser" {
+		_ = openPath("https://www.google.com")
+		return "Opened: default browser", 0
 	}
-	qAlt := q
-	if v, ok := aliases[q]; ok {
-		qAlt = v
+	if q == "file manager" || q == "files" || q == "folder" {
+		home, _ := os.UserHomeDir()
+		_ = openPath(home)
+		return "Opened: file manager", 0
 	}
 	var tokens []string
-	for _, t := range rxSplitSep.Split(qAlt, -1) {
+	for _, t := range rxSplitSep.Split(q, -1) {
 		if t != "" {
 			tokens = append(tokens, t)
 		}
 	}
-	home, _ := os.UserHomeDir()
-	dirs := []string{
-		filepath.Join(home, ".local/share/applications"),
-		"/usr/local/share/applications",
-		"/usr/share/applications",
-		"/var/lib/flatpak/exports/share/applications",
-		filepath.Join(home, ".local/share/flatpak/exports/share/applications"),
-		"/var/lib/snapd/desktop/applications",
-	}
+	dirs := desktopDirs()
 
 	bestScore := 0
 	bestName := ""
@@ -68,11 +59,11 @@ func OpenApp(query string) (string, int) {
 			name := kv["Name"]
 			base := strings.ToLower(strings.TrimSuffix(filepath.Base(fp), ".desktop"))
 			nl := strings.ToLower(name)
-			hay := strings.Join([]string{nl, base, strings.ToLower(kv["GenericName"]), strings.ToLower(kv["Keywords"]), strings.ToLower(execCmd)}, " ")
+			hay := strings.Join([]string{nl, base, strings.ToLower(kv["GenericName"]), strings.ToLower(kv["Keywords"]), strings.ToLower(kv["Categories"]), strings.ToLower(execCmd)}, " ")
 			score := 0
-			if nl == q || nl == qAlt || base == q || base == qAlt {
+			if nl == q || base == q {
 				score = 100
-			} else if strings.Contains(nl, q) || strings.Contains(nl, qAlt) || strings.Contains(base, q) || strings.Contains(base, qAlt) {
+			} else if strings.Contains(nl, q) || strings.Contains(base, q) {
 				score = 80
 			} else if len(tokens) > 0 && allTokensIn(tokens, hay) {
 				score = 60
@@ -96,13 +87,32 @@ func OpenApp(query string) (string, int) {
 			return "Opened: " + bestName, 0
 		}
 	}
-	for _, c := range []string{qAlt, strings.ReplaceAll(q, " ", "-"), strings.ReplaceAll(q, " ", "")} {
+	for _, c := range []string{q, strings.ReplaceAll(q, " ", "-"), strings.ReplaceAll(q, " ", "")} {
 		if p, err := exec.LookPath(c); err == nil {
 			_ = exec.Command(p).Start()
 			return "Opened: " + c, 0
 		}
 	}
 	return "App not found: " + query, 1
+}
+
+func desktopDirs() []string {
+	home, _ := os.UserHomeDir()
+	dataHome := os.Getenv("XDG_DATA_HOME")
+	if dataHome == "" {
+		dataHome = filepath.Join(home, ".local", "share")
+	}
+	dataDirs := os.Getenv("XDG_DATA_DIRS")
+	if dataDirs == "" {
+		dataDirs = "/usr/local/share:/usr/share"
+	}
+	out := []string{filepath.Join(dataHome, "applications")}
+	for _, d := range filepath.SplitList(dataDirs) {
+		if d != "" {
+			out = append(out, filepath.Join(d, "applications"))
+		}
+	}
+	return out
 }
 
 func parseDesktopEntry(raw string) map[string]string {

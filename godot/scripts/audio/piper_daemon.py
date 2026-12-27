@@ -22,7 +22,8 @@ except OSError:
     pass
 
 HOME = os.path.expanduser("~")
-CACHE_DIR = os.path.join(HOME, ".cache", "anime-assist", "tts")
+CACHE_BASE = os.environ.get("XDG_CACHE_HOME") or os.environ.get("LOCALAPPDATA") or os.path.join(HOME, ".cache")
+CACHE_DIR = os.path.join(CACHE_BASE, "anime-assist", "tts")
 os.makedirs(CACHE_DIR, exist_ok=True)
 SYNTH_LOCK = threading.Lock()
 
@@ -31,7 +32,8 @@ VV_SPEED = float(os.environ.get("VOICEVOX_SPEED", "1.06"))
 VV_PITCH = float(os.environ.get("VOICEVOX_PITCH", "0.01"))
 VV_INTONATION = float(os.environ.get("VOICEVOX_INTONATION", "1.32"))
 PITCH_RATE_MULT = 1.05  # mild youthful formant shift without shrillness
-VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", f"{HOME}/.local/share/voicevox_core/assets")
+DATA_BASE = os.environ.get("XDG_DATA_HOME") or os.environ.get("LOCALAPPDATA") or os.path.join(HOME, ".local", "share")
+VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", os.path.join(DATA_BASE, "voicevox_core", "assets"))
 
 PREWARM_PHRASES = [
     "えへへ！",
@@ -268,4 +270,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     _init_cache()
     threading.Thread(target=_prewarm, daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", 5055), Handler).serve_forever()
+    port = int(os.environ.get("TTS_PORT", "5055"))
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

@@ -101,6 +101,22 @@ static func probe_model_async(target: Dictionary, on_done: Callable) -> void:
 		on_done.call_deferred(str(target["model"]), ok)
 	)
 
+static func classify_risk(tool_name: String, cmd: String = "") -> String:
+	var t := tool_name.strip_edges().to_lower()
+	if t == "pose" or t == "outfit" or t == "memory_search" or t == "memory_save":
+		return "auto"
+	if t == "shell" or t == "run_cmd":
+		var c := cmd.strip_edges()
+		if is_safe_autonomous_cmd(c):
+			return "auto"
+		for d in ["rm ", "git push", "git reset --hard", "curl -X DELETE", "gh pr close", "gh issue delete"]:
+			if c.contains(d):
+				return "confirm"
+		return "confirm"
+	if t == "mcp_call":
+		return "confirm"
+	return "auto"
+
 static func is_safe_autonomous_cmd(cmd: String) -> bool:
 	var c := cmd.strip_edges()
 	if c == "":
@@ -114,11 +130,10 @@ static func is_safe_autonomous_cmd(cmd: String) -> bool:
 	if first_tok == "browse.sh" or first_tok.ends_with("/browse.sh") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true
 	if first_tok == "observe.sh" or first_tok.ends_with("/observe.sh"):
-		for flag in [" --open", " --minimize-all", " --tg-"]:
-			if c.contains(flag):
-				return true
-		return false
-	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh api ", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
+		var parts := c.split(" ", false)
+		var sub := parts[1] if parts.size() >= 2 else ""
+		return sub == "--open" or sub == "--minimize-all" or sub.begins_with("--tg-")
+	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
 		if c == ro or c.begins_with(ro + " ") or (ro.ends_with(" ") and c.begins_with(ro)):
 			return true
 	return false

@@ -1,8 +1,8 @@
 class_name Executor
 extends RefCounted
 
-const _PATH_PREFIX := "export PATH=\"$HOME/.local/bin:$HOME/.local/share/lerd/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; "
-const _SCRUB_ENV := "unset RDHX_API_KEY RDHX_SANITIZED_API_KEY SANITATOR_API_KEY SANITATOR_HMAC_SECRET TELEGRAM_BOT_TOKEN DISCORD_BOT_TOKEN; "
+const _PATH_PREFIX := "export PATH=\"$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH\"; "
+const _SCRUB_ENV := "unset RDHX_API_KEY RDHX_SANITIZED_API_KEY SANITATOR_API_KEY SANITATOR_HMAC_SECRET TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID DISCORD_BOT_TOKEN DISCORD_USER_ID DISCORD_VOICE_CHANNEL_ID SANITATOR_URL; "
 
 # ponytail: regex denylist guards accidental destructive LLM commands; use OS sandbox if untrusted input matters
 const BLOCKED_REGEX := [
@@ -21,6 +21,7 @@ const BLOCKED_REGEX := [
 	"(?i):\\(\\)\\s*\\{",
 	"(?i)(/etc/shadow|/etc/passwd|\\.ssh\\b|id_rsa|id_ed25519|\\.env(?:\\s|$|['\";|&]))",
 	"(?i)\\b(killall|pkill\\s+-9|kill\\s+-9\\s+1\\b)",
+	"(?i)\\b(remove-item\\s+[^\\n]*-recurse|iex\\b|invoke-expression\\b|stop-computer\\b|restart-computer\\b|reg\\s+(add|delete)\\b|schtasks\\b)",
 ]
 
 static var _blocked_rx: Array[RegEx] = []
@@ -34,11 +35,17 @@ static func run_dir() -> String:
 	var d := OS.get_environment("XDG_RUNTIME_DIR")
 	return d if d != "" else "/tmp"
 
-static func observe(args: PackedStringArray = PackedStringArray(), out: Array = []) -> int:
+static func _sysd(sub: String, args: PackedStringArray = PackedStringArray(), out: Array = []) -> int:
 	var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if OS.get_name() == "Windows" else "res://scripts/system/sysd")
 	if not FileAccess.file_exists(bin):
 		return -1
-	return OS.execute(bin, PackedStringArray(["observe"]) + args, out)
+	return OS.execute(bin, PackedStringArray([sub]) + args, out)
+
+static func observe(args: PackedStringArray = PackedStringArray(), out: Array = []) -> int:
+	return _sysd("observe", args, out)
+
+static func browse(args: PackedStringArray = PackedStringArray(), out: Array = []) -> int:
+	return _sysd("browse", args, out)
 
 static func is_dangerous(cmd: String) -> bool:
 	var clean := cmd.strip_edges()
@@ -64,7 +71,7 @@ static func _to_ps_cmd(cmd: String) -> String:
 	var ps_cmd := _rx_obs.sub(cmd, "& '" + sysd + "' observe", true)
 	ps_cmd = _rx_brw.sub(ps_cmd, "& '" + sysd + "' browse", true)
 	var ns_shim := "function notify-send($t,$m=''){ Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $n=New-Object System.Windows.Forms.NotifyIcon; $n.Icon=[System.Drawing.SystemIcons]::Information; $n.Visible=$true; $n.ShowBalloonTip(4000,$t,$m,'Info'); Start-Sleep -Milliseconds 300; $n.Dispose() }; "
-	var scrub := "Remove-Item Env:RDHX_API_KEY,Env:RDHX_SANITIZED_API_KEY,Env:SANITATOR_API_KEY,Env:SANITATOR_HMAC_SECRET,Env:TELEGRAM_BOT_TOKEN,Env:DISCORD_BOT_TOKEN -ErrorAction SilentlyContinue; "
+	var scrub := "Remove-Item Env:RDHX_API_KEY,Env:RDHX_SANITIZED_API_KEY,Env:SANITATOR_API_KEY,Env:SANITATOR_HMAC_SECRET,Env:TELEGRAM_BOT_TOKEN,Env:TELEGRAM_CHAT_ID,Env:DISCORD_BOT_TOKEN,Env:DISCORD_USER_ID,Env:DISCORD_VOICE_CHANNEL_ID,Env:SANITATOR_URL -ErrorAction SilentlyContinue; "
 	return scrub + (ns_shim if ps_cmd.contains("notify-send") else "") + ps_cmd
 
 static func run(cmd: String) -> Dictionary:
@@ -83,7 +90,14 @@ static func run(cmd: String) -> Dictionary:
 	var wrapped := "set -o pipefail; " + _SCRUB_ENV + _PATH_PREFIX + cmd
 	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("browse.sh") else "15s")
 	var b64 := Marshalls.utf8_to_base64(wrapped)
-	var code := OS.execute("timeout", PackedStringArray(["-k", "3s", limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]), out, true)
+	var args := PackedStringArray(["-k", "3s", limit])
+	if FileAccess.file_exists("/usr/bin/bwrap"):
+		args.append_array(PackedStringArray(["/usr/bin/bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--unshare-pid", "--die-with-parent", "--new-session"]))
+		var rdir := OS.get_environment("XDG_RUNTIME_DIR")
+		if rdir != "" and DirAccess.dir_exists_absolute(rdir):
+			args.append_array(PackedStringArray(["--bind", rdir, rdir]))
+	args.append_array(PackedStringArray(["bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]))
+	var code := OS.execute("timeout", args, out, true)
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
 		text = "Command timed out (%s)" % limit
@@ -99,3 +113,30 @@ static func run_async(cmd: String) -> bool:
 		return true
 	OS.create_process("bash", PackedStringArray(["-c", _SCRUB_ENV + _PATH_PREFIX + cmd]))
 	return true
+
+static func run_parallel(cmds: Array[String], on_progress: Callable, on_done: Callable) -> void:
+	var valid: Array[String] = []
+	for c in cmds:
+		var t := c.strip_edges()
+		if t != "" and not is_dangerous(t):
+			valid.append(t)
+	var total := valid.size()
+	if total == 0:
+		on_done.call([])
+		return
+	var state := {"done": 0, "results": [], "mutex": Mutex.new()}
+	on_progress.call(0, total)
+	for c in valid:
+		WorkerThreadPool.add_task(func():
+			var r := run(c)
+			var m: Mutex = state["mutex"]
+			m.lock()
+			state["done"] = int(state["done"]) + 1
+			state["results"].append({"cmd": c, "ok": r["ok"], "output": r["output"]})
+			var cur_done := int(state["done"])
+			var snap_res: Array = state["results"].duplicate()
+			on_progress.call_deferred(cur_done, total)
+			if cur_done == total:
+				on_done.call_deferred(snap_res)
+			m.unlock()
+		)

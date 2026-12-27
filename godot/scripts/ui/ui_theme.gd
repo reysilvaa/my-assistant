@@ -1,0 +1,138 @@
+extends RefCounted
+
+# Palette sampled directly from godot/model.vrm textures:
+# Hair #c4c9df | Tops #a6bbd2 | Bottoms #80abdc | Shoes #d1d4d8
+const INK := Color(0.18, 0.22, 0.34, 1.0)         # Deep midnight slate (high contrast)
+const MUTED := Color(0.39, 0.43, 0.55, 1.0)       # Cool muted slate
+const BG := Color(0.95, 0.96, 0.99, 0.76)         # Translucent silver-lavender glass
+const BG_SOLID := Color(0.96, 0.97, 0.99, 0.94)   # Dropdown / popup surface
+const INPUT_BG := Color(0.65, 0.73, 0.82, 0.30)   # Translucent Tops #a6bbd2 pill
+const PILL_BG := Color(0.77, 0.79, 0.87, 0.34)    # Translucent Hair #c4c9df strip
+const BORDER := Color(0.77, 0.79, 0.87, 0.72)     # Soft Hair #c4c9df rim
+const SHADOW := Color(0.14, 0.17, 0.28, 0.22)     # Cool diffused shadow
+const CYAN := Color(0.50, 0.67, 0.86, 0.95)       # Bottoms #80abdc focus/accent
+const YELLOW := Color(0.28, 0.36, 0.54, 0.96)     # Hover slate-cerulean
+const DANGER := Color(0.82, 0.30, 0.38, 0.94)     # Recording / delete rose
+
+static func box(bg: Color, border: Color, radius := 18, pad := 10, bw := 1, shadow := 0, _skew_x := 0.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(pad)
+	if shadow > 0:
+		s.shadow_color = SHADOW
+		s.shadow_size = shadow
+		s.shadow_offset = Vector2(0, 4)
+	return s
+
+static func style_card(panel: PanelContainer, radius := 24, pad := 14) -> void:
+	panel.add_theme_stylebox_override("panel", box(BG, BORDER, radius, pad, 1, 14))
+
+static func style_header(panel: PanelContainer) -> void:
+	panel.add_theme_stylebox_override("panel", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 12, 4, 0, 0))
+
+static func style_input(ctrl: Control, min_h := 36) -> void:
+	if min_h > 0:
+		ctrl.custom_minimum_size = Vector2(0, min_h)
+	var n := box(INPUT_BG, Color(1, 1, 1, 0.45), 18, 6, 1, 0)
+	var f := box(Color(1, 1, 1, 0.72), CYAN, 18, 6, 2, 0)
+	n.content_margin_left = 14
+	n.content_margin_right = 14
+	f.content_margin_left = 14
+	f.content_margin_right = 14
+	ctrl.add_theme_stylebox_override("normal", n)
+	ctrl.add_theme_stylebox_override("hover", f)
+	ctrl.add_theme_stylebox_override("focus", f)
+	ctrl.add_theme_color_override("font_color", INK)
+	if ctrl is LineEdit:
+		ctrl.add_theme_color_override("font_placeholder_color", MUTED)
+	elif ctrl is OptionButton:
+		var pop: PopupMenu = ctrl.get_popup()
+		pop.add_theme_stylebox_override("panel", box(BG_SOLID, BORDER, 14, 6, 1, 8))
+		pop.add_theme_stylebox_override("hover", box(INPUT_BG, Color(0, 0, 0, 0), 10, 6, 0, 0))
+		pop.add_theme_color_override("font_color", INK)
+		pop.add_theme_color_override("font_hover_color", INK)
+
+static func style_btn(b: Button, primary := false, min_h := 36) -> void:
+	if min_h > 0:
+		b.custom_minimum_size = Vector2(0, min_h)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_constant_override("outline_size", 0)
+	if primary:
+		b.add_theme_stylebox_override("normal", box(INK, Color(0, 0, 0, 0), 18, 8, 0, 4))
+		b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 18, 8, 1, 6))
+		b.add_theme_stylebox_override("focus", box(INK, CYAN, 18, 8, 2, 4))
+		b.add_theme_stylebox_override("pressed", box(Color(0.14, 0.17, 0.27, 1.0), Color(0, 0, 0, 0), 18, 8, 0, 0))
+		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 0, 0))
+		b.add_theme_color_override("font_color", Color.WHITE)
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
+		b.add_theme_color_override("font_focus_color", Color.WHITE)
+		b.add_theme_color_override("font_pressed_color", Color.WHITE)
+		b.add_theme_color_override("font_disabled_color", MUTED)
+	else:
+		b.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.48), BORDER, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 2, 0))
+		b.add_theme_stylebox_override("pressed", box(INPUT_BG, BORDER, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 0, 0))
+		b.add_theme_color_override("font_color", INK)
+		b.add_theme_color_override("font_hover_color", INK)
+		b.add_theme_color_override("font_focus_color", INK)
+		b.add_theme_color_override("font_pressed_color", INK)
+		b.add_theme_color_override("font_disabled_color", MUTED)
+	attach_juice(b)
+
+static func style_icon_btn(b: Button) -> void:
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_stylebox_override("normal", box(INK, BORDER, 99, 2, 1, 3))
+	b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 99, 2, 1, 5))
+	b.add_theme_stylebox_override("pressed", box(CYAN, Color(0, 0, 0, 0), 99, 2, 0, 0))
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", INK)
+	attach_juice(b)
+
+static func _fresh_tween(ctrl: Control) -> Tween:
+	if ctrl.has_meta("_tw"):
+		var prev = ctrl.get_meta("_tw")
+		if prev is Tween and prev.is_valid():
+			prev.kill()
+	var tw := ctrl.create_tween()
+	ctrl.set_meta("_tw", tw)
+	return tw
+
+static func attach_juice(b: Button) -> void:
+	if b.has_meta("_juiced"):
+		return
+	b.set_meta("_juiced", true)
+	b.mouse_entered.connect(func():
+		b.pivot_offset = b.size * 0.5
+		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2(1.04, 1.04), 0.12)
+	)
+	b.mouse_exited.connect(func():
+		b.pivot_offset = b.size * 0.5
+		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.14)
+	)
+	b.button_down.connect(func():
+		b.pivot_offset = b.size * 0.5
+		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.06)
+	)
+	b.button_up.connect(func():
+		b.pivot_offset = b.size * 0.5
+		var tw := _fresh_tween(b).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2(1.02, 1.02), 0.12)
+	)
+
+static func pop_in(ctrl: Control) -> void:
+	ctrl.visible = true
+	ctrl.pivot_offset = ctrl.size * 0.5
+	ctrl.scale = Vector2(0.96, 0.96)
+	ctrl.modulate.a = 0.0
+	var tw := _fresh_tween(ctrl).set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.18)
+	tw.tween_property(ctrl, "modulate:a", 1.0, 0.16)

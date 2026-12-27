@@ -73,6 +73,10 @@ func ask(prompt: String) -> void:
 		llm.ask(prompt, _job_effort)
 		return
 	if prompt.begins_with("[SYSTEM:"):
+		if not prompt.begins_with("[SYSTEM: Goal:"):
+			_tool_goal = ""
+			_tool_steps = 0
+			_tool_trace.clear()
 		bubble_ui.show("Thinking...", 15.0)
 		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
 		return
@@ -81,6 +85,11 @@ func ask(prompt: String) -> void:
 		avatar.trigger_pose("body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", 8.0)
 	_reset_turn_state(prompt)
 	var tone_note := _build_tone_note(prompt)
+	var low_p := prompt.strip_edges().to_lower()
+	if observer.last_error_ctx != "" and (low_p == "gas" or low_p == "fix" or low_p == "perbaiki"):
+		var err_ctx := observer.last_error_ctx
+		observer.last_error_ctx = ""
+		prompt = "Perbaiki error yang terdeteksi di layar ini dengan langkah konkret: " + err_ctx
 	var want_vision := _wants_vision(prompt)
 	observer.snapshot_async(func(ctx: String):
 		var full_p := ("[LIVE_CTX: %s%s]\nUser: %s" % [ctx, tone_note, prompt]) if ctx != "" else prompt
@@ -166,7 +175,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		angle = "sedikit ngambek/cemberut manja sambil ngetuk kaca layar karena dicuekin %dx berturut-turut, tapi tetap perhatian" % memory.ignored_count
 	var avoid := (" | Jangan ulangi topik/kalimat ini: " + " ; ".join(recent_comments)) if not recent_comments.is_empty() else ""
 	var now_ms := Time.get_ticks_msec()
-	var has_tg := OS.get_environment("TELEGRAM_BOT_TOKEN").strip_edges() != ""
+	var has_tg := llm._load_env("TELEGRAM_BOT_TOKEN").strip_edges() != ""
 	if _next_tg_auto_ms == 0:
 		_next_tg_auto_ms = now_ms + randi_range(300000, 720000)  # first random ping 5-12m after start
 	elif has_tg and now_ms >= _next_tg_auto_ms:
@@ -186,6 +195,9 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	var tg_hint := "/--tg-selfie/--tg-vn/--tg-msg" if has_tg else ""
 	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all%s, notify-send, pose:). NEVER re-run a song that is already playing, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
 	if want_vision:
+		_tool_goal = ""
+		_tool_steps = 0
+		_tool_trace.clear()
 		busy = true
 		last_ai_ms = Time.get_ticks_msec()
 		bubble_ui.show("Thinking...", 15.0)
@@ -247,7 +259,7 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
 	var is_yt := cmd.contains("browse.sh youtube")
-	var summon_kw := "YouTube" if is_yt else ("Brave" if cmd.contains("browse.sh") else "")
+	var summon_kw := "YouTube" if is_yt else ("Browser" if cmd.contains("browse.sh") else "")
 	if cmd.contains("observe.sh --open-file"):
 		summon_kw = ""
 	elif cmd.contains("observe.sh --open"):
@@ -358,7 +370,7 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy 
 		var trace_txt := "\n".join(_tool_trace).right(4500)
 		var q_block := ("\nQueue:\n" + _format_job_queue()) if not _job_queue.is_empty() else ""
 		if _tool_steps < _job_max_steps:
-			prompt = "[TOOL_RESULT %d/%d | diff=%s | Goal: %s%s\n%s\nJangan berhenti di data permukaan kalau masih ada job/bukti yang belum digali (isi file/kode/README/halaman web). Jika masih perlu menggali atau lanjut ke job berikutnya, langsung emit | CMD:. Jika semua job & bukti sudah lengkap, tulis SELURUH kesimpulan analisa di sisi KIRI sebelum | dalam 1 baris padat (TANPA markdown/tabel/newline, tanpa CMD).]" % [_tool_steps, _job_max_steps, _job_diff, _tool_goal, q_block, trace_txt]
+			prompt = "[TOOL_RESULT %d/%d | diff=%s | Goal: %s%s\n%s\nJika tujuan SUDAH tercapai, langsung jawab singkat di sisi KIRI (tanpa CMD, jangan ulang --snapshot). Jika belum selesai, lanjut | CMD: berikutnya.]" % [_tool_steps, _job_max_steps, _job_diff, _tool_goal, q_block, trace_txt]
 		else:
 			prompt = "[SYSTEM: Goal: %s%s\n%s\nBatas langkah tercapai. Tulis SELURUH kesimpulan analisa mendalam di sisi KIRI sebelum | dalam 1 baris padat (TANPA markdown/tabel/newline, tanpa CMD).]" % [_tool_goal, q_block, trace_txt]
 	if busy or player.playing:

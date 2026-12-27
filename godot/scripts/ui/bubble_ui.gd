@@ -1,6 +1,7 @@
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
+const UITheme := preload("res://scripts/ui/ui_theme.gd")
 
 var bubble_panel: PanelContainer
 var bubble_label: Label
@@ -14,6 +15,9 @@ var _page_idx := 0
 var _audio_synced := false
 var _chunk_end_page := 0
 var _chunk_step_dur := 0.0
+var _dots_base := ""
+var _dots_timer := 0.0
+var _dots_phase := 0
 
 func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Button, p_bar: HBoxContainer) -> void:
 	bubble_panel = p_panel
@@ -24,39 +28,21 @@ func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Bu
 	_style()
 
 func _style() -> void:
-	var card := StyleBoxFlat.new()
-	card.bg_color = Color(1, 1, 1, 0.92)
-	card.border_color = Color(0.86, 0.85, 0.94, 1)
-	card.set_border_width_all(2)
-	card.set_corner_radius_all(14)
-	card.set_content_margin_all(10)
-	bubble_panel.add_theme_stylebox_override("panel", card)
-	bubble_label.add_theme_color_override("font_color", Color(0.11, 0.10, 0.29))
-
-	var inp := StyleBoxFlat.new()
-	inp.bg_color = Color(1, 1, 1, 0.95)
-	inp.border_color = Color(0.11, 0.10, 0.29)
-	inp.set_border_width_all(2)
-	inp.set_corner_radius_all(12)
-	inp.content_margin_left = 10
-	inp.content_margin_right = 10
-	input_box.add_theme_stylebox_override("normal", inp)
-	input_box.add_theme_stylebox_override("focus", inp)
-	input_box.add_theme_color_override("font_color", Color(0.11, 0.10, 0.29))
-	input_box.add_theme_color_override("font_placeholder_color", Color(0.52, 0.50, 0.69))
-
-	var btn := StyleBoxFlat.new()
-	btn.bg_color = Color(0.11, 0.10, 0.29)
-	btn.set_corner_radius_all(12)
-	mic_btn.add_theme_stylebox_override("normal", btn)
-	mic_btn.add_theme_color_override("font_color", Color.WHITE)
+	UITheme.style_card(bubble_panel, 14, 10)
+	bubble_label.add_theme_color_override("font_color", UITheme.INK)
+	UITheme.style_input(input_box, 0)
+	UITheme.style_btn(mic_btn, true, 0)
 
 func show(msg: String, duration := 8.0) -> void:
 	_pages = _split_pages(msg)
 	_page_idx = 0
 	_audio_synced = false
+	var was_vis := bubble_panel.visible
 	_render_page()
-	bubble_panel.visible = true
+	if not was_vis:
+		UITheme.pop_in(bubble_panel)
+	else:
+		bubble_panel.visible = true
 	var total_dur := duration
 	if _pages.size() > 1:
 		var est := 0.0
@@ -76,6 +62,9 @@ func _render_page() -> void:
 	var txt := _pages[_page_idx]
 	if _pages.size() > 1:
 		txt += " (%d/%d)" % [_page_idx + 1, _pages.size()]
+	_dots_base = txt.trim_suffix("...") if (txt.ends_with("...") and _pages.size() == 1 and txt.length() <= 32) else ""
+	_dots_timer = 0.0
+	_dots_phase = 0
 	bubble_label.text = txt
 	bubble_label.lines_skipped = 0
 	slide_timer = _page_duration(_pages[_page_idx])
@@ -160,6 +149,13 @@ func tick(delta: float, can_hide: bool) -> void:
 				_render_page()
 				bubble_timer = maxf(bubble_timer, slide_timer + 1.5)
 
+	if bubble_panel.visible and _dots_base != "":
+		_dots_timer += delta
+		if _dots_timer >= 0.32:
+			_dots_timer = 0.0
+			_dots_phase = (_dots_phase + 1) % 4
+			bubble_label.text = _dots_base + ".".repeat(1 + (_dots_phase % 3))
+
 	if bubble_panel.visible and can_hide:
 		bubble_timer -= delta
 		if bubble_timer <= 0.0:
@@ -170,11 +166,13 @@ func update_mic(recording: bool, tiny: bool) -> void:
 	if recording:
 		mic_btn.text = "..." if tiny else "Stop"
 		if btn:
-			btn.bg_color = Color(0.78, 0.18, 0.24)
+			btn.bg_color = UITheme.DANGER
+		mic_btn.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		mic_btn.text = "M" if tiny else "Mic"
 		if btn:
-			btn.bg_color = Color(0.11, 0.10, 0.29)
+			btn.bg_color = UITheme.INK
+		mic_btn.add_theme_color_override("font_color", Color.WHITE)
 
 func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelContainer, btns: Array[Button], size_btn: Button, recording: bool) -> void:
 	var s := clampf(w / 400.0, 0.32, 1.2)
@@ -203,6 +201,7 @@ func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelCon
 	var bpad := 4.0 if tiny else 10.0
 	var bgap := 22.0 if tiny else 30.0
 	for i in btns.size():
+		UITheme.style_icon_btn(btns[i])
 		btns[i].offset_left = -(bpad + bsz)
 		btns[i].offset_right = -bpad
 		btns[i].offset_top = bpad + i * bgap

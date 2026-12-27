@@ -93,8 +93,8 @@ func _ready() -> void:
 	close_btn.pressed.connect(func(): get_tree().quit())
 	quiet_btn.pressed.connect(_on_quiet_toggled)
 	size_btn.pressed.connect(_on_size_toggled)
-	music_btn.pressed.connect(func(): Executor.run_async(ProjectSettings.globalize_path("res://scripts/system/browse.sh") + " toggle"))
-	next_btn.pressed.connect(func(): Executor.run_async(ProjectSettings.globalize_path("res://scripts/system/browse.sh") + " next"))
+	music_btn.pressed.connect(func(): WorkerThreadPool.add_task(func(): Executor.browse(PackedStringArray(["toggle"]))))
+	next_btn.pressed.connect(func(): WorkerThreadPool.add_task(func(): Executor.browse(PackedStringArray(["next"]))))
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_on_viewport_resized()
 
@@ -230,10 +230,31 @@ func _on_submit(text: String) -> void:
 	elif p.begins_with("/pose "):
 		avatar.trigger_pose(p.trim_prefix("/pose ").strip_edges(), 4.5, true)
 		return
+	elif p.begins_with("/parallel "):
+		var raw_cmds := p.trim_prefix("/parallel ").split(";;")
+		var cmds: Array[String] = []
+		for rc in raw_cmds:
+			var t := rc.strip_edges()
+			if t != "":
+				cmds.append(t)
+		bubble_ui.show("Menjalankan %d task paralel..." % cmds.size(), 10.0)
+		Executor.run_parallel(cmds, func(done: int, total: int):
+			bubble_ui.show("Paralel %d/%d..." % [done, total], 10.0),
+			func(results: Array):
+				var ok_n := 0
+				for r in results:
+					if r.get("ok", false):
+						ok_n += 1
+				bubble_ui.show("Paralel selesai: %d/%d ok" % [ok_n, results.size()], 5.0)
+		)
+		return
 	router.ask(p)
 
 func _on_mic_pressed() -> void:
-	if router.busy:
+	if player.playing:
+		# Barge-in: interrupt TTS immediately so user can talk over avatar
+		player.stop()
+	if router.busy and not voice.recording:
 		return
 	if voice.recording:
 		bubble_ui.update_mic(voice.recording, win_ctrl.is_tiny)

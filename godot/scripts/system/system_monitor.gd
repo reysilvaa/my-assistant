@@ -65,6 +65,8 @@ func _apply_tier(tier: int, reason: String) -> void:
 	AppLogger.write("PERF", "tier=%d fps=%d/%d reason=%s" % [cur_tier, active_fps, idle_fps, reason])
 
 func _check_perf() -> void:
+	if OS.get_name() != "Linux":
+		return
 	var line := _read_sysfs_line("/proc/loadavg")
 	var load1 := float(line.split(" ")[0]) if line != "" else 0.0
 	var ratio := load1 / float(maxi(1, OS.get_processor_count()))
@@ -152,6 +154,8 @@ func _read_sysfs_line(path: String) -> String:
 	return line
 
 func _check_battery() -> void:
+	if OS.get_name() != "Linux":
+		return
 	var cap := -1
 	var st := ""
 	for b in ["BAT0", "BAT1"]:

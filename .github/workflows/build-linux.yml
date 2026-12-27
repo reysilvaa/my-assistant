@@ -16,14 +16,14 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
       - name: Build sysd (Linux amd64)
         working-directory: godot/scripts/sysd
         run: go build -o ../system/sysd ./cmd/sysd
       - name: Package tarball & .deb
         run: |
           mkdir -p dist/pkg/usr/local/bin dist/pkg/opt/my-assistant dist/pkg/DEBIAN
-          cp -r assist prompt.txt .env.example godot discord-voice dist/pkg/opt/my-assistant/
+          cp -r assist prompts .env.example godot discord-voice dist/pkg/opt/my-assistant/
           chmod +x dist/pkg/opt/my-assistant/assist
           tar -czf dist/my-assistant-linux-amd64.tar.gz -C dist/pkg/opt my-assistant
           printf "Package: my-assistant\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: my-assistant\nDescription: Desktop Anime Assistant (Chelsea)\n" > dist/pkg/DEBIAN/control

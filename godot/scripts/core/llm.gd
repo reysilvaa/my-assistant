@@ -41,8 +41,6 @@ var on_reply: Callable
 var _env_cache := {}
 var _env_mtime := 0
 var _key_rot := {}
-var _cached_prompt := ""
-var _cached_prompt_mtime := 0
 
 func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	memory = mem
@@ -182,27 +180,48 @@ func plan_job(user_prompt: String, callback: Callable) -> void:
 			callback.call(plan)
 	)
 
+var _prompt_cache := {}
+
+func _read_prompt_part(rel_path: String) -> String:
+	var full := AppLogger.root_dir().path_join(rel_path)
+	if not FileAccess.file_exists(full):
+		return ""
+	var mtime := FileAccess.get_modified_time(full)
+	if _prompt_cache.has(rel_path) and _prompt_cache[rel_path]["mtime"] == mtime:
+		return _prompt_cache[rel_path]["text"]
+	var f := FileAccess.open(full, FileAccess.READ)
+	if not f:
+		return ""
+	var s := f.get_as_text().strip_edges()
+	f.close()
+	if s == "":
+		return ""
+	var scripts_dir := ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/")
+	var os_label := "Windows (PowerShell)" if OS.get_name() == "Windows" else "Linux (bash)"
+	s = s.replace("{{SCRIPTS_DIR}}", scripts_dir).replace("{{OS}}", os_label)
+	_prompt_cache[rel_path] = {"mtime": mtime, "text": s}
+	return s
+
 func _load_system_prompt() -> String:
-	var prompt_path := AppLogger.root_dir().path_join("prompt.txt")
-	if FileAccess.file_exists(prompt_path):
-		var mtime := FileAccess.get_modified_time(prompt_path)
-		if _cached_prompt != "" and mtime == _cached_prompt_mtime:
-			return _cached_prompt
-		var f := FileAccess.open(prompt_path, FileAccess.READ)
-		if f:
-			var s := f.get_as_text().strip_edges()
-			f.close()
-			if s != "":
-				var scripts_dir := ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/")
-				var os_label := "Windows (PowerShell)" if OS.get_name() == "Windows" else "Linux (bash)"
-				_cached_prompt = s.replace("{{SCRIPTS_DIR}}", scripts_dir).replace("{{OS}}", os_label)
-				_cached_prompt_mtime = mtime
-				return _cached_prompt
-	return FALLBACK_PROMPT
+	var base := _read_prompt_part("prompts/base.txt")
+	if base == "":
+		var legacy := _read_prompt_part("prompt.txt")
+		return legacy if legacy != "" else FALLBACK_PROMPT
+	var low := pending_prompt.to_lower()
+	var parts: Array[String] = [base]
+	var tools := _read_prompt_part("prompts/tools.txt")
+	if tools != "":
+		parts.append(tools)
+	var need_pose := low.contains("pose") or low.contains("joget") or low.contains("dance") or low.contains("gaya") or low.contains("tari") or low.contains("stecu") or low.contains("pargoy") or low.contains("selfie")
+	if need_pose:
+		var pose := _read_prompt_part("prompts/pose.txt")
+		if pose != "":
+			parts.append(pose)
+	return "\n\n".join(parts)
 
 func _send() -> void:
 	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt()}]
-	var hist_start := maxi(0, memory.history.size() - 12)
+	var hist_start := maxi(0, memory.history.size() - 6)
 	for i in range(hist_start, memory.history.size()):
 		msgs.append(memory.history[i])
 	var user_text := pending_prompt + (("\n" + retry_hint) if retry_hint != "" else "")
@@ -243,7 +262,27 @@ func _send() -> void:
 	var prov: Dictionary = providers[model_idx]
 	_attempts += 1
 	var max_tok := 1000 if _req_effort == "none" else (1800 if _req_effort == "low" else (3200 if _req_effort == "high" else 2400))
-	var req_dict := {"model": prov["model"], "messages": msgs, "max_tokens": max_tok, "stream": true}
+	var req_dict := {
+		"model": prov["model"],
+		"messages": msgs,
+		"max_tokens": max_tok,
+		"stream": false,
+		"tools": [{
+			"type": "function",
+			"function": {
+				"name": "run_cmd",
+				"description": "Execute a safe shell command, browse.sh, observe.sh, or pose: action on the user's computer.",
+				"parameters": {
+					"type": "object",
+					"properties": {
+						"cmd": {"type": "string", "description": "Exact command to run"},
+						"say": {"type": "string", "description": "Short cheerful Indonesian line to tell the user"},
+					},
+					"required": ["cmd"],
+				},
+			},
+		}],
+	}
 	if _req_effort != "":
 		req_dict["reasoning_effort"] = _req_effort
 		if _req_effort == "none":
@@ -265,7 +304,7 @@ func _send() -> void:
 	WorkerThreadPool.add_task(func():
 		var out := []
 		OS.execute("curl", PackedStringArray([
-			"-sS", "-N",
+			"-sS",
 			"--retry", "1", "--retry-delay", "1",
 			"--connect-timeout", "8",
 			"--max-time", "60",
@@ -361,12 +400,37 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 		else:
 			var json = JSON.parse_string(raw_body)
 			if typeof(json) == TYPE_DICTIONARY and json.has("choices") and json["choices"].size() > 0:
-				var raw_c = json["choices"][0]["message"].get("content")
+				var msg: Dictionary = json["choices"][0].get("message", {})
+				var raw_c = msg.get("content")
 				text = str(raw_c).strip_edges() if raw_c != null else ""
+				var tcs = msg.get("tool_calls")
+				if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0:
+					var fn = tcs[0].get("function", {})
+					var args_parsed = JSON.parse_string(str(fn.get("arguments", "{}")))
+					if typeof(args_parsed) == TYPE_DICTIONARY:
+						var tc_cmd := str(args_parsed.get("cmd", "")).strip_edges()
+						var tc_say := str(args_parsed.get("say", "")).strip_edges()
+						if tc_cmd != "":
+							var left := tc_say if tc_say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku jalanin sekarang ya!")
+							text = "%s | よし、いまやるぞ！ | CMD: %s" % [left, tc_cmd]
 	_handle_llm_result(code, text)
 
 func _handle_llm_result(code: int, text: String) -> void:
-
+	var ad_idx := text.find("\n\n- Free AI access by RDHX")
+	if ad_idx != -1:
+		text = text.substr(0, ad_idx).strip_edges()
+	text = LLMParser.strip_think(text)
+	text = LLMParser.recover_dsml_cmd(text)
+	var dsml_idx := text.find("</｜DSML｜")
+	if dsml_idx != -1:
+		text = text.substr(0, dsml_idx).strip_edges()
+	text = text.replace("</br>", "").replace("<br/>", "").replace("<br>", "").strip_edges()
+	# Keep only the first non-empty line so multi-line prose never leaks into tts=
+	for ln in text.split("\n"):
+		var s := ln.strip_edges()
+		if s != "":
+			text = s
+			break
 	var cur_model: String = providers[model_idx]["model"] if model_idx < providers.size() else "unknown"
 	var cur_prov: String = str(providers[model_idx]["url"]).get_slice("/", 2) if model_idx < providers.size() else "unknown"
 	AppLogger.write("LLM_RAW", "provider=%s model=%s http=%d text=%s" % [cur_prov, cur_model, code, text.replace("\n", "\\n")])
@@ -397,8 +461,6 @@ func _handle_llm_result(code: int, text: String) -> void:
 
 	_record_model(cur_model, true, code)
 	sticky_idx = 0
-	text = LLMParser.strip_think(text)
-	text = LLMParser.recover_dsml_cmd(text)
 	var needs_san := text.contains("\n") or text.contains("RDHX") or text.contains("free-pi") or text.contains("DSML") or text.contains("Powered by") or text.contains("</")
 	var san_url := _load_env("SANITATOR_URL").trim_suffix("/")
 	var san_key := _load_env("SANITATOR_API_KEY")

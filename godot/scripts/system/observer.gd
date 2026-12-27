@@ -13,6 +13,7 @@ var last_active_label := ""
 var active_since_sec := 0
 var idle_ticks := 0
 var _last_alert_ms := 0
+var last_error_ctx := ""
 var _last_snap := ""
 var _last_snap_ms := 0
 
@@ -120,6 +121,7 @@ func _finish_tick(base_ctx: String, cur_text: String, cur_moved: bool, on_contex
 	if now_ms - _last_alert_ms > 60000:
 		if low_ctx.contains("build failed") or low_ctx.contains("compilation failed") or low_ctx.contains("traceback") or low_ctx.contains("panic:") or low_ctx.contains("fatal error"):
 			alert = " || Alert: terdeteksi error/crash di layar, tawarkan bantuan singkat"
+			last_error_ctx = base_ctx.left(600)
 			_last_alert_ms = now_ms
 		elif low_ctx.contains("build succeeded") or low_ctx.contains("build complete"):
 			alert = " || Alert: build selesai sukses"

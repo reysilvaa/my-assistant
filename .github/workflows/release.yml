@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
       - name: Build sysd (Linux amd64)
         working-directory: godot/scripts/sysd
         run: go build -o ../system/sysd ./cmd/sysd
@@ -29,7 +29,7 @@ jobs:
           VER="${{ inputs.tag || github.ref_name }}"
           VER="${VER#v}"
           mkdir -p dist/pkg/usr/local/bin dist/pkg/opt/my-assistant dist/pkg/DEBIAN
-          cp -r assist prompt.txt .env.example godot discord-voice dist/pkg/opt/my-assistant/
+          cp -r assist prompts .env.example godot discord-voice dist/pkg/opt/my-assistant/
           chmod +x dist/pkg/opt/my-assistant/assist
           tar -czf dist/my-assistant-linux-amd64.tar.gz -C dist/pkg/opt my-assistant
           printf "Package: my-assistant\nVersion: %s\nArchitecture: amd64\nMaintainer: my-assistant\nDescription: Desktop Anime Assistant (Chelsea)\n" "$VER" > dist/pkg/DEBIAN/control
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.24"
       - name: Build sysd.exe (Windows amd64)
         working-directory: godot/scripts/sysd
         run: go build -o ../system/sysd.exe ./cmd/sysd
@@ -56,7 +56,7 @@ jobs:
         run: |
           $ver = "${{ inputs.tag || github.ref_name }}".TrimStart('v')
           New-Item -ItemType Directory -Force -Path dist/my-assistant | Out-Null
-          Copy-Item -Recurse assist.bat, prompt.txt, .env.example, godot, discord-voice -Destination dist/my-assistant
+          Copy-Item -Recurse assist.bat, prompts, .env.example, godot, discord-voice -Destination dist/my-assistant
           @"
           [Setup]
           AppName=My Assistant (Chelsea)

@@ -12,7 +12,7 @@ import (
 )
 
 func openPath(target string) error {
-	cmd := exec.Command("cmd", "/c", "start", "", target)
+	cmd := exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Start()
 }
@@ -22,18 +22,17 @@ func OpenApp(query string) (string, int) {
 	if q == "" {
 		return "Missing app name", 1
 	}
-	aliases := map[string]string{
-		"vscode": "code", "vs code": "code", "visual studio code": "code",
-		"browser": "brave", "file manager": "explorer", "files": "explorer",
-		"folder": "explorer", "terminal": "wt", "kalkulator": "calc",
-		"calculator": "calc", "notepad": "notepad", "wa": "whatsapp", "tg": "telegram",
+	if q == "browser" {
+		_ = openPath("https://www.google.com")
+		return "Opened: default browser", 0
 	}
-	qAlt := q
-	if v, ok := aliases[q]; ok {
-		qAlt = v
+	if q == "file manager" || q == "files" || q == "folder" {
+		home, _ := os.UserHomeDir()
+		_ = openPath(home)
+		return "Opened: file manager", 0
 	}
 	var tokens []string
-	for _, t := range rxSplitSep.Split(qAlt, -1) {
+	for _, t := range rxSplitSep.Split(q, -1) {
 		if t != "" {
 			tokens = append(tokens, t)
 		}
@@ -65,9 +64,9 @@ func OpenApp(query string) (string, int) {
 				return nil
 			}
 			score := 0
-			if nl == q || nl == qAlt {
+			if nl == q {
 				score = 100
-			} else if strings.Contains(nl, q) || strings.Contains(nl, qAlt) {
+			} else if strings.Contains(nl, q) {
 				score = 80
 			} else if len(tokens) > 0 && allTokensIn(tokens, nl) {
 				score = 60
@@ -86,7 +85,7 @@ func OpenApp(query string) (string, int) {
 		return "Opened: " + bestName, 0
 	}
 
-	for _, c := range []string{qAlt, strings.ReplaceAll(q, " ", "-"), strings.ReplaceAll(q, " ", "")} {
+	for _, c := range []string{q, strings.ReplaceAll(q, " ", "-"), strings.ReplaceAll(q, " ", "")} {
 		if p, err := exec.LookPath(c); err == nil {
 			_ = openPath(p)
 			return "Opened: " + c, 0

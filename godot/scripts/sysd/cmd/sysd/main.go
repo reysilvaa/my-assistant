@@ -13,7 +13,15 @@ import (
 	"sysd/internal/server"
 )
 
-const daemonURL = "http://127.0.0.1:5056"
+var (
+	daemonAddr = func() string {
+		if a := os.Getenv("SYSD_ADDR"); a != "" {
+			return a
+		}
+		return "127.0.0.1:5056"
+	}()
+	daemonURL = "http://" + daemonAddr
+)
 
 func main() {
 	if len(os.Args) < 2 {
@@ -25,7 +33,7 @@ func main() {
 
 	switch sub {
 	case "daemon", "--daemon":
-		if err := server.StartDaemon("127.0.0.1:5056"); err != nil {
+		if err := server.StartDaemon(daemonAddr); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
