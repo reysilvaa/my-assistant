@@ -1,6 +1,7 @@
 extends RefCounted
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
+const EnvStore := preload("res://scripts/core/env_store.gd")
 
 var panel: PanelContainer
 var button: Button
@@ -413,24 +414,13 @@ func _refresh_mcp_list() -> void:
 		_mcp_list.add_child(row)
 
 static func _base_dir() -> String:
-	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
+	return EnvStore.env_path().get_base_dir()
 
 static func _env_path() -> String:
-	return _base_dir().path_join(".env")
+	return EnvStore.env_path()
 
 static func _mcp_path() -> String:
-	var custom := _read_env("MCP_CONFIG", "")
-	if custom != "":
-		return custom
-	var dir := ""
-	if OS.get_name() == "Windows":
-		var la := OS.get_environment("LOCALAPPDATA")
-		dir = la.path_join("anime-assist") if la != "" else OS.get_environment("USERPROFILE").path_join("AppData/Local/anime-assist")
-	else:
-		var xdg := OS.get_environment("XDG_DATA_HOME")
-		dir = xdg.path_join("anime-assist") if xdg != "" else OS.get_environment("HOME").path_join(".local/share/anime-assist")
-	DirAccess.make_dir_recursive_absolute(dir)
-	return dir.path_join("mcp.json")
+	return EnvStore.mcp_path()
 
 static func _load_mcp_cfg() -> Dictionary:
 	var p := _mcp_path()
@@ -447,27 +437,7 @@ static func _save_mcp_cfg(cfg: Dictionary) -> void:
 		f.close()
 
 static func _read_env(key: String, fallback: String) -> String:
-	var p := _env_path()
-	if not FileAccess.file_exists(p):
-		return fallback
-	for line in FileAccess.get_file_as_string(p).split("\n"):
-		var t := line.strip_edges()
-		if t.begins_with(key + "="):
-			return t.substr(key.length() + 1).strip_edges()
-	return fallback
+	return EnvStore.get_var(key, fallback)
 
 static func _save_env(key: String, value: String) -> void:
-	var p := _env_path()
-	var lines: PackedStringArray = FileAccess.get_file_as_string(p).split("\n") if FileAccess.file_exists(p) else PackedStringArray()
-	var found := false
-	for i in lines.size():
-		if lines[i].strip_edges().begins_with(key + "="):
-			lines[i] = key + "=" + value
-			found = true
-			break
-	if not found:
-		lines.append(key + "=" + value)
-	var f := FileAccess.open(p, FileAccess.WRITE)
-	if f:
-		f.store_string("\n".join(lines).strip_edges() + "\n")
-		f.close()
+	EnvStore.set_var(key, value)

@@ -1,0 +1,102 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"sync"
+
+	"sysd/internal/mcp"
+)
+
+type mcpCallReq struct {
+	Server string         `json:"server"`
+	Tool   string         `json:"tool"`
+	Args   map[string]any `json:"args"`
+}
+
+var (
+	mcpMu      sync.Mutex
+	mcpClients = map[string]*mcp.Client{}
+)
+
+func closeMCPClients() {
+	mcpMu.Lock()
+	defer mcpMu.Unlock()
+	for _, c := range mcpClients {
+		c.Close()
+	}
+}
+
+func loadMCPClient(name string) (*mcp.Client, error) {
+	mcpMu.Lock()
+	defer mcpMu.Unlock()
+	if c, ok := mcpClients[name]; ok {
+		return c, nil
+	}
+	cfg, err := mcp.LoadConfig(mcpConfigPath())
+	if err != nil {
+		return nil, err
+	}
+	sc, ok := cfg.Servers[name]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	c := mcp.NewClient(sc)
+	mcpClients[name] = c
+	return c, nil
+}
+
+func handleMCPTools(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !checkAuth(w, r) {
+		return
+	}
+	cfg, err := mcp.LoadConfig(mcpConfigPath())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	all := []mcp.Tool{}
+	for name := range cfg.Servers {
+		c, err := loadMCPClient(name)
+		if err != nil {
+			continue
+		}
+		if tools, err := c.ListTools(name); err == nil {
+			all = append(all, tools...)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"tools": all})
+}
+
+func handleMCPCall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !checkAuth(w, r) {
+		return
+	}
+	var req mcpCallReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Server == "" || req.Tool == "" {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	c, err := loadMCPClient(req.Server)
+	if err != nil {
+		http.Error(w, "mcp server not found", http.StatusNotFound)
+		return
+	}
+	res, err := c.CallTool(req.Tool, req.Args)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(res)
+}

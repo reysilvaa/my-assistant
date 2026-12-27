@@ -2,6 +2,7 @@ class_name LLMClient
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
+const EnvStore := preload("res://scripts/core/env_store.gd")
 const LLMParser := preload("res://scripts/core/llm_parser.gd")
 const LLMTasks := preload("res://scripts/core/llm_tasks.gd")
 
@@ -348,25 +349,7 @@ func _pick_key(name: String) -> String:
 	return keys[idx]
 
 func _load_env(name: String) -> String:
-	var env_path := AppLogger.root_dir().path_join(".env")
-	if FileAccess.file_exists(env_path):
-		var mtime := FileAccess.get_modified_time(env_path)
-		if mtime != _env_mtime:
-			_env_mtime = mtime
-			_env_cache.clear()
-			var f := FileAccess.open(env_path, FileAccess.READ)
-			if f:
-				for line in f.get_as_text().split("\n"):
-					var s := line.strip_edges()
-					var eq := s.find("=")
-					if eq > 0 and not s.begins_with("#"):
-						var k := s.substr(0, eq).strip_edges()
-						var v := s.substr(eq + 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
-						_env_cache[k] = v
-				f.close()
-		if _env_cache.has(name):
-			return str(_env_cache[name])
-	return OS.get_environment(name)
+	return EnvStore.get_var(name)
 
 func _on_stream_done(raw_out: String, my_seq: int) -> void:
 	if my_seq != _req_seq:
