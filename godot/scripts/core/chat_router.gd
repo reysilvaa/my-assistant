@@ -32,6 +32,7 @@ var _job_effort := ""
 var _job_max_steps := MAX_TOOL_STEPS
 var _job_queue: Array[String] = []
 var _ask_queue: Array[String] = []
+var _silent_req := false
 const MAX_ASK_QUEUE := 5
 var recent_comments: Array[String] = []
 var angle_idx := 0
@@ -90,9 +91,13 @@ func ask(prompt: String) -> void:
 			_tool_goal = ""
 			_tool_steps = 0
 			_tool_trace.clear()
-		bubble_ui.show("...", 15.0)
+		# Prefetch silently in background: don't wake avatar/bubble until reply text arrives
+		_silent_req = not prompt.begins_with("[SYSTEM: Goal:")
+		if not _silent_req:
+			bubble_ui.show("...", 15.0)
 		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
 		return
+	_silent_req = false
 	bubble_ui.show("...", 15.0)
 	if not avatar.pose_loop:
 		avatar.trigger_pose("body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", 8.0)
@@ -212,19 +217,23 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		_tool_steps = 0
 		_tool_trace.clear()
 		busy = true
+		_silent_req = true
 		last_ai_ms = Time.get_ticks_msec()
-		bubble_ui.show("...", 15.0)
 		_ask_with_screenshot(obs_prompt)
 	else:
 		ask(obs_prompt)
 
 func on_llm_reply(res: Dictionary) -> void:
 	if not res["ok"]:
-		bubble_ui.show(res["display"], 8.0)
-		_reply_remote(res["display"])
+		var was_silent := _silent_req
+		_silent_req = false
+		if not was_silent:
+			bubble_ui.show(res["display"], 8.0)
+			_reply_remote(res["display"])
 		busy = false
 		_drain_ask_queue()
 		return
+	_silent_req = false
 
 	var display: String = res["display"]
 	var cmd: String = res["cmd"]

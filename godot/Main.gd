@@ -181,7 +181,7 @@ func _process(delta: float) -> void:
 		_ui_hold = 6.0
 		_edge_idle = 0.0
 
-	var triggered := forced_show or bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or panel_open or hover_ui
+	var triggered := forced_show or bubble_panel.visible or player.playing or voice.recording or (router.busy and not router._silent_req) or input_box.has_focus() or panel_open or hover_ui
 	if triggered:
 		_ui_hold = 3.5
 	else:
