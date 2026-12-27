@@ -29,6 +29,8 @@ var _job_diff := "simple"
 var _job_effort := ""
 var _job_max_steps := MAX_TOOL_STEPS
 var _job_queue: Array[String] = []
+var _ask_queue: Array[String] = []
+const MAX_ASK_QUEUE := 5
 var recent_comments: Array[String] = []
 var angle_idx := 0
 var last_ai_ms := 0
@@ -61,6 +63,15 @@ func setup(deps: Dictionary) -> void:
 	player = deps["player"]
 
 func ask(prompt: String) -> void:
+	var is_internal := prompt.begins_with("[TOOL_RESULT") or prompt.begins_with("[CMD_RETRY:") or prompt.begins_with("[SYSTEM:")
+	if busy and not is_internal:
+		if _ask_queue.size() < MAX_ASK_QUEUE:
+			_ask_queue.append(prompt)
+			bubble_ui.show("Antri (#%d)..." % _ask_queue.size(), 4.0)
+			AppLogger.write("QUEUE", "added size=%d prompt=%s" % [_ask_queue.size(), prompt.left(120)])
+		return
+	if busy and prompt.begins_with("[SYSTEM:") and not prompt.begins_with("[SYSTEM: Goal:"):
+		return
 	busy = true
 	last_ai_ms = Time.get_ticks_msec()
 	AppLogger.write("ASK", "prompt=%s" % prompt.replace("\n", "\\n").left(240))
@@ -210,6 +221,7 @@ func on_llm_reply(res: Dictionary) -> void:
 		bubble_ui.show(res["display"], 8.0)
 		_reply_remote(res["display"])
 		busy = false
+		_drain_ask_queue()
 		return
 
 	var display: String = res["display"]
@@ -248,12 +260,19 @@ func on_llm_reply(res: Dictionary) -> void:
 	if recent_comments.size() > 5:
 		recent_comments = recent_comments.slice(recent_comments.size() - 5)
 	busy = defer_remote
+	if not busy:
+		_drain_ask_queue()
 	avatar.trigger_reaction(2.0, mood)
 	if not was_remote and not (run_in_bg and _tool_steps > 0):
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
 		_run_bg_cmd(cmd, res, leave_vc, defer_remote)
+
+func _drain_ask_queue() -> void:
+	if not busy and not _ask_queue.is_empty():
+		var next_p: String = _ask_queue.pop_front()
+		ask(next_p)
 
 func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
 	var is_selfie := cmd.contains("--tg-selfie")
@@ -296,6 +315,7 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 func _finish_deferred_remote(display: String, tts_text: String, mood: String, leave_vc: bool) -> void:
 	_reply_remote(display, tts_text, mood, leave_vc)
 	busy = false
+	_drain_ask_queue()
 
 func _emit_music_dance() -> void:
 	music_dance_requested.emit()
@@ -356,6 +376,7 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false) -> void:
 	if release_busy:
 		busy = false
+		_drain_ask_queue()
 	var prompt := ""
 	if not ok and cmd_retries < 1:
 		cmd_retries += 1
