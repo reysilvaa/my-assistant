@@ -98,9 +98,12 @@ static func _val(raw: String, lut: Dictionary, lo: float, hi: float) -> float:
 	return float(lut[raw]) if lut.has(raw) else clampf(float(raw), lo, hi)
 
 static func _animate(a: Array, name: String, tt: float, side: float, k: float, action_t: float, action_dur: float) -> void:
-	# Subtle organic breathing/weight micro-asymmetry so mirrored arms feel human
+	# Subtle organic breathing, weight micro-asymmetry & secondary wrist lag
 	a[0] += sin(tt * 1.35 + side * 0.5) * 0.018 * k
 	a[3] += cos(tt * 1.10 + side * 0.7) * 0.025 * k
+	a[4] += sin(tt * 1.35 + side * 0.5 - 0.55) * 0.075 * k
+	a[6] += sin(tt * 1.10 + side * 0.8 - 0.40) * 0.060 * k
+	a[7] += cos(tt * 1.65 + side * 0.9 - 0.50) * 0.070 * k
 	match name:
 		"wave":
 			var w := sin(tt * 4.5) * 0.16 * k

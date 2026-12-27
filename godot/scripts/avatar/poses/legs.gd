@@ -82,17 +82,17 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var sp2 := maxf(0.0, -ph) * k
 			var sp_lag := maxf(0.0, ph_lag) * k
 			var sp2_lag := maxf(0.0, -ph_lag) * k
-			l_lift = clampf(sp * 1.6, 0.0, 1.0)
-			r_lift = clampf(sp2 * 1.6, 0.0, 1.0)
-			var stance_bend := 0.14 + beat_dip * 0.5
+			l_lift = clampf(sp * 1.4, 0.0, 1.0)
+			r_lift = clampf(sp2 * 1.4, 0.0, 1.0)
+			var stance_bend := 0.14 + beat_dip * 0.45
 			lg = [
-				-0.22 * sp - 0.06 * (1.0 - l_lift),
-				-0.22 * sp2 - 0.06 * (1.0 - r_lift),
-				0.42 * sp + stance_bend,
-				0.42 * sp2 + stance_bend,
-				0.20 * sp_lag,
-				0.20 * sp2_lag,
-				0.05, -0.05, 0.07, -0.07,
+				-0.16 * sp - 0.05 * (1.0 - l_lift),
+				-0.16 * sp2 - 0.05 * (1.0 - r_lift),
+				0.30 * sp + stance_bend,
+				0.30 * sp2 + stance_bend,
+				0.18 * sp_lag,
+				0.18 * sp2_lag,
+				0.05, -0.05, 0.06, -0.06,
 			]
 		"walk":
 			var w := sin(tt * 8.5) * k
@@ -139,11 +139,12 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		var flat_r := clampf(-(hp + float(lg[1]) + float(lg[3])), -0.65, 0.65)
 		lg[4] = lerpf(float(lg[4]), flat_l, lg_w)
 		lg[5] = lerpf(float(lg[5]), flat_r, rg_w)
-		# Drop pelvis proportionally to the planted knee bend so feet stay on the floor
+		# Smoothly drop pelvis based on planted knee bend (no binary snap / floating)
 		if not kv.has("y") and not (body_mode in ["sit", "float", "jump", "selfie"]):
-			var planted_knee := float(lg[3]) if l_lift > 0.5 else (float(lg[2]) if r_lift > 0.5 else minf(float(lg[2]), float(lg[3])))
-			if planted_knee > 0.06:
-				st["ry"] -= (1.0 - cos(clampf(planted_knee, 0.0, 1.8) * 0.58)) * 0.42
+			var w_tot := maxf(lg_w + rg_w, 0.001)
+			var planted_knee := (float(lg[2]) * lg_w + float(lg[3]) * rg_w) / w_tot
+			if planted_knee > 0.04:
+				st["ry"] -= (1.0 - cos(clampf(planted_knee, 0.0, 1.8) * 0.62)) * 0.46
 
 	var fb: String = str(kv.get("feet", ""))
 	if fb != "":
@@ -152,11 +153,13 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	if kv.has("lfoot"): lg[4] = _val(kv["lfoot"], FOOT_MAP, -0.45, 0.55)
 	if kv.has("rfoot"): lg[5] = _val(kv["rfoot"], FOOT_MAP, -0.45, 0.55)
 
-	# Smooth ankle roll & toe yaw
-	var lfr := lerpf(-float(lg[6]) * 0.4, clampf(-(hr + float(lg[6])), -0.35, 0.35), lg_w)
-	var rfr := lerpf(-float(lg[7]) * 0.4, clampf(-(hr + float(lg[7])), -0.35, 0.35), rg_w)
-	var lfy := lerpf(float(lg[8]) * 0.35, clampf(-(hy + float(lg[8])) * 0.6, -0.35, 0.35), lg_w)
-	var rfy := lerpf(float(lg[9]) * 0.35, clampf(-(hy + float(lg[9])) * 0.6, -0.35, 0.35), rg_w)
+	# Smooth ankle roll & toe yaw with subtle organic follow-through lag
+	var ank_lag_l := sin(tt * 3.1 - 0.55) * 0.045 * k * l_lift
+	var ank_lag_r := sin(tt * 3.1 + 2.59) * 0.045 * k * r_lift
+	var lfr := lerpf(-float(lg[6]) * 0.4 + ank_lag_l, clampf(-(hr + float(lg[6])), -0.35, 0.35), lg_w)
+	var rfr := lerpf(-float(lg[7]) * 0.4 + ank_lag_r, clampf(-(hr + float(lg[7])), -0.35, 0.35), rg_w)
+	var lfy := lerpf(float(lg[8]) * 0.35 + ank_lag_l * 0.7, clampf(-(hy + float(lg[8])) * 0.6, -0.35, 0.35), lg_w)
+	var rfy := lerpf(float(lg[9]) * 0.35 + ank_lag_r * 0.7, clampf(-(hy + float(lg[9])) * 0.6, -0.35, 0.35), rg_w)
 	var ab: String = str(kv.get("ankles", ""))
 	if ab != "":
 		var av := _val(ab, ANKLE_MAP, -0.35, 0.35)

@@ -73,7 +73,7 @@ func _pick_action(talking: bool) -> void:
 	elif music_playing:
 		pool = DancePoses.pool_for(music_vibe)
 	else:
-		pool = DancePoses.IDLE_POOL
+		pool = DancePoses.idle_pool()
 
 	var bag_key := "mood_" + active_mood if (not talking and not music_playing and active_mood in ["angry", "sad"]) else ("talk" if talking else ("dance_" + music_vibe if music_playing else "idle"))
 	var next_act := DancePoses.next_fair(bag_key, pool, rng)
