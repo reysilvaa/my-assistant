@@ -36,6 +36,12 @@ var outfits := OutfitManager.new()
 var router := ChatRouter.new()
 
 var quiet_mode := false
+var _ui_fade := 0.0
+var _ui_hold := 0.0
+var _home_x := -1
+var _edge_idle := 0.0
+var _peeking := false
+var _slide_x := 0.0
 var sfx_player: AudioStreamPlayer
 var sfx_streams := {}
 var _last_action := ""
@@ -48,6 +54,13 @@ func _ready() -> void:
 	PhysicsServer3D.set_active(false)
 	get_viewport().transparent_bg = true
 	win_ctrl.position_bottom_right()
+	var _wp0 := DisplayServer.window_get_position()
+	var _us0 := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	_home_x = _wp0.x
+	_slide_x = float(_us0.position.x + _us0.size.x - 56)
+	_peeking = true
+	_edge_idle = 18.0
+	DisplayServer.window_set_position(Vector2i(int(_slide_x), _wp0.y))
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size)
 	win_ctrl.apply_wm_hints()
 
@@ -144,6 +157,64 @@ func _process(delta: float) -> void:
 	router.poll_telegram(delta)
 	var is_idle := not router.busy and not player.playing and not voice.recording
 	bubble_ui.tick(delta, is_idle)
+	var mpos := get_viewport().get_mouse_position()
+	var vp_sz := get_viewport().get_visible_rect().size
+	var hover_ui := mpos.y > vp_sz.y - 68.0 or (mpos.x > vp_sz.x - 52.0 and mpos.y < 190.0)
+	var triggered := bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or (settings_ui.panel and settings_ui.panel.visible) or hover_ui
+	if triggered:
+		_ui_hold = 3.5
+	else:
+		_ui_hold = maxf(0.0, _ui_hold - delta)
+	var want_a := 1.0 if _ui_hold > 0.0 else 0.0
+	_ui_fade = lerpf(_ui_fade, want_a, clampf(delta * 8.0, 0.0, 1.0))
+	var panel_open: bool = settings_ui.panel and settings_ui.panel.visible
+	bottom_bar.modulate.a = _ui_fade
+	bottom_bar.visible = _ui_fade > 0.03
+	for b in [close_btn, quiet_btn, size_btn, settings_ui.button]:
+		if b:
+			b.modulate.a = 1.0 if panel_open else _ui_fade
+			b.visible = b.modulate.a > 0.03
+	for mb in [music_btn, next_btn]:
+		if mb:
+			mb.modulate.a = _ui_fade if _last_music else 0.0
+			mb.visible = _last_music and _ui_fade > 0.03
+
+	# Edge walk-in / walk-out: tuck to right screen edge when idle, walk back in on any trigger
+	var awake := _last_music or bubble_panel.visible or player.playing or voice.recording or router.busy or input_box.has_focus() or panel_open or hover_ui or win_ctrl.dragging
+	var wp := DisplayServer.window_get_position()
+	var ws := DisplayServer.window_get_size()
+	var us := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var peek_x := us.position.x + us.size.x - 56
+	if _home_x < 0:
+		_home_x = wp.x
+		_slide_x = float(wp.x)
+	if awake:
+		_edge_idle = 0.0
+		if _peeking and not win_ctrl.dragging:
+			_slide_x = move_toward(_slide_x, float(_home_x), 240.0 * delta)
+			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
+			if absf(_slide_x - float(_home_x)) < 2.0:
+				_peeking = false
+			else:
+				avatar.action_name = "body=walk,legs=walk,arms=down"
+				avatar.walk_dir = -1.0
+				avatar.action_dur = avatar.action_t + 0.25
+		elif not win_ctrl.dragging and wp.x < peek_x - 24:
+			_home_x = wp.x
+			_slide_x = float(wp.x)
+	else:
+		_edge_idle += delta
+		if _edge_idle >= 18.0 and not win_ctrl.dragging:
+			if not _peeking:
+				_home_x = wp.x
+				_slide_x = float(wp.x)
+				_peeking = true
+			if _slide_x < float(peek_x) - 2.0:
+				_slide_x = move_toward(_slide_x, float(peek_x), 180.0 * delta)
+				DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
+				avatar.action_name = "body=walk,legs=walk,arms=down"
+				avatar.walk_dir = 1.0
+				avatar.action_dur = avatar.action_t + 0.25
 	if not router.pending_followups.is_empty() and is_idle:
 		var f: String = router.pending_followups.pop_front()
 		is_idle = false
@@ -195,6 +266,8 @@ func _input(event: InputEvent) -> void:
 	if settings_ui.button and event is InputEventMouseButton and settings_ui.button.get_global_rect().has_point(event.position):
 		return
 	win_ctrl.handle_input(event, get_viewport(), func(rel_pos: Vector2):
+		_ui_hold = 5.0
+		_edge_idle = 0.0
 		memory.ignored_count = 0
 		memory.update_bot_state(3, "happy")
 		var quip := avatar.trigger_tap_react(rel_pos)

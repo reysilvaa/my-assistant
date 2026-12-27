@@ -343,10 +343,10 @@ func _send() -> void:
 		var out := []
 		OS.execute("curl", PackedStringArray([
 			"-sS",
-			"--connect-timeout", "5",
-			"--max-time", "18",
+			"--connect-timeout", "6",
+			"--max-time", "35",
 			"--speed-limit", "1",
-			"--speed-time", "10",
+			"--speed-time", "20",
 			"-o", resp_path,
 			"-w", "\n__HTTP:%{http_code}",
 			"-X", "POST",
