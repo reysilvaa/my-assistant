@@ -18,6 +18,8 @@ var _chunk_step_dur := 0.0
 var _dots_base := ""
 var _dots_timer := 0.0
 var _dots_phase := 0
+var _dots_only := false
+var _tail: Polygon2D
 var _confirm_row: HBoxContainer
 var _confirm_cb: Callable
 
@@ -34,6 +36,12 @@ func _style() -> void:
 	bubble_label.add_theme_color_override("font_color", UITheme.INK)
 	UITheme.style_input(input_box, 0)
 	UITheme.style_btn(mic_btn, true, 0)
+	if _tail == null:
+		_tail = Polygon2D.new()
+		_tail.color = UITheme.BG
+		_tail.visible = false
+		_tail.polygon = PackedVector2Array([Vector2(-9, 0), Vector2(9, 0), Vector2(0, 11)])
+		bubble_panel.get_parent().add_child(_tail)
 
 func show(msg: String, duration := 8.0) -> void:
 	_clear_confirm()
@@ -110,13 +118,15 @@ func _render_page() -> void:
 	var txt := _pages[_page_idx]
 	if _pages.size() > 1:
 		txt += " (%d/%d)" % [_page_idx + 1, _pages.size()]
-	_dots_base = txt.trim_suffix("...") if (txt.ends_with("...") and _pages.size() == 1 and txt.length() <= 32) else ""
+	_dots_only = (txt == "...")
+	_dots_base = "" if _dots_only else (txt.trim_suffix("...") if (txt.ends_with("...") and _pages.size() == 1 and txt.length() <= 32) else "")
 	_dots_timer = 0.0
 	_dots_phase = 0
-	bubble_label.text = txt
+	bubble_label.text = "." if _dots_only else txt
 	bubble_label.lines_skipped = 0
 	slide_timer = _page_duration(_pages[_page_idx])
 	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
+	_update_tail()
 
 func _split_pages(msg: String) -> Array[String]:
 	var s := msg.strip_edges()
@@ -173,8 +183,11 @@ func extend(min_dur: float) -> void:
 	bubble_timer = maxf(bubble_timer, min_dur)
 
 func hide(reason := "manual") -> void:
+	_clear_confirm()
 	if bubble_panel.visible:
 		bubble_panel.visible = false
+		if _tail:
+			_tail.visible = false
 		_pages.clear()
 		_page_idx = 0
 		_audio_synced = false
@@ -197,17 +210,27 @@ func tick(delta: float, can_hide: bool) -> void:
 				_render_page()
 				bubble_timer = maxf(bubble_timer, slide_timer + 1.5)
 
-	if bubble_panel.visible and _dots_base != "":
+	if bubble_panel.visible and (_dots_only or _dots_base != ""):
 		_dots_timer += delta
-		if _dots_timer >= 0.32:
+		if _dots_timer >= 0.34:
 			_dots_timer = 0.0
-			_dots_phase = (_dots_phase + 1) % 4
-			bubble_label.text = _dots_base + ".".repeat(1 + (_dots_phase % 3))
+			_dots_phase = (_dots_phase + 1) % 3
+			var anim_dots := ". ".repeat(_dots_phase + 1).strip_edges() if _dots_only else ".".repeat(_dots_phase + 1)
+			bubble_label.text = anim_dots if _dots_only else (_dots_base + anim_dots)
+	_update_tail()
 
 	if bubble_panel.visible and can_hide:
 		bubble_timer -= delta
 		if bubble_timer <= 0.0:
 			hide("timeout")
+
+func _update_tail() -> void:
+	if _tail == null:
+		return
+	_tail.visible = bubble_panel.visible and (_confirm_row == null)
+	if _tail.visible:
+		_tail.color = UITheme.BG
+		_tail.position = Vector2(bubble_panel.position.x + bubble_panel.size.x * 0.52, bubble_panel.position.y + bubble_panel.size.y - 1.0)
 
 func update_mic(recording: bool, tiny: bool) -> void:
 	var btn := mic_btn.get_theme_stylebox("normal") as StyleBoxFlat

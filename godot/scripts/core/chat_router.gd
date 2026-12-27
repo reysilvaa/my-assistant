@@ -78,11 +78,11 @@ func ask(prompt: String) -> void:
 	last_ai_ms = Time.get_ticks_msec()
 	AppLogger.write("ASK", "prompt=%s" % prompt.replace("\n", "\\n").left(240))
 	if prompt.begins_with("[TOOL_RESULT"):
-		bubble_ui.show("Step %d/%d..." % [mini(_tool_steps + 1, _job_max_steps), _job_max_steps], 15.0)
+		bubble_ui.show("...", 15.0)
 		llm.ask(prompt, _job_effort)
 		return
 	if prompt.begins_with("[CMD_RETRY:"):
-		bubble_ui.show("Retrying...", 15.0)
+		bubble_ui.show("...", 15.0)
 		llm.ask(prompt, _job_effort)
 		return
 	if prompt.begins_with("[SYSTEM:"):
@@ -90,10 +90,10 @@ func ask(prompt: String) -> void:
 			_tool_goal = ""
 			_tool_steps = 0
 			_tool_trace.clear()
-		bubble_ui.show("Thinking...", 15.0)
+		bubble_ui.show("...", 15.0)
 		llm.ask(prompt, _job_effort if prompt.begins_with("[SYSTEM: Goal:") else "none")
 		return
-	bubble_ui.show("Thinking...", 15.0)
+	bubble_ui.show("...", 15.0)
 	if not avatar.pose_loop:
 		avatar.trigger_pose("body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", 8.0)
 	_reset_turn_state(prompt)
@@ -213,7 +213,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 		_tool_trace.clear()
 		busy = true
 		last_ai_ms = Time.get_ticks_msec()
-		bubble_ui.show("Thinking...", 15.0)
+		bubble_ui.show("...", 15.0)
 		_ask_with_screenshot(obs_prompt)
 	else:
 		ask(obs_prompt)
