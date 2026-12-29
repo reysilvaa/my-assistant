@@ -343,12 +343,33 @@ func _send() -> void:
 			if not mem_lines.is_empty():
 				extra_ctx += "\n[RECALLED_MEMORY]\n" + "\n".join(mem_lines)
 		if not mcp_list.is_empty():
-			var tnames := PackedStringArray()
+			var tlines := PackedStringArray()
 			for mt in mcp_list:
-				if typeof(mt) == TYPE_DICTIONARY:
-					tnames.append("%s.%s" % [str(mt.get("server", "")), str(mt.get("name", ""))])
-			if not tnames.is_empty():
-				extra_ctx += "\n[AVAILABLE_MCP_TOOLS]: " + ", ".join(tnames)
+				if typeof(mt) != TYPE_DICTIONARY:
+					continue
+				var srv := str(mt.get("server", ""))
+				var tname := str(mt.get("name", ""))
+				if srv == "" or tname == "":
+					continue
+				var ref := tname if srv == tname else "%s:%s" % [srv, tname]
+				var keys := PackedStringArray()
+				var schema: Variant = mt.get("inputSchema", {})
+				if typeof(schema) == TYPE_DICTIONARY:
+					var req_list: Array = schema.get("required", []) if typeof(schema.get("required", [])) == TYPE_ARRAY else []
+					var props: Variant = schema.get("properties", {})
+					if typeof(props) == TYPE_DICTIONARY:
+						for k in props.keys():
+							var ks := str(k)
+							keys.append(ks + "*" if req_list.has(k) else ks)
+				var desc := str(mt.get("description", "")).strip_edges().replace("\n", " ")
+				if desc.length() > 90:
+					desc = desc.substr(0, 87) + "..."
+				var line := "- `mcp:%s:{%s}`" % [ref, ", ".join(keys)]
+				if desc != "":
+					line += " — " + desc
+				tlines.append(line)
+			if not tlines.is_empty():
+				extra_ctx += "\n[AVAILABLE_MCP_TOOLS] (prefer matching tool, incl. custom; *=required)\n" + "\n".join(tlines)
 		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
 			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
 		var rf := FileAccess.open(req_path, FileAccess.WRITE)

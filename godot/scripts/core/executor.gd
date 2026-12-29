@@ -88,7 +88,7 @@ static func run(cmd: String) -> Dictionary:
 	# Chesterton's Fence: Godot OS.execute(..., read_stderr=true) uses popen() on Linux,
 	# which shell-expands $VAR/quotes in args. Base64 keeps argv strictly [A-Za-z0-9+/=].
 	var wrapped := "set -o pipefail; " + _SCRUB_ENV + _PATH_PREFIX + cmd
-	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("browse.sh") else "15s")
+	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("mcp:browser:") or cmd.contains("mcp:media:") else "15s")
 	var b64 := Marshalls.utf8_to_base64(wrapped)
 	var args := PackedStringArray(["-k", "3s", limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"])
 	var code := OS.execute("timeout", args, out, true)

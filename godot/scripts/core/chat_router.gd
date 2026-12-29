@@ -9,11 +9,11 @@ signal music_dance_requested()
 
 const COMMENT_ANGLES := [
 	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
-	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: browse.sh youtube \"<lagu baru>\" atau ganti pose joget",
+	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: mcp:media:{\"action\":\"youtube\",\"arg\":\"<lagu baru>\"} atau ganti pose joget",
 	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ketuk kaca pakai | CMD: pose:body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock",
-	"inisiatif perhatian penjaga rumah: kalau sudah larut/lama fokus boleh kirim notifikasi | CMD: notify-send \"Chelsea\" \"...\" atau | CMD: observe.sh --minimize-all biar user minum air & istirahat mata",
+	"inisiatif perhatian penjaga rumah: kalau sudah larut/lama fokus boleh kirim notifikasi | CMD: mcp:notify:{\"title\":\"Chelsea\",\"body\":\"...\"} atau | CMD: mcp:apps:{\"flag\":\"--minimize-all\"} biar user minum air & istirahat mata",
 	"inisiatif bersih-bersih laptop: kalau RAM tinggi/tab numpuk boleh cek | CMD: free -h atau rapikan tab/app boros (JANGAN tutup Antigravity atau Callin?)",
-	"inisiatif rasa ingin tahu: boleh cari 1 fakta unik/cuaca/info menarik pakai | CMD: browse.sh search \"<topik>\" (tab auto-close) atau beri reaksi segar soal aktivitas di Flow",
+	"inisiatif rasa ingin tahu: boleh cari 1 fakta unik/cuaca/info menarik pakai | CMD: mcp:browser:{\"action\":\"search\",\"arg\":\"<topik>\"} (tab auto-close) atau beri reaksi segar soal aktivitas di Flow",
 	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
 ]
 
@@ -199,10 +199,10 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	elif has_tg and now_ms >= _next_tg_auto_ms:
 		_next_tg_auto_ms = now_ms + randi_range(720000, 1500000)  # next random ping 12-25m
 		var tg_acts := [
-			"tiba-tiba kangen & kirim selfie lucu ke Telegram user pakai | CMD: %s/observe.sh --tg-selfie \"<caption singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
-			"tiba-tiba kirim Voice Note (VN) suara manja/ceria ke Telegram user pakai | CMD: %s/observe.sh --tg-vn cute \"<teks_jepang_kana>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
-			"iseng fotoin layar laptop + lapor kondisi ke Telegram user pakai | CMD: %s/observe.sh --tg-screen \"<caption singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
-			"tiba-tiba chat perhatian/kangen ke Telegram user pakai | CMD: %s/observe.sh --tg-msg \"<pesan singkat>\"" % ProjectSettings.globalize_path("res://scripts/system").trim_suffix("/"),
+			"tiba-tiba kangen & kirim selfie lucu ke Telegram user pakai | CMD: mcp:telegram:{\"flag\":\"--tg-selfie\",\"args\":[\"<caption singkat>\"]}",
+			"tiba-tiba kirim Voice Note (VN) suara manja/ceria ke Telegram user pakai | CMD: mcp:telegram:{\"flag\":\"--tg-vn\",\"args\":[\"cute\",\"<teks_jepang_kana>\"]}",
+			"iseng fotoin layar laptop + lapor kondisi ke Telegram user pakai | CMD: mcp:telegram:{\"flag\":\"--tg-screen\",\"args\":[\"<caption singkat>\"]}",
+			"tiba-tiba chat perhatian/kangen ke Telegram user pakai | CMD: mcp:telegram:{\"flag\":\"--tg-msg\",\"args\":[\"<pesan singkat>\"]}",
 		]
 		angle = tg_acts[randi() % tg_acts.size()]
 	var cur_app := ctx.substr(4).split("|")[0].strip_edges() if ctx.begins_with("App=") else ""
@@ -210,8 +210,8 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	var want_vision := (_obs_vision_tick % 3 == 0) or (cur_app != "" and cur_app != _last_obs_app)
 	_last_obs_app = cur_app
 	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
-	var tg_hint := "/--tg-selfie/--tg-vn/--tg-msg" if has_tg else ""
-	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). You have broad autonomy on YOUR laptop via | CMD: (browse.sh youtube/search/close-tab/next/toggle, observe.sh --open/--close/--minimize-all%s, notify-send, pose:). NEVER re-run a song that is already playing, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
+	var tg_hint := "/telegram" if has_tg else ""
+	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). Use MCP tools via | CMD: mcp:<name>:<json> (media, browser, screen, apps, notify, volume, notes, files%s, pose:). NEVER re-run a song that is already playing, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
 	if want_vision:
 		_tool_goal = ""
 		_tool_steps = 0
@@ -300,12 +300,18 @@ func _drain_ask_queue() -> void:
 func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
 	if cmd.begins_with("mcp:"):
 		var parts := cmd.split(":", false, 3)
-		if parts.size() >= 3:
-			var srv := parts[1]
-			var tname := parts[2]
+		if parts.size() >= 2:
+			var srv := parts[1].strip_edges()
+			var tname := srv
+			var json_str := ""
+			if parts.size() >= 3 and parts[2].strip_edges().begins_with("{"):
+				json_str = cmd.substr(cmd.find("{"))
+			elif parts.size() >= 3:
+				tname = parts[2].strip_edges()
+				json_str = parts[3] if parts.size() >= 4 else ""
 			var targs := {}
-			if parts.size() >= 4:
-				var parsed = JSON.parse_string(parts[3])
+			if json_str != "":
+				var parsed = JSON.parse_string(json_str)
 				if typeof(parsed) == TYPE_DICTIONARY:
 					targs = parsed
 			WorkerThreadPool.add_task(func():
@@ -315,15 +321,11 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 			)
 			return
 	var is_selfie := cmd.contains("--tg-selfie")
-	var wants_summon := cmd.contains("browse.sh youtube") or cmd.contains("browse.sh open") or cmd.contains("browse.sh search") or cmd.contains("observe.sh --open")
-	var is_yt := cmd.contains("browse.sh youtube")
-	var summon_kw := "YouTube" if is_yt else ("Browser" if cmd.contains("browse.sh") else "")
-	if cmd.contains("observe.sh --open-file"):
+	var wants_summon := cmd.contains("mcp:media:") or cmd.contains("mcp:browser:") or cmd.contains("--open")
+	var is_yt := cmd.contains("\"youtube\"")
+	var summon_kw := "YouTube" if is_yt else ("Browser" if cmd.contains("mcp:browser:") else "")
+	if cmd.contains("--open-file"):
 		summon_kw = ""
-	elif cmd.contains("observe.sh --open"):
-		var parts := cmd.split("--open", false, 1)
-		if parts.size() > 1:
-			summon_kw = parts[1].strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("'").trim_suffix("'")
 	if is_selfie:
 		bubble_ui.hide("selfie")
 		var sp := avatar.trigger_selfie_pose(2.8)
@@ -477,7 +479,7 @@ func _classify_user_tone(text: String) -> String:
 	return "kind" if _rx_kind.search(text) != null else "normal"
 
 func _needs_explanation(cmd: String) -> bool:
-	for simple in ["observe.sh --tg-", "observe.sh --open-file", "observe.sh --open", "browse.sh youtube", "browse.sh play", "browse.sh pause", "browse.sh toggle", "browse.sh next", "browse.sh mute", "browse.sh fullscreen", "browse.sh close-tab", "browse.sh next-tab", "browse.sh prev-tab", "browse.sh scroll-", "browse.sh reload", "browse.sh back", "browse.sh forward"]:
+	for simple in ["mcp:media:", "mcp:telegram:", "mcp:notify:", "mcp:volume:", "mcp:notes:", "--tg-", "--open-file", "--open"]:
 		if cmd.contains(simple):
 			return false
 	return true

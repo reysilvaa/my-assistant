@@ -9,7 +9,7 @@ import (
 
 func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 	if len(args) == 0 {
-		return "Usage: browse.sh <open|search|youtube|tabs|tab|close-tab|play|pause|toggle|next|mute|fullscreen|read|back|forward|reload|scroll-down|scroll-up|new-tab|status> [arg]", 1
+		return "Usage: sysd browse <open|search|youtube|tabs|tab|close-tab|play|pause|toggle|next|mute|fullscreen|read|back|forward|reload|scroll-down|scroll-up|new-tab|status> [arg]", 1
 	}
 	cmd := strings.ToLower(strings.TrimSpace(args[0]))
 	arg := strings.TrimSpace(strings.Join(args[1:], " "))

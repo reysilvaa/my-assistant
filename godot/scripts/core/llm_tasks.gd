@@ -22,7 +22,7 @@ static func plan_job(user_prompt: String, targets: Array[Dictionary], callback: 
 	if not needs_plan or targets.is_empty():
 		callback.call({"difficulty": "simple", "effort": "none", "max_steps": 1, "jobs": []})
 		return
-	var sys_p := "Classify the user request for an autonomous Linux/dev assistant with shell, gh CLI, and browse.sh tools. Output ONLY compact valid JSON (no markdown, no prose): {\"difficulty\":\"simple|medium|hard\",\"effort\":\"none|low|medium|high\",\"max_steps\":1,\"jobs\":[]}. Rules: simple (chat, greeting, single action like play music/pose/open app/selfie/quick check) -> effort=\"none\", max_steps=1, jobs=[]; medium (check 1-2 sources, quick lookup, simple debug) -> effort=\"low\" or \"medium\", max_steps=2..4, jobs=[2-4 concise steps]; hard (deep research, repo/codebase comparison, multi-file audit, investigation) -> effort=\"high\", max_steps=5..8, jobs=[3-6 ordered steps from discovery to deep code/content inspection]."
+	var sys_p := "Classify the user request for an autonomous desktop/dev assistant with MCP tools (media, browser, screen, apps, input, telegram, clipboard, notify, volume, files, notes, shell). Output ONLY compact valid JSON (no markdown, no prose): {\"difficulty\":\"simple|medium|hard\",\"effort\":\"none|low|medium|high\",\"max_steps\":1,\"jobs\":[]}. Rules: simple (chat, greeting, single action like play music/pose/open app/selfie/quick check) -> effort=\"none\", max_steps=1, jobs=[]; medium (check 1-2 sources, quick lookup, simple debug) -> effort=\"low\" or \"medium\", max_steps=2..4, jobs=[2-4 concise steps]; hard (deep research, repo/codebase comparison, multi-file audit, investigation) -> effort=\"high\", max_steps=5..8, jobs=[3-6 ordered steps from discovery to deep code/content inspection]."
 	var req_prompt := user_prompt.left(400)
 	WorkerThreadPool.add_task(func():
 		var plan := {}
@@ -101,6 +101,14 @@ static func probe_model_async(target: Dictionary, on_done: Callable) -> void:
 		on_done.call_deferred(str(target["model"]), ok)
 	)
 
+static func _mcp_tool_name(cmd: String) -> String:
+	var mp := cmd.split(":", false, 3)
+	if mp.size() < 2:
+		return ""
+	if mp.size() >= 3 and mp[2].strip_edges().begins_with("{"):
+		return mp[1].strip_edges()
+	return mp[2].strip_edges() if mp.size() >= 3 else mp[1].strip_edges()
+
 static func classify_risk(tool_name: String, cmd: String = "") -> String:
 	var t := tool_name.strip_edges().to_lower()
 	if t == "pose" or t == "outfit" or t == "memory_search" or t == "memory_save":
@@ -113,9 +121,7 @@ static func classify_risk(tool_name: String, cmd: String = "") -> String:
 			return "auto"
 		return "confirm"
 	if t == "mcp_call":
-		var parts := cmd.split(":", false, 3)
-		var mcp_tool := parts[2] if parts.size() >= 3 else ""
-		if mcp_tool in ["media", "screen", "notify", "volume", "notes", "files"]:
+		if _mcp_tool_name(cmd) in ["media", "screen", "notify", "volume", "notes", "files"]:
 			return "auto"
 		return "confirm"
 	return "auto"
@@ -126,16 +132,16 @@ static func is_safe_autonomous_cmd(cmd: String) -> bool:
 		return false
 	if c.begins_with("outfit:") or c.begins_with("pose:") or c.begins_with("dc:"):
 		return not c.contains("\n")
+	if c.begins_with("mcp:"):
+		if c.contains("\n"):
+			return false
+		return _mcp_tool_name(c) in ["media", "browser", "screen", "notify", "volume", "notes", "files"]
 	for bad in [";", "&&", "||", "|", "`", "$(", ">", "<", "\n", "#"]:
 		if c.contains(bad):
 			return false
 	var first_tok := c.split(" ", false, 1)[0]
-	if first_tok == "browse.sh" or first_tok.ends_with("/browse.sh") or c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
+	if c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true
-	if first_tok == "observe.sh" or first_tok.ends_with("/observe.sh"):
-		var parts := c.split(" ", false)
-		var sub := parts[1] if parts.size() >= 2 else ""
-		return sub == "--open" or sub == "--minimize-all" or sub.begins_with("--tg-")
 	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
 		if c == ro or c.begins_with(ro + " ") or (ro.ends_with(" ") and c.begins_with(ro)):
 			return true
