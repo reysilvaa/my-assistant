@@ -69,11 +69,35 @@ if ($Cmd -eq "install") {
         Remove-Item -Force $VvDl -ErrorAction SilentlyContinue
     } else { Write-Host "    VOICEVOX assets already installed" }
 
-    Write-Host "==> [4/5] Build sysd.exe"
+    Write-Host "==> [4/5] Build sysd.exe & fetch default MCP (feat/default-mcp)"
     if (Get-Command go -ErrorAction SilentlyContinue) {
         Push-Location (Join-Path $RootDir "godot\scripts\sysd")
-        go build -o (Join-Path $RootDir "godot\scripts\system\sysd.exe") ./cmd/sysd
+        go build -ldflags="-s -w" -o (Join-Path $RootDir "godot\scripts\system\sysd.exe") ./cmd/sysd
         Pop-Location
+        $McpDir = Join-Path $env:LOCALAPPDATA "anime-assist"
+        $McpSrc = Join-Path $McpDir "mcp-src"
+        $McpBin = Join-Path $McpDir "sysd-mcp.exe"
+        $McpFile = Join-Path $McpDir "mcp.json"
+        $RepoUrl = (git -C $RootDir remote get-url origin 2>$null)
+        if (-not $RepoUrl) { $RepoUrl = "https://github.com/reysilvaa/my-assistant.git" }
+        New-Item -ItemType Directory -Force -Path $McpDir | Out-Null
+        if (Test-Path (Join-Path $McpSrc ".git")) {
+            git -C $McpSrc fetch --depth 1 origin feat/default-mcp
+            git -C $McpSrc reset --hard FETCH_HEAD
+        } else {
+            git clone --branch feat/default-mcp --depth 1 $RepoUrl $McpSrc
+        }
+        Push-Location (Join-Path $McpSrc "godot\scripts\sysd")
+        go build -ldflags="-s -w" -o $McpBin ./cmd/sysd
+        Pop-Location
+        if (-not (Test-Path $McpFile)) {
+            @{ mcpServers = @{
+                browser = @{ command = $McpBin; args = @("mcp", "browser") }
+                desktop = @{ command = $McpBin; args = @("mcp", "desktop") }
+                shell   = @{ command = $McpBin; args = @("mcp", "shell") }
+            } } | ConvertTo-Json -Depth 4 | Set-Content -Path $McpFile -Encoding UTF8
+            Write-Host "    Installed default MCP config: $McpFile"
+        }
     } else { Write-Warning "go not found in PATH! Install Go to build sysd.exe." }
 
     Write-Host "==> [5/5] Setup .env"

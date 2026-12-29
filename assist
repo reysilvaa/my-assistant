@@ -74,9 +74,33 @@ case "$CMD" in
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
     fi
 
-    echo "==> [5/6] Build sysd & set script permissions"
+    echo "==> [5/6] Build sysd, fetch default MCP (feat/default-mcp) & set permissions"
     if command -v go >/dev/null 2>&1; then
-      (cd "$ROOT_DIR/godot/scripts/sysd" && go build -o "$ROOT_DIR/godot/scripts/system/sysd" ./cmd/sysd)
+      (cd "$ROOT_DIR/godot/scripts/sysd" && go build -ldflags="-s -w" -o "$ROOT_DIR/godot/scripts/system/sysd" ./cmd/sysd)
+      MCP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/anime-assist"
+      MCP_SRC="$MCP_DIR/mcp-src"
+      MCP_BIN="$MCP_DIR/sysd-mcp"
+      MCP_FILE="$MCP_DIR/mcp.json"
+      REPO_URL="$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null || echo "https://github.com/reysilvaa/my-assistant.git")"
+      mkdir -p "$MCP_DIR"
+      if [ -d "$MCP_SRC/.git" ]; then
+        git -C "$MCP_SRC" fetch --depth 1 origin feat/default-mcp && git -C "$MCP_SRC" reset --hard FETCH_HEAD
+      else
+        git clone --branch feat/default-mcp --depth 1 "$REPO_URL" "$MCP_SRC"
+      fi
+      (cd "$MCP_SRC/godot/scripts/sysd" && go build -ldflags="-s -w" -o "$MCP_BIN" ./cmd/sysd)
+      if [ ! -f "$MCP_FILE" ]; then
+        cat > "$MCP_FILE" <<EOF
+{
+  "mcpServers": {
+    "browser": { "command": "$MCP_BIN", "args": ["mcp", "browser"] },
+    "desktop": { "command": "$MCP_BIN", "args": ["mcp", "desktop"] },
+    "shell": { "command": "$MCP_BIN", "args": ["mcp", "shell"] }
+  }
+}
+EOF
+        echo "    Installed default MCP config: $MCP_FILE"
+      fi
     fi
     chmod +x "$ROOT_DIR/assist" "$ROOT_DIR/godot/scripts/system/observe.sh" "$ROOT_DIR/godot/scripts/system/browse.sh"
 
