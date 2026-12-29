@@ -25,7 +25,7 @@ static func _ensure_rx() -> void:
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
 	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM|LEARN):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
-	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(setel(?:in|kan)?|puter(?:in|kan)?|putar(?:in|kan)?|play\\s+\\S|ganti(?:in|kan)?\\s+(?:baju|outfit|lagu)|buka(?:in|kan)?\\s+\\S|tutup(?:in|kan)?\\s+\\S|beres(?:in|kan)?|bersih(?:in|kan)?|close\\s+\\S|cari(?:in|kan)?\\s+\\S|search\\s+\\S|cek(?:in)?\\s+\\S|periksa\\s+\\S|update\\s+\\S|install\\s+\\S|pose:|outfit:|joget|dance|ketuk\\s+kaca|tepuk\\s+tangan|volume\\s+\\S|jalankan\\s+\\S|gali\\s+\\S|lanjut(?:in|kan)?\\s+\\S|tes(?:t)?\\s+\\S|sisanya)\\b")
+	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(setel(?:in|kan)?|puter(?:in|kan)?|putar(?:in|kan)?|play\\s+\\S+|ganti(?:in|kan)?\\s+(?:baju|outfit|lagu)|buka(?:in|kan)?\\s+\\S+|tutup(?:in|kan)?\\s+\\S+|beres(?:in|kan)?|bersih(?:in|kan)?|close\\s+\\S+|cari(?:in|kan)?\\s+\\S+|search\\s+\\S+|cek(?:in)?\\s+\\S+|periksa\\s+\\S+|update\\s+\\S+|install\\s+\\S+|pose:|outfit:|joget|dance|ketuk\\s+kaca|tepuk\\s+tangan|volume\\s+\\S+|jalankan\\s+\\S+|gali\\s+\\S+|lanjut(?:in|kan)?\\s+\\S+|tes(?:t)?\\s+\\S+|sisanya)\\b")
 	_rx_dsml_param = RegEx.new(); _rx_dsml_param.compile("(?s)<[｜|]DSML[｜|]\\s*parameter[^>]*>(.*?)</[｜|]DSML[｜|]\\s*parameter>")
 	_rx_dsml_invoke = RegEx.new(); _rx_dsml_invoke.compile("(?s)<[｜|]DSML[｜|]\\s*invoke[^>]*>(.*?)</[｜|]DSML[｜|]\\s*(?:parameter|invoke)>")
 	_rx_promo = RegEx.new(); _rx_promo.compile("(?is)\\s*(?:[-·•]+\\s*)?(?:free\\s+ai\\s+access|seen\\s+this\\s+resold|powered\\s+by\\s+\\S+|report\\s+it\\s+on\\s+discord).*$")
