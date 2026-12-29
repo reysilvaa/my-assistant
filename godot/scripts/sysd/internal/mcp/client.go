@@ -12,9 +12,10 @@ import (
 )
 
 type ServerConfig struct {
-	Command string            `json:"command"`
-	Args    []string          `json:"args"`
-	Env     map[string]string `json:"env,omitempty"`
+	Command  string            `json:"command"`
+	Args     []string          `json:"args"`
+	Env      map[string]string `json:"env,omitempty"`
+	Disabled bool              `json:"disabled,omitempty"`
 }
 
 type Config struct {
@@ -60,7 +61,7 @@ func LoadConfig(path string) (Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return Config{Servers: map[string]ServerConfig{}}, nil
+			return defaultConfig(), nil
 		}
 		return Config{}, err
 	}
@@ -77,6 +78,20 @@ func LoadConfig(path string) (Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func defaultConfig() Config {
+	exe, err := os.Executable()
+	if err != nil || exe == "" {
+		return Config{Servers: map[string]ServerConfig{}}
+	}
+	return Config{
+		Servers: map[string]ServerConfig{
+			"browser": {Command: exe, Args: []string{"mcp", "browser"}},
+			"desktop": {Command: exe, Args: []string{"mcp", "desktop"}},
+			"shell":   {Command: exe, Args: []string{"mcp", "shell"}},
+		},
+	}
 }
 
 func NewClient(cfg ServerConfig) *Client {

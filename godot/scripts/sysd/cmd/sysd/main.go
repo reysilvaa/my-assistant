@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"sysd/internal/mcpserver"
 	"sysd/internal/server"
 )
 
@@ -34,6 +35,15 @@ func main() {
 	switch sub {
 	case "daemon", "--daemon":
 		if err := server.StartDaemon(daemonAddr); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	case "mcp":
+		scope := ""
+		if len(args) > 0 {
+			scope = args[0]
+		}
+		if err := mcpserver.ServeStdio(scope, server.RunBrowse, server.RunObserve); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
