@@ -33,6 +33,7 @@ var settings_ui := SettingsUI.new()
 var bubble_ui := BubbleUI.new()
 var tts_player := TtsPlayer.new()
 var outfits := OutfitManager.new()
+var _last_interactive := false
 var router := ChatRouter.new()
 
 const EDGE_HIDE_DELAY := 18.0
@@ -131,10 +132,14 @@ func _toggle_settings() -> void:
 	settings_ui.panel.visible = not settings_ui.panel.visible
 	if settings_ui.panel.visible:
 		bubble_ui.hide("settings")
-	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, settings_ui.panel.visible)
+	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, settings_ui.panel.visible or bubble_ui.is_confirming())
 
 func _process(delta: float) -> void:
 	var panel_open: bool = settings_ui.panel and settings_ui.panel.visible
+	var interactive: bool = panel_open or bubble_ui.is_confirming()
+	if interactive != _last_interactive:
+		_last_interactive = interactive
+		win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, interactive)
 	var model_vis: bool = avatar.root == null or avatar.root.visible
 	Engine.max_fps = sys_mon.active_fps if (model_vis and (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or panel_open)) else sys_mon.idle_fps
 	if model_vis:

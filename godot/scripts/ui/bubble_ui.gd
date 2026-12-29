@@ -77,12 +77,14 @@ func ask_confirm(msg: String, on_decide: Callable) -> void:
 	var allow_btn := Button.new()
 	allow_btn.text = "Allow"
 	allow_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	allow_btn.custom_minimum_size = Vector2(0, 30)
 	UITheme.style_btn(allow_btn, true, 30)
 	allow_btn.pressed.connect(func(): _resolve_confirm(true))
 	row.add_child(allow_btn)
 	var deny_btn := Button.new()
 	deny_btn.text = "Deny"
 	deny_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deny_btn.custom_minimum_size = Vector2(0, 30)
 	UITheme.style_btn(deny_btn, false, 30)
 	deny_btn.pressed.connect(func(): _resolve_confirm(false))
 	row.add_child(deny_btn)
@@ -92,9 +94,20 @@ func ask_confirm(msg: String, on_decide: Callable) -> void:
 	row.anchor_right = bubble_panel.anchor_right
 	row.offset_left = bubble_panel.offset_left
 	row.offset_right = bubble_panel.offset_right
-	row.offset_top = bubble_panel.offset_bottom + 6.0
-	row.offset_bottom = row.offset_top + 32.0
+	row.z_index = bubble_panel.z_index + 1
 	UITheme.pop_in(bubble_panel)
+	_update_confirm_pos()
+	call_deferred("_update_confirm_pos")
+
+func is_confirming() -> bool:
+	return _confirm_row != null and is_instance_valid(_confirm_row)
+
+func _update_confirm_pos() -> void:
+	if not is_confirming():
+		return
+	var top := bubble_panel.position.y + bubble_panel.size.y + 6.0
+	_confirm_row.offset_top = top
+	_confirm_row.offset_bottom = top + 32.0
 
 func _resolve_confirm(allowed: bool) -> void:
 	var cb := _confirm_cb
@@ -218,6 +231,7 @@ func tick(delta: float, can_hide: bool) -> void:
 			var anim_dots := ". ".repeat(_dots_phase + 1).strip_edges() if _dots_only else ".".repeat(_dots_phase + 1)
 			bubble_label.text = anim_dots if _dots_only else (_dots_base + anim_dots)
 	_update_tail()
+	_update_confirm_pos()
 
 	if bubble_panel.visible and can_hide:
 		bubble_timer -= delta
