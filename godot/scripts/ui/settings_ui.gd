@@ -402,7 +402,11 @@ func _on_mcp_toggle(sname: String, enabled: bool) -> void:
 		_save_mcp_cfg(cfg)
 		_set_status("%s: %s" % [sname, "ON" if enabled else "OFF"], UITheme.INK if enabled else UITheme.MUTED)
 
+const _DEFAULT_MCPS := ["browser", "desktop", "shell"]
+
 func _on_mcp_remove(sname: String) -> void:
+	if sname in _DEFAULT_MCPS:
+		return
 	var cfg := _load_mcp_cfg()
 	cfg["mcpServers"].erase(sname)
 	_save_mcp_cfg(cfg)
@@ -441,13 +445,14 @@ func _refresh_mcp_list() -> void:
 		tog.add_theme_font_size_override("font_size", 12)
 		tog.toggled.connect(func(on: bool): _on_mcp_toggle(sname, on))
 		row.add_child(tog)
-		var del := Button.new()
-		del.text = "✕"
-		del.flat = true
-		del.add_theme_color_override("font_color", UITheme.DANGER)
-		del.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		del.pressed.connect(func(): _on_mcp_remove(sname))
-		row.add_child(del)
+		if not (sname in _DEFAULT_MCPS):
+			var del := Button.new()
+			del.text = "✕"
+			del.flat = true
+			del.add_theme_color_override("font_color", UITheme.DANGER)
+			del.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			del.pressed.connect(func(): _on_mcp_remove(sname))
+			row.add_child(del)
 		_mcp_list.add_child(row)
 
 func _on_mcp_test() -> void:
