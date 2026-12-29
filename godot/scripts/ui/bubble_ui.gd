@@ -195,6 +195,18 @@ func sync_audio_chunk(chunk_idx: int, total_chunks: int, dur_sec: float) -> void
 func extend(min_dur: float) -> void:
 	bubble_timer = maxf(bubble_timer, min_dur)
 
+func update_stream(txt: String) -> void:
+	if txt == "" or is_confirming():
+		return
+	_dots_only = false
+	_dots_base = ""
+	if not bubble_panel.visible:
+		UITheme.pop_in(bubble_panel)
+	bubble_label.text = txt
+	bubble_label.lines_skipped = 0
+	bubble_timer = maxf(bubble_timer, 8.0)
+	_update_tail()
+
 func hide(reason := "manual") -> void:
 	_clear_confirm()
 	if bubble_panel.visible:

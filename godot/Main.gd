@@ -112,6 +112,7 @@ func _ready() -> void:
 		bubble_label.text = "Gagal load " + outfits.OUTFITS[outfits.current]
 
 	llm.models_updated.connect(settings_ui.set_models)
+	llm.on_stream_text = bubble_ui.update_stream
 	llm.setup(self, memory, router.on_llm_reply)
 	input_box.text_submitted.connect(_on_submit)
 	mic_btn.pressed.connect(_on_mic_pressed)

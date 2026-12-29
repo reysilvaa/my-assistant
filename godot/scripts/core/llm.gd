@@ -42,6 +42,7 @@ var _model_stats := {}
 var _probe_timer: Timer
 const MODEL_STATS_PATH := "user://model_stats.json"
 var on_reply: Callable
+var on_stream_text: Callable
 var _key_rot := {}
 var _mcp_cache: Array = []
 var _mcp_cache_ms := 0
@@ -73,14 +74,11 @@ func discover_models_async() -> void:
 	WorkerThreadPool.add_task(func():
 		var buckets: Array = []
 		for sp in specs:
-			var out := []
-			var cfg := _write_curl_auth(sp["key"])
-			var code := OS.execute("curl", PackedStringArray(["-fsS", "--max-time", "8", "-K", cfg, sp["base"] + "/models"]), out)
-			DirAccess.remove_absolute(cfg)
+			var res := _http_request(HTTPClient.METHOD_GET, sp["base"] + "/models", sp["key"], "", -1, 8000)
 			var fast: Array[String] = []
 			var rest: Array[String] = []
-			if code == 0:
-				var parsed = JSON.parse_string("".join(out))
+			if int(res["code"]) == 200:
+				var parsed = JSON.parse_string(str(res["body"]))
 				if typeof(parsed) == TYPE_DICTIONARY and parsed.has("data") and typeof(parsed["data"]) == TYPE_ARRAY:
 					for m in parsed["data"]:
 						if typeof(m) != TYPE_DICTIONARY or not m.has("id"):
@@ -323,9 +321,6 @@ func _send() -> void:
 	var q_prompt := pending_prompt
 	_req_seq += 1
 	var my_seq := _req_seq
-	var req_path := ProjectSettings.globalize_path("user://llm_req_%d.json" % my_seq)
-	var auth_cfg := _write_curl_auth(key)
-	var resp_path := ProjectSettings.globalize_path("user://llm_resp_%d.txt" % my_seq)
 	WorkerThreadPool.add_task(func():
 		var t_now := Time.get_ticks_msec()
 		if _mcp_cache_ms == 0 or t_now - _mcp_cache_ms > 60000:
@@ -372,42 +367,136 @@ func _send() -> void:
 				extra_ctx += "\n[AVAILABLE_MCP_TOOLS] (prefer matching tool, incl. custom; *=required)\n" + "\n".join(tlines)
 		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
 			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
-		var rf := FileAccess.open(req_path, FileAccess.WRITE)
-		if rf == null:
-			DirAccess.remove_absolute(auth_cfg)
-			call_deferred("_on_stream_done", "\n__HTTP:0", my_seq)
-			return
-		rf.store_string(JSON.stringify(req_dict))
-		rf.close()
-		var out := []
-		OS.execute("curl", PackedStringArray([
-			"-sSN",
-			"--connect-timeout", "6",
-			"--max-time", "35",
-			"--speed-limit", "1",
-			"--speed-time", "20",
-			"-o", resp_path,
-			"-w", "\n__HTTP:%{http_code}",
-			"-X", "POST",
-			"-K", auth_cfg,
-			"-H", "Content-Type: application/json",
-			"--data-binary", "@" + req_path,
-			req_url,
-		]), out)
-		var body_str := FileAccess.get_file_as_string(resp_path) if FileAccess.file_exists(resp_path) else ""
-		DirAccess.remove_absolute(resp_path)
-		DirAccess.remove_absolute(req_path)
-		DirAccess.remove_absolute(auth_cfg)
-		call_deferred("_on_stream_done", body_str + "".join(out), my_seq)
+		var body_json := JSON.stringify(req_dict)
+		var stream_res := _http_request(HTTPClient.METHOD_POST, req_url, key, body_json, my_seq, 18000)
+		call_deferred("_on_stream_done", str(stream_res["body"]) + "\n__HTTP:" + str(stream_res["code"]), my_seq)
 	)
 
-func _write_curl_auth(key: String) -> String:
-	var p := ProjectSettings.globalize_path("user://curl_auth_%d.cfg" % Time.get_ticks_usec())
-	var f := FileAccess.open(p, FileAccess.WRITE)
-	if f:
-		f.store_string("header = \"Authorization: Bearer %s\"\n" % key.replace("\"", ""))
-		f.close()
-	return p
+func _emit_stream_text(txt: String, my_seq: int) -> void:
+	if my_seq != _req_seq or not on_stream_text.is_valid():
+		return
+	on_stream_text.call(txt)
+
+static func _parse_url(url: String) -> Dictionary:
+	var use_tls := url.begins_with("https://")
+	var rest := url.substr(8 if use_tls else (7 if url.begins_with("http://") else 0))
+	var slash := rest.find("/")
+	var host_port := rest if slash == -1 else rest.substr(0, slash)
+	var path := "/" if slash == -1 else rest.substr(slash)
+	var port := 443 if use_tls else 80
+	var host := host_port
+	var colon := host_port.rfind(":")
+	if colon != -1:
+		host = host_port.substr(0, colon)
+		port = int(host_port.substr(colon + 1))
+	return {"tls": use_tls, "host": host, "port": port, "path": path}
+
+static func _extract_sse_delta(line: String) -> String:
+	var s := line.strip_edges()
+	if not s.begins_with("data:"):
+		return ""
+	var payload := s.substr(5).strip_edges()
+	if payload == "" or payload == "[DONE]":
+		return ""
+	var chunk = JSON.parse_string(payload)
+	if typeof(chunk) == TYPE_DICTIONARY and chunk.has("choices") and chunk["choices"].size() > 0:
+		var delta = chunk["choices"][0].get("delta")
+		if typeof(delta) == TYPE_DICTIONARY:
+			var c = delta.get("content")
+			if c != null:
+				return str(c)
+	return ""
+
+func _http_request(method: int, url: String, key: String, body_json := "", my_seq := -1, hdr_timeout_ms := 18000) -> Dictionary:
+	var u := _parse_url(url)
+	var client := HTTPClient.new()
+	var tls := TLSOptions.client() if u["tls"] else null
+	var err := client.connect_to_host(str(u["host"]), int(u["port"]), tls)
+	if err != OK:
+		AppLogger.write("HTTP", "conn_err=%d host=%s" % [err, str(u["host"])])
+		return {"code": 0, "body": ""}
+	var t0 := Time.get_ticks_msec()
+	while client.get_status() in [HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_RESOLVING]:
+		client.poll()
+		if Time.get_ticks_msec() - t0 > 10000:
+			AppLogger.write("HTTP", "conn_timeout host=%s" % str(u["host"]))
+			client.close()
+			return {"code": 0, "body": ""}
+		OS.delay_msec(10)
+	if client.get_status() != HTTPClient.STATUS_CONNECTED:
+		AppLogger.write("HTTP", "conn_status=%d host=%s" % [client.get_status(), str(u["host"])])
+		client.close()
+		return {"code": 0, "body": ""}
+	var is_stream := my_seq != -1
+	var headers := PackedStringArray([
+		"Authorization: Bearer " + key,
+		"Accept: " + ("text/event-stream" if is_stream else "application/json"),
+		"User-Agent: anime-assist/1.0",
+		"Connection: close",
+	])
+	if body_json != "":
+		headers.append("Content-Type: application/json")
+	var req_err := client.request(method, str(u["path"]), headers, body_json)
+	if req_err != OK:
+		AppLogger.write("HTTP", "req_err=%d host=%s" % [req_err, str(u["host"])])
+		client.close()
+		return {"code": 0, "body": ""}
+	var t_hdr := Time.get_ticks_msec()
+	while client.get_status() == HTTPClient.STATUS_REQUESTING:
+		client.poll()
+		if (is_stream and my_seq != _req_seq) or Time.get_ticks_msec() - t_hdr > hdr_timeout_ms:
+			AppLogger.write("HTTP", "hdr_timeout status=%d ms=%d host=%s" % [client.get_status(), Time.get_ticks_msec() - t_hdr, str(u["host"])])
+			client.close()
+			return {"code": 0, "body": ""}
+		OS.delay_msec(12)
+	var code := client.get_response_code()
+	if not client.has_response() or client.get_status() != HTTPClient.STATUS_BODY:
+		AppLogger.write("HTTP", "no_body code=%d status=%d host=%s" % [code, client.get_status(), str(u["host"])])
+		client.close()
+		return {"code": code, "body": ""}
+	var raw_buf := PackedByteArray()
+	var sse_buf := ""
+	var acc_text := ""
+	var last_emit := ""
+	var last_chunk_ms := Time.get_ticks_msec()
+	var start_ms := last_chunk_ms
+	while client.get_status() == HTTPClient.STATUS_BODY:
+		client.poll()
+		if is_stream and my_seq != _req_seq:
+			break
+		var chunk := client.read_response_body_chunk()
+		if chunk.size() > 0:
+			last_chunk_ms = Time.get_ticks_msec()
+			raw_buf.append_array(chunk)
+			if is_stream:
+				sse_buf += chunk.get_string_from_utf8()
+				var nl := sse_buf.find("\n")
+				while nl != -1:
+					var line := sse_buf.substr(0, nl)
+					sse_buf = sse_buf.substr(nl + 1)
+					var piece := _extract_sse_delta(line)
+					if piece != "":
+						acc_text += piece
+						var clean := acc_text
+						var think_end := clean.find("</think>")
+						if think_end != -1:
+							clean = clean.substr(think_end + 8).strip_edges()
+						elif clean.find("<think>") != -1:
+							clean = ""
+						if clean != "":
+							var sep := clean.find("|")
+							var disp := (clean.substr(0, sep) if sep != -1 else clean).strip_edges()
+							if disp != "" and disp != last_emit and (disp.length() - last_emit.length() >= 8 or sep != -1):
+								last_emit = disp
+								call_deferred("_emit_stream_text", disp, my_seq)
+					nl = sse_buf.find("\n")
+		else:
+			var now := Time.get_ticks_msec()
+			if now - last_chunk_ms > (25000 if is_stream else hdr_timeout_ms) or now - start_ms > 90000:
+				break
+			OS.delay_msec(12)
+	client.close()
+	return {"code": code, "body": raw_buf.get_string_from_utf8()}
 
 func _pick_key(name: String) -> String:
 	var raw := _load_env(name)
