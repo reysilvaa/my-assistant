@@ -74,15 +74,6 @@ static func _to_ps_cmd(cmd: String) -> String:
 	var scrub := "Remove-Item Env:RDHX_API_KEY,Env:RDHX_SANITIZED_API_KEY,Env:SANITATOR_API_KEY,Env:SANITATOR_HMAC_SECRET,Env:TELEGRAM_BOT_TOKEN,Env:TELEGRAM_CHAT_ID,Env:DISCORD_BOT_TOKEN,Env:DISCORD_USER_ID,Env:DISCORD_VOICE_CHANNEL_ID,Env:SANITATOR_URL -ErrorAction SilentlyContinue; "
 	return scrub + (ns_shim if ps_cmd.contains("notify-send") else "") + ps_cmd
 
-static func _linux_bwrap_prefix() -> PackedStringArray:
-	var args := PackedStringArray()
-	if FileAccess.file_exists("/usr/bin/bwrap"):
-		args.append_array(PackedStringArray(["/usr/bin/bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--unshare-pid", "--die-with-parent", "--new-session"]))
-		var rdir := OS.get_environment("XDG_RUNTIME_DIR")
-		if rdir != "" and DirAccess.dir_exists_absolute(rdir):
-			args.append_array(PackedStringArray(["--bind", rdir, rdir]))
-	return args
-
 static func run(cmd: String) -> Dictionary:
 	if is_dangerous(cmd):
 		return {"ok": false, "code": -1, "blocked": true, "output": "Blocked dangerous command"}
@@ -99,8 +90,7 @@ static func run(cmd: String) -> Dictionary:
 	var wrapped := "set -o pipefail; " + _SCRUB_ENV + _PATH_PREFIX + cmd
 	var limit := "65s" if cmd.contains("--tg-vn") else ("22s" if cmd.contains("browse.sh") else "15s")
 	var b64 := Marshalls.utf8_to_base64(wrapped)
-	var args := PackedStringArray(["-k", "3s", limit]) + _linux_bwrap_prefix()
-	args.append_array(PackedStringArray(["bash", "-c", "printf %s " + b64 + " | base64 -d | bash"]))
+	var args := PackedStringArray(["-k", "3s", limit, "bash", "-c", "printf %s " + b64 + " | base64 -d | bash"])
 	var code := OS.execute("timeout", args, out, true)
 	var text := ("".join(out)).strip_edges()
 	if code == 124:
@@ -115,12 +105,7 @@ static func run_async(cmd: String) -> bool:
 	if OS.get_name() == "Windows":
 		OS.create_process("powershell", PackedStringArray(["-NoProfile", "-WindowStyle", "Hidden", "-Command", _to_ps_cmd(cmd)]))
 		return true
-	var bwrap := _linux_bwrap_prefix()
-	var shell_args := PackedStringArray(["bash", "-c", _SCRUB_ENV + _PATH_PREFIX + cmd])
-	if bwrap.is_empty():
-		OS.create_process(shell_args[0], shell_args.slice(1))
-	else:
-		OS.create_process(bwrap[0], bwrap.slice(1) + shell_args)
+	OS.create_process("bash", PackedStringArray(["-c", _SCRUB_ENV + _PATH_PREFIX + cmd]))
 	return true
 
 static func run_parallel(cmds: Array[String], on_progress: Callable, on_done: Callable) -> void:

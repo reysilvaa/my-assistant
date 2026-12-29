@@ -41,6 +41,8 @@ var _probe_timer: Timer
 const MODEL_STATS_PATH := "user://model_stats.json"
 var on_reply: Callable
 var _key_rot := {}
+var _mcp_cache: Array = []
+var _mcp_cache_ms := 0
 
 func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	memory = mem
@@ -300,10 +302,11 @@ func _send() -> void:
 		"stream": false,
 		"tools": tools_arr,
 	}
-	if _req_effort != "":
+	if _req_effort == "" or _req_effort == "none":
+		req_dict["reasoning_effort"] = "none"
+		req_dict["thinking"] = {"type": "disabled"}
+	else:
 		req_dict["reasoning_effort"] = _req_effort
-		if _req_effort == "none":
-			req_dict["thinking"] = {"type": "disabled"}
 	var key := _pick_key(prov["key_env"])
 	var req_url: String = prov["url"]
 	var q_prompt := pending_prompt
@@ -313,8 +316,13 @@ func _send() -> void:
 	var auth_cfg := _write_curl_auth(key)
 	var resp_path := ProjectSettings.globalize_path("user://llm_resp_%d.txt" % my_seq)
 	WorkerThreadPool.add_task(func():
-		var mcp_list := SysdAPI.mcp_tools()
-		var recalled := SysdAPI.memory_search(q_prompt)
+		var t_now := Time.get_ticks_msec()
+		if _mcp_cache_ms == 0 or t_now - _mcp_cache_ms > 60000:
+			_mcp_cache = SysdAPI.mcp_tools()
+			_mcp_cache_ms = t_now
+		var mcp_list := _mcp_cache
+		var skip_mem := q_prompt.begins_with("[TOOL_RESULT") or q_prompt.begins_with("[SYSTEM:")
+		var recalled := [] if skip_mem else SysdAPI.memory_search(q_prompt)
 		var extra_ctx := ""
 		if not recalled.is_empty():
 			var mem_lines := PackedStringArray()

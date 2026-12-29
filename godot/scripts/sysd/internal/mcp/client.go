@@ -18,7 +18,8 @@ type ServerConfig struct {
 }
 
 type Config struct {
-	Servers map[string]ServerConfig `json:"servers"`
+	Servers    map[string]ServerConfig `json:"servers"`
+	MCPServers map[string]ServerConfig `json:"mcpServers"`
 }
 
 type Tool struct {
@@ -69,6 +70,11 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if cfg.Servers == nil {
 		cfg.Servers = map[string]ServerConfig{}
+	}
+	for k, v := range cfg.MCPServers {
+		if _, exists := cfg.Servers[k]; !exists {
+			cfg.Servers[k] = v
+		}
 	}
 	return cfg, nil
 }

@@ -12,11 +12,10 @@ var _tab_general: VBoxContainer
 var _tab_mcp: VBoxContainer
 var _btn_tab_general: Button
 var _btn_tab_mcp: Button
-var _mcp_list: VBoxContainer
+var _mcp_json: TextEdit
 var _mcp_status: Label
-var _mcp_name: LineEdit
-var _mcp_cmd: LineEdit
-var _mcp_args: LineEdit
+
+const _MCP_TEMPLATE := "{\n  \"mcpServers\": {\n    \"filesystem\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/tmp\"]\n    }\n  }\n}"
 
 func build(
 	root_ui: Control,
@@ -200,58 +199,37 @@ func build(
 	_tab_mcp.add_theme_constant_override("separation", 6)
 	root_box.add_child(_tab_mcp)
 
-	_mcp_name = LineEdit.new()
-	_style_input(_mcp_name)
-	_mcp_name.placeholder_text = "Nama (mis. filesystem)"
-	_tab_mcp.add_child(_mcp_name)
+	_tab_mcp.add_child(_field_label("mcp.json (format mcpServers)"))
 
-	var mcp_cmd_row := HBoxContainer.new()
-	mcp_cmd_row.add_theme_constant_override("separation", 6)
-	_tab_mcp.add_child(mcp_cmd_row)
-
-	_mcp_cmd = LineEdit.new()
-	_style_input(_mcp_cmd)
-	_mcp_cmd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mcp_cmd.placeholder_text = "Command (mis. npx)"
-	mcp_cmd_row.add_child(_mcp_cmd)
-
-	var mcp_pick := _btn("...")
-	mcp_pick.tooltip_text = "Pilih executable / script MCP"
-	mcp_pick.custom_minimum_size = Vector2(36, 32)
-	mcp_pick.pressed.connect(func():
-		_pick_file(root_ui, "Pilih Executable MCP", func(p: String):
-			_mcp_cmd.text = p
-		)
-	)
-	mcp_cmd_row.add_child(mcp_pick)
-
-	_mcp_args = LineEdit.new()
-	_style_input(_mcp_args)
-	_mcp_args.placeholder_text = "Args (pisahkan spasi)"
-	_tab_mcp.add_child(_mcp_args)
+	_mcp_json = TextEdit.new()
+	_mcp_json.custom_minimum_size = Vector2(0, 170)
+	_mcp_json.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_mcp_json.add_theme_font_size_override("font_size", 11)
+	UITheme.style_input(_mcp_json, 170)
+	_tab_mcp.add_child(_mcp_json)
 
 	var mcp_btns := HBoxContainer.new()
 	mcp_btns.add_theme_constant_override("separation", 6)
 	_tab_mcp.add_child(mcp_btns)
 
-	var add_btn := _btn("Simpan", true)
-	add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_btn.pressed.connect(_on_mcp_add)
-	mcp_btns.add_child(add_btn)
+	var save_btn := _btn("Simpan", true)
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_btn.pressed.connect(_on_mcp_save)
+	mcp_btns.add_child(save_btn)
 
-	var test_btn := _btn("Cek Tools")
+	var test_btn := _btn("Cek")
 	test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	test_btn.pressed.connect(_on_mcp_test)
 	mcp_btns.add_child(test_btn)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 110)
-	_tab_mcp.add_child(scroll)
-
-	_mcp_list = VBoxContainer.new()
-	_mcp_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mcp_list.add_theme_constant_override("separation", 4)
-	scroll.add_child(_mcp_list)
+	var open_btn := _btn("File")
+	open_btn.tooltip_text = "Buka mcp.json di editor"
+	open_btn.pressed.connect(func():
+		if not FileAccess.file_exists(_mcp_path()):
+			_write_mcp_raw(_MCP_TEMPLATE)
+		OS.shell_open(_mcp_path())
+	)
+	mcp_btns.add_child(open_btn)
 
 	_mcp_status = Label.new()
 	_mcp_status.text = ""
@@ -261,7 +239,7 @@ func build(
 	_tab_mcp.add_child(_mcp_status)
 
 	_switch_tab(0)
-	_refresh_mcp_list()
+	_load_mcp_editor()
 
 func _switch_tab(idx: int) -> void:
 	_tab_general.visible = (idx == 0)
@@ -328,30 +306,27 @@ func _pick_file(root_ui: Control, title: String, on_picked: Callable) -> void:
 	root_ui.add_child(fd)
 	fd.popup_centered_ratio(0.6)
 
-func _on_mcp_add() -> void:
-	var name := _mcp_name.text.strip_edges()
-	var cmd := _mcp_cmd.text.strip_edges()
-	if name == "" or cmd == "":
-		_set_status("Nama & command wajib diisi.", UITheme.DANGER)
+func _load_mcp_editor() -> void:
+	if _mcp_json == null:
 		return
-	var args := PackedStringArray()
-	for tok in _mcp_args.text.strip_edges().split(" ", false):
-		args.append(tok)
-	var cfg := _load_mcp_cfg()
-	cfg["servers"][name] = {"command": cmd, "args": Array(args)}
-	_save_mcp_cfg(cfg)
-	_mcp_name.text = ""
-	_mcp_cmd.text = ""
-	_mcp_args.text = ""
-	_refresh_mcp_list()
-	_set_status("Tersimpan: %s" % name, UITheme.INK)
+	var p := _mcp_path()
+	_mcp_json.text = FileAccess.get_file_as_string(p).strip_edges() if FileAccess.file_exists(p) else _MCP_TEMPLATE
 
-func _on_mcp_remove(name: String) -> void:
-	var cfg := _load_mcp_cfg()
-	cfg["servers"].erase(name)
-	_save_mcp_cfg(cfg)
-	_refresh_mcp_list()
-	_set_status("Dihapus: %s" % name, UITheme.MUTED)
+func _on_mcp_save() -> void:
+	var raw := _mcp_json.text.strip_edges()
+	var parsed = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY or (typeof(parsed.get("mcpServers")) != TYPE_DICTIONARY and typeof(parsed.get("servers")) != TYPE_DICTIONARY):
+		_set_status("JSON invalid: butuh {\"mcpServers\": {...}}.", UITheme.DANGER)
+		return
+	var pretty := JSON.stringify(parsed, "  ")
+	_write_mcp_raw(pretty)
+	_mcp_json.text = pretty
+	var count := 0
+	if typeof(parsed.get("mcpServers")) == TYPE_DICTIONARY:
+		count += parsed["mcpServers"].size()
+	if typeof(parsed.get("servers")) == TYPE_DICTIONARY:
+		count += parsed["servers"].size()
+	_set_status("Tersimpan (%d server)." % count, UITheme.INK)
 
 func _on_mcp_test() -> void:
 	_set_status("Mengecek /mcp/tools...", UITheme.MUTED)
@@ -367,60 +342,13 @@ func _set_status(msg: String, col: Color) -> void:
 		_mcp_status.text = msg
 		_mcp_status.add_theme_color_override("font_color", col)
 
-func _refresh_mcp_list() -> void:
-	if _mcp_list == null:
-		return
-	for c in _mcp_list.get_children():
-		c.queue_free()
-	var servers: Dictionary = _load_mcp_cfg().get("servers", {})
-	if servers.is_empty():
-		var empty := Label.new()
-		empty.text = "Belum ada server MCP."
-		empty.add_theme_color_override("font_color", UITheme.MUTED)
-		empty.add_theme_font_size_override("font_size", 11)
-		_mcp_list.add_child(empty)
-		return
-	for k in servers.keys():
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var info := Label.new()
-		info.text = "%s (%s)" % [k, str(servers[k].get("command", ""))]
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.clip_text = true
-		info.add_theme_color_override("font_color", UITheme.INK)
-		info.add_theme_font_size_override("font_size", 11)
-		row.add_child(info)
-		var del := Button.new()
-		del.text = "Hapus"
-		del.flat = true
-		del.add_theme_color_override("font_color", UITheme.DANGER)
-		del.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var sname := str(k)
-		del.pressed.connect(func(): _on_mcp_remove(sname))
-		row.add_child(del)
-		_mcp_list.add_child(row)
-
-static func _base_dir() -> String:
-	return EnvStore.env_path().get_base_dir()
-
-static func _env_path() -> String:
-	return EnvStore.env_path()
-
 static func _mcp_path() -> String:
 	return EnvStore.mcp_path()
 
-static func _load_mcp_cfg() -> Dictionary:
-	var p := _mcp_path()
-	if FileAccess.file_exists(p):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(p))
-		if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("servers")) == TYPE_DICTIONARY:
-			return parsed
-	return {"servers": {}}
-
-static func _save_mcp_cfg(cfg: Dictionary) -> void:
+static func _write_mcp_raw(content: String) -> void:
 	var f := FileAccess.open(_mcp_path(), FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify(cfg, "  ") + "\n")
+		f.store_string(content + "\n")
 		f.close()
 
 static func _read_env(key: String, fallback: String) -> String:

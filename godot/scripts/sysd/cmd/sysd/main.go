@@ -64,7 +64,15 @@ func main() {
 func tryDaemon(endpoint string, args []string) (string, int, bool) {
 	body, _ := json.Marshal(map[string]any{"args": args})
 	client := &http.Client{Timeout: 65 * time.Second}
-	resp, err := client.Post(daemonURL+endpoint, "application/json", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, daemonURL+endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", 0, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if tok := os.Getenv("SYSD_TOKEN"); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		// Only fallback to local exec if daemon is down, never duplicate an in-flight timed-out call
 		if strings.Contains(err.Error(), "deadline exceeded") || strings.Contains(err.Error(), "Timeout") {
