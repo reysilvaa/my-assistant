@@ -144,6 +144,15 @@ func build(
 	vol.max_value = 1.0
 	vol.step = 0.05
 	vol.value = 1.0
+	var sl_bg := _box(UITheme.PILL_BG, Color(0, 0, 0, 0), 4, 0, 0)
+	sl_bg.content_margin_top = 3
+	sl_bg.content_margin_bottom = 3
+	var sl_fill := _box(UITheme.CYAN, Color(0, 0, 0, 0), 4, 0, 0)
+	sl_fill.content_margin_top = 3
+	sl_fill.content_margin_bottom = 3
+	vol.add_theme_stylebox_override("slider", sl_bg)
+	vol.add_theme_stylebox_override("grabber_area", sl_fill)
+	vol.add_theme_stylebox_override("grabber_area_highlight", sl_fill)
 	vol.value_changed.connect(func(v: float):
 		vol_val.text = "%d%%" % int(round(v * 100.0))
 		on_volume.call(v)
@@ -441,7 +450,11 @@ func _refresh_mcp_list() -> void:
 		tog.add_theme_color_override("font_focus_color", UITheme.INK)
 		tog.add_theme_color_override("font_pressed_color", UITheme.INK)
 		tog.add_theme_color_override("font_hover_pressed_color", UITheme.INK)
-		tog.add_theme_stylebox_override("focus", _box(Color(1, 1, 1, 0.35), UITheme.CYAN, 8, 4, 1))
+		tog.add_theme_stylebox_override("normal", _box(Color(1, 1, 1, 0.35), UITheme.BORDER, 10, 6, 1))
+		tog.add_theme_stylebox_override("hover", _box(Color(1, 1, 1, 0.65), UITheme.CYAN, 10, 6, 1))
+		tog.add_theme_stylebox_override("pressed", _box(Color(1, 1, 1, 0.55), UITheme.BORDER, 10, 6, 1))
+		tog.add_theme_stylebox_override("hover_pressed", _box(Color(1, 1, 1, 0.78), UITheme.CYAN, 10, 6, 1))
+		tog.add_theme_stylebox_override("focus", _box(Color(1, 1, 1, 0.65), UITheme.CYAN, 10, 6, 1))
 		tog.add_theme_font_size_override("font_size", 12)
 		tog.toggled.connect(func(on: bool): _on_mcp_toggle(sname, on))
 		row.add_child(tog)
