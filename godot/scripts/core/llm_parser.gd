@@ -96,6 +96,9 @@ static func parse_reply(text: String) -> Dictionary:
 			main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
 
 	run_cmd = run_cmd.split("\n")[0].strip_edges()
+	var next_cmd_idx := run_cmd.find("| CMD:")
+	if next_cmd_idx != -1:
+		run_cmd = run_cmd.substr(0, next_cmd_idx).strip_edges()
 	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
 		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
 	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):

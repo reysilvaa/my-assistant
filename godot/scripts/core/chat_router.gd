@@ -297,7 +297,7 @@ func _drain_ask_queue() -> void:
 		var next_p: String = _ask_queue.pop_front()
 		ask(next_p)
 
-func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
+func _parse_mcp(cmd: String) -> Dictionary:
 	if cmd.begins_with("mcp:"):
 		var parts := cmd.split(":", false, 3)
 		if parts.size() >= 2:
@@ -314,12 +314,10 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 				var parsed = JSON.parse_string(json_str)
 				if typeof(parsed) == TYPE_DICTIONARY:
 					targs = parsed
-			WorkerThreadPool.add_task(func():
-				var r := SysdAPI.mcp_call(srv, tname, targs)
-				AppLogger.write("MCP", "server=%s tool=%s ok=%s out=%s" % [srv, tname, str(r["ok"]), str(r["output"]).replace("\n", "\\n").left(240)])
-				Callable(self, "_on_cmd_result").call_deferred(cmd, bool(r["ok"]), int(r.get("code", -1)), str(r["output"]), deferred_remote)
-			)
-			return
+			return {"server": srv, "tool": tname, "args": targs}
+	return {"server": "shell", "tool": "shell", "args": {"cmd": cmd}}
+
+func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
 	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("mcp:media:") or cmd.contains("mcp:browser:") or cmd.contains("--open")
 	var is_yt := cmd.contains("\"youtube\"")
@@ -335,11 +333,15 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 	elif wants_summon:
 		AppLogger.write("POSE", "clap_summon keyword=%s dance=%s" % [summon_kw, str(is_yt)])
 		avatar.trigger_pose("body=bounce,arms=clap,hand=open,sfx=clap", 2.4)
+	var mcp := _parse_mcp(cmd)
+	var srv := str(mcp["server"])
+	var tname := str(mcp["tool"])
+	var targs: Dictionary = mcp["args"]
 	WorkerThreadPool.add_task(func():
 		if wants_summon:
 			OS.delay_msec(1350)
-		var r := Executor.run(cmd)
-		AppLogger.write("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
+		var r := SysdAPI.mcp_call(srv, tname, targs)
+		AppLogger.write("MCP", "server=%s tool=%s ok=%s out=%s" % [srv, tname, str(r["ok"]), str(r["output"]).replace("\n", "\\n").left(240)])
 		if r["ok"] and wants_summon:
 			var args := PackedStringArray(["--summon-window"])
 			if summon_kw != "":
@@ -348,7 +350,7 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 			if is_yt:
 				call_deferred("_emit_music_dance")
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
-			Callable(self, "_on_cmd_result").call_deferred(cmd, r["ok"], int(r.get("code", -1)), r["output"], deferred_remote)
+			Callable(self, "_on_cmd_result").call_deferred(cmd, bool(r["ok"]), int(r.get("code", -1)), str(r["output"]), deferred_remote)
 		elif deferred_remote:
 			Callable(self, "_finish_deferred_remote").call_deferred(str(reply.get("display", "")), str(reply.get("tts", "")), str(reply.get("mood", "happy")), leave_vc)
 	)
@@ -383,11 +385,15 @@ func _capture_selfie_and_send(cmd: String) -> void:
 		bg.fill(palette[randi() % palette.size()])
 		bg.blend_rect(fg, Rect2i(Vector2i.ZERO, fg.get_size()), Vector2i.ZERO)
 		bg.save_png(Executor.run_dir().path_join("waifu_tg_selfie.png"))
+	var mcp := _parse_mcp(cmd)
+	var srv := str(mcp["server"])
+	var tname := str(mcp["tool"])
+	var targs: Dictionary = mcp["args"]
 	WorkerThreadPool.add_task(func():
-		var r := Executor.run(cmd)
-		AppLogger.write("CMD", "cmd=%s ok=%s code=%s out=%s" % [cmd, str(r["ok"]), str(r.get("code", -1)), str(r["output"]).replace("\n", "\\n")])
+		var r := SysdAPI.mcp_call(srv, tname, targs)
+		AppLogger.write("MCP", "server=%s tool=%s ok=%s out=%s" % [srv, tname, str(r["ok"]), str(r["output"]).replace("\n", "\\n").left(240)])
 		if not r["ok"]:
-			Callable(self, "_on_cmd_result").call_deferred(cmd, false, int(r.get("code", -1)), r["output"])
+			Callable(self, "_on_cmd_result").call_deferred(cmd, false, int(r.get("code", -1)), str(r["output"]))
 	)
 
 func _ask_with_screenshot(full_p: String) -> void:
@@ -407,9 +413,14 @@ func _on_screenshot_ready(full_p: String, shot_path: String) -> void:
 func _clap_then_run_async(bg_cmd: String) -> void:
 	AppLogger.write("POSE", "clap_summon async=%s" % bg_cmd)
 	avatar.trigger_pose("body=bounce,arms=clap,hand=open,sfx=clap", 2.4)
+	var mcp := _parse_mcp(bg_cmd)
+	var srv := str(mcp["server"])
+	var tname := str(mcp["tool"])
+	var targs: Dictionary = mcp["args"]
 	WorkerThreadPool.add_task(func():
 		OS.delay_msec(1350)
-		Executor.run_async(bg_cmd)
+		var r := SysdAPI.mcp_call(srv, tname, targs)
+		AppLogger.write("MCP", "server=%s tool=%s ok=%s out=%s" % [srv, tname, str(r["ok"]), str(r["output"]).replace("\n", "\\n").left(240)])
 		OS.delay_msec(500)
 		Executor.observe(PackedStringArray(["--summon-window"]))
 	)

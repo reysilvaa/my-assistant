@@ -102,5 +102,6 @@ func _init() -> void:
 	_check(av_test.pose_loop and av_test.action_name == "body=dance>body=excited", "pose_loop must keep looping")
 	_check(ChatRouter != null and LLMClientScript != null and AvatarScript != null and VoiceScript != null and SysMonScript != null and MainScript != null, "preload failed")
 
+	assert(LLMParser.parse_reply("Oke! | はい！ | MOOD: happy | CMD: mcp:notes:{\"action\":\"save\",\"text\":\"hi\"} | CMD: mcp:clipboard:{\"action\":\"get\"}")["cmd"] == "mcp:notes:{\"action\":\"save\",\"text\":\"hi\"}", "multi CMD should keep only first")
 	print("SELF_CHECK_OK")
 	quit(0)

@@ -8,6 +8,7 @@ const BubbleUI := preload("res://scripts/ui/bubble_ui.gd")
 const TtsPlayer := preload("res://scripts/audio/tts_player.gd")
 const OutfitManager := preload("res://scripts/avatar/outfit_manager.gd")
 const ChatRouter := preload("res://scripts/core/chat_router.gd")
+const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 @onready var cam: Camera3D = $Camera3D
 @onready var player: AudioStreamPlayer = $AudioPlayer
@@ -117,8 +118,8 @@ func _ready() -> void:
 	close_btn.pressed.connect(func(): get_tree().quit())
 	quiet_btn.pressed.connect(_on_quiet_toggled)
 	size_btn.pressed.connect(_on_size_toggled)
-	music_btn.pressed.connect(func(): WorkerThreadPool.add_task(func(): Executor.browse(PackedStringArray(["toggle"]))))
-	next_btn.pressed.connect(func(): WorkerThreadPool.add_task(func(): Executor.browse(PackedStringArray(["next"]))))
+	music_btn.pressed.connect(func(): WorkerThreadPool.add_task(func(): SysdAPI.mcp_call("media", "media", {"action": "toggle"})))
+	next_btn.pressed.connect(func(): WorkerThreadPool.add_task(func(): SysdAPI.mcp_call("media", "media", {"action": "next"})))
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_on_viewport_resized()
 
