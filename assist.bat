@@ -69,12 +69,24 @@ if ($Cmd -eq "install") {
         Remove-Item -Force $VvDl -ErrorAction SilentlyContinue
     } else { Write-Host "    VOICEVOX assets already installed" }
 
-    Write-Host "==> [4/5] Build sysd.exe"
+    Write-Host "==> [4/5] Build sysd.exe & setup default MCP"
+    $SysdOut = Join-Path $RootDir "godot\scripts\system\sysd.exe"
     if (Get-Command go -ErrorAction SilentlyContinue) {
         Push-Location (Join-Path $RootDir "godot\scripts\sysd")
-        go build -o (Join-Path $RootDir "godot\scripts\system\sysd.exe") ./cmd/sysd
+        go build -ldflags="-s -w" -o $SysdOut ./cmd/sysd
         Pop-Location
     } else { Write-Warning "go not found in PATH! Install Go to build sysd.exe." }
+    $McpDir = Join-Path $env:LOCALAPPDATA "anime-assist"
+    $McpFile = Join-Path $McpDir "mcp.json"
+    New-Item -ItemType Directory -Force -Path $McpDir | Out-Null
+    if (-not (Test-Path $McpFile)) {
+        @{ mcpServers = @{
+            browser = @{ command = $SysdOut; args = @("mcp", "browser") }
+            desktop = @{ command = $SysdOut; args = @("mcp", "desktop") }
+            shell   = @{ command = $SysdOut; args = @("mcp", "shell") }
+        } } | ConvertTo-Json -Depth 4 | Set-Content -Path $McpFile -Encoding UTF8
+        Write-Host "    Installed default MCP config: $McpFile"
+    }
 
     Write-Host "==> [5/5] Setup .env"
     $EnvFile = Join-Path $RootDir ".env"

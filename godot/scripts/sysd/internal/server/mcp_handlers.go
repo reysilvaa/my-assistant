@@ -29,18 +29,24 @@ func closeMCPClients() {
 }
 
 func loadMCPClient(name string) (*mcp.Client, error) {
-	mcpMu.Lock()
-	defer mcpMu.Unlock()
-	if c, ok := mcpClients[name]; ok {
-		return c, nil
-	}
 	cfg, err := mcp.LoadConfig(mcpConfigPath())
 	if err != nil {
 		return nil, err
 	}
 	sc, ok := cfg.Servers[name]
-	if !ok {
+	if !ok || sc.Disabled {
+		mcpMu.Lock()
+		if old, exists := mcpClients[name]; exists {
+			old.Close()
+			delete(mcpClients, name)
+		}
+		mcpMu.Unlock()
 		return nil, os.ErrNotExist
+	}
+	mcpMu.Lock()
+	defer mcpMu.Unlock()
+	if c, ok := mcpClients[name]; ok {
+		return c, nil
 	}
 	c := mcp.NewClient(sc)
 	mcpClients[name] = c

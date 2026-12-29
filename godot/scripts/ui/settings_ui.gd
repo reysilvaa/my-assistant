@@ -7,15 +7,24 @@ const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 var panel: PanelContainer
 var button: Button
 var outfit_opt: OptionButton
+var _model_opt: OptionButton
 
 var _tab_general: VBoxContainer
 var _tab_mcp: VBoxContainer
 var _btn_tab_general: Button
 var _btn_tab_mcp: Button
-var _mcp_json: TextEdit
+var _mcp_list: VBoxContainer
 var _mcp_status: Label
 
-const _MCP_TEMPLATE := "{\n  \"mcpServers\": {\n    \"filesystem\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"/tmp\"]\n    }\n  }\n}"
+static func _default_mcp_dict() -> Dictionary:
+	var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if OS.get_name() == "Windows" else "res://scripts/system/sysd")
+	return {
+		"mcpServers": {
+			"browser": {"command": sysd, "args": ["mcp", "browser"]},
+			"desktop": {"command": sysd, "args": ["mcp", "desktop"]},
+			"shell": {"command": sysd, "args": ["mcp", "shell"]},
+		},
+	}
 
 func build(
 	root_ui: Control,
@@ -110,6 +119,15 @@ func build(
 	)
 	_tab_general.add_child(outfit_opt)
 
+	_tab_general.add_child(_field_label("Model AI"))
+	_model_opt = OptionButton.new()
+	_style_input(_model_opt)
+	_model_opt.item_selected.connect(func(idx: int):
+		_save_env("LLM_MODEL", "" if idx == 0 else _model_opt.get_item_text(idx))
+	)
+	set_models([])
+	_tab_general.add_child(_model_opt)
+
 	var vol_row := HBoxContainer.new()
 	var lbl_v := _field_label("Volume")
 	lbl_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -199,37 +217,37 @@ func build(
 	_tab_mcp.add_theme_constant_override("separation", 6)
 	root_box.add_child(_tab_mcp)
 
-	_tab_mcp.add_child(_field_label("mcp.json (format mcpServers)"))
-
-	_mcp_json = TextEdit.new()
-	_mcp_json.custom_minimum_size = Vector2(0, 170)
-	_mcp_json.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_mcp_json.add_theme_font_size_override("font_size", 11)
-	UITheme.style_input(_mcp_json, 170)
-	_tab_mcp.add_child(_mcp_json)
-
 	var mcp_btns := HBoxContainer.new()
 	mcp_btns.add_theme_constant_override("separation", 6)
 	_tab_mcp.add_child(mcp_btns)
 
-	var save_btn := _btn("Simpan", true)
-	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_btn.pressed.connect(_on_mcp_save)
-	mcp_btns.add_child(save_btn)
+	var paste_btn := _btn("+ Paste JSON", true)
+	paste_btn.tooltip_text = "Copy JSON mcpServers dari docs/Claude/Cursor lalu klik ini"
+	paste_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paste_btn.pressed.connect(_on_mcp_paste)
+	mcp_btns.add_child(paste_btn)
 
 	var test_btn := _btn("Cek")
-	test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	test_btn.pressed.connect(_on_mcp_test)
 	mcp_btns.add_child(test_btn)
 
-	var open_btn := _btn("File")
+	var open_btn := _btn("JSON")
 	open_btn.tooltip_text = "Buka mcp.json di editor"
 	open_btn.pressed.connect(func():
 		if not FileAccess.file_exists(_mcp_path()):
-			_write_mcp_raw(_MCP_TEMPLATE)
+			_save_mcp_cfg(_default_mcp_dict())
 		OS.shell_open(_mcp_path())
 	)
 	mcp_btns.add_child(open_btn)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 155)
+	_tab_mcp.add_child(scroll)
+
+	_mcp_list = VBoxContainer.new()
+	_mcp_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mcp_list.add_theme_constant_override("separation", 4)
+	scroll.add_child(_mcp_list)
 
 	_mcp_status = Label.new()
 	_mcp_status.text = ""
@@ -239,7 +257,24 @@ func build(
 	_tab_mcp.add_child(_mcp_status)
 
 	_switch_tab(0)
-	_load_mcp_editor()
+	_refresh_mcp_list()
+
+func set_models(models: Array) -> void:
+	if _model_opt == null:
+		return
+	var saved := _read_env("LLM_MODEL", "").strip_edges()
+	_model_opt.clear()
+	_model_opt.add_item("Auto (rotate)")
+	var sel := 0
+	for m in models:
+		var s := str(m)
+		_model_opt.add_item(s)
+		if s == saved:
+			sel = _model_opt.item_count - 1
+	if saved != "" and sel == 0:
+		_model_opt.add_item(saved)
+		sel = _model_opt.item_count - 1
+	_model_opt.selected = sel
 
 func _switch_tab(idx: int) -> void:
 	_tab_general.visible = (idx == 0)
@@ -249,19 +284,26 @@ func _switch_tab(idx: int) -> void:
 		var b: Button = pair[0]
 		var active: bool = pair[1]
 		if active:
-			b.add_theme_stylebox_override("normal", _box(UITheme.INK, Color(0, 0, 0, 0), 15, 5, 0))
+			var act_box := _box(UITheme.INK, Color(0, 0, 0, 0), 15, 5, 0)
+			b.add_theme_stylebox_override("normal", act_box)
 			b.add_theme_stylebox_override("hover", _box(UITheme.YELLOW, Color(0, 0, 0, 0), 15, 5, 0))
-			b.add_theme_stylebox_override("focus", _box(UITheme.INK, UITheme.BORDER, 15, 5, 1))
+			b.add_theme_stylebox_override("focus", act_box)
+			b.add_theme_stylebox_override("pressed", act_box)
 			b.add_theme_color_override("font_color", Color.WHITE)
 			b.add_theme_color_override("font_hover_color", Color.WHITE)
 			b.add_theme_color_override("font_focus_color", Color.WHITE)
+			b.add_theme_color_override("font_pressed_color", Color.WHITE)
 		else:
-			b.add_theme_stylebox_override("normal", _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 15, 5, 0))
-			b.add_theme_stylebox_override("hover", _box(Color(1, 1, 1, 0.55), Color(0, 0, 0, 0), 15, 5, 0))
-			b.add_theme_stylebox_override("focus", _box(Color(0, 0, 0, 0), UITheme.BORDER, 15, 5, 1))
+			var idle_box := _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 15, 5, 0)
+			var hov_box := _box(Color(1, 1, 1, 0.55), Color(0, 0, 0, 0), 15, 5, 0)
+			b.add_theme_stylebox_override("normal", idle_box)
+			b.add_theme_stylebox_override("hover", hov_box)
+			b.add_theme_stylebox_override("focus", idle_box)
+			b.add_theme_stylebox_override("pressed", hov_box)
 			b.add_theme_color_override("font_color", UITheme.INK)
 			b.add_theme_color_override("font_hover_color", UITheme.INK)
 			b.add_theme_color_override("font_focus_color", UITheme.INK)
+			b.add_theme_color_override("font_pressed_color", UITheme.INK)
 
 func _seg_btn(text: String) -> Button:
 	var b := Button.new()
@@ -306,27 +348,107 @@ func _pick_file(root_ui: Control, title: String, on_picked: Callable) -> void:
 	root_ui.add_child(fd)
 	fd.popup_centered_ratio(0.6)
 
-func _load_mcp_editor() -> void:
-	if _mcp_json == null:
-		return
+func _load_mcp_cfg() -> Dictionary:
 	var p := _mcp_path()
-	_mcp_json.text = FileAccess.get_file_as_string(p).strip_edges() if FileAccess.file_exists(p) else _MCP_TEMPLATE
+	if FileAccess.file_exists(p):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(p))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			if typeof(parsed.get("mcpServers")) != TYPE_DICTIONARY:
+				parsed["mcpServers"] = parsed.get("servers", {}) if typeof(parsed.get("servers")) == TYPE_DICTIONARY else {}
+			parsed.erase("servers")
+			return parsed
+	return _default_mcp_dict()
 
-func _on_mcp_save() -> void:
-	var raw := _mcp_json.text.strip_edges()
+func _save_mcp_cfg(cfg: Dictionary) -> void:
+	var f := FileAccess.open(_mcp_path(), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(cfg, "  ") + "\n")
+		f.close()
+
+func _on_mcp_paste() -> void:
+	var raw := DisplayServer.clipboard_get().strip_edges()
 	var parsed = JSON.parse_string(raw)
-	if typeof(parsed) != TYPE_DICTIONARY or (typeof(parsed.get("mcpServers")) != TYPE_DICTIONARY and typeof(parsed.get("servers")) != TYPE_DICTIONARY):
-		_set_status("JSON invalid: butuh {\"mcpServers\": {...}}.", UITheme.DANGER)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_set_status("Clipboard bukan JSON valid.", UITheme.DANGER)
 		return
-	var pretty := JSON.stringify(parsed, "  ")
-	_write_mcp_raw(pretty)
-	_mcp_json.text = pretty
-	var count := 0
+	var incoming: Dictionary = {}
 	if typeof(parsed.get("mcpServers")) == TYPE_DICTIONARY:
-		count += parsed["mcpServers"].size()
-	if typeof(parsed.get("servers")) == TYPE_DICTIONARY:
-		count += parsed["servers"].size()
-	_set_status("Tersimpan (%d server)." % count, UITheme.INK)
+		incoming = parsed["mcpServers"]
+	elif typeof(parsed.get("servers")) == TYPE_DICTIONARY:
+		incoming = parsed["servers"]
+	else:
+		for k in parsed.keys():
+			if typeof(parsed[k]) == TYPE_DICTIONARY and parsed[k].has("command"):
+				incoming[k] = parsed[k]
+	if incoming.is_empty():
+		_set_status("Format butuh {\"mcpServers\": {\"nama\": {\"command\": ...}}}", UITheme.DANGER)
+		return
+	var cfg := _load_mcp_cfg()
+	for k in incoming.keys():
+		cfg["mcpServers"][str(k)] = incoming[k]
+	_save_mcp_cfg(cfg)
+	_refresh_mcp_list()
+	_set_status("Ditambahkan: %d server MCP." % incoming.size(), UITheme.INK)
+
+func _on_mcp_toggle(sname: String, enabled: bool) -> void:
+	var cfg := _load_mcp_cfg()
+	if cfg["mcpServers"].has(sname):
+		var sc: Dictionary = cfg["mcpServers"][sname]
+		if enabled:
+			sc.erase("disabled")
+		else:
+			sc["disabled"] = true
+		cfg["mcpServers"][sname] = sc
+		_save_mcp_cfg(cfg)
+		_set_status("%s: %s" % [sname, "ON" if enabled else "OFF"], UITheme.INK if enabled else UITheme.MUTED)
+
+func _on_mcp_remove(sname: String) -> void:
+	var cfg := _load_mcp_cfg()
+	cfg["mcpServers"].erase(sname)
+	_save_mcp_cfg(cfg)
+	_refresh_mcp_list()
+	_set_status("Dihapus: %s" % sname, UITheme.MUTED)
+
+func _refresh_mcp_list() -> void:
+	if _mcp_list == null:
+		return
+	for c in _mcp_list.get_children():
+		c.queue_free()
+	var servers: Dictionary = _load_mcp_cfg().get("mcpServers", {})
+	if servers.is_empty():
+		var empty := Label.new()
+		empty.text = "Belum ada MCP. Copy JSON lalu klik + Paste JSON."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.add_theme_color_override("font_color", UITheme.MUTED)
+		empty.add_theme_font_size_override("font_size", 11)
+		_mcp_list.add_child(empty)
+		return
+	for k in servers.keys():
+		var sname := str(k)
+		var sc: Dictionary = servers[k] if typeof(servers[k]) == TYPE_DICTIONARY else {}
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var tog := CheckButton.new()
+		tog.text = sname
+		tog.button_pressed = not bool(sc.get("disabled", false))
+		tog.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tog.add_theme_color_override("font_color", UITheme.INK)
+		tog.add_theme_color_override("font_hover_color", UITheme.INK)
+		tog.add_theme_color_override("font_focus_color", UITheme.INK)
+		tog.add_theme_color_override("font_pressed_color", UITheme.INK)
+		tog.add_theme_color_override("font_hover_pressed_color", UITheme.INK)
+		tog.add_theme_stylebox_override("focus", _box(Color(1, 1, 1, 0.35), UITheme.CYAN, 8, 4, 1))
+		tog.add_theme_font_size_override("font_size", 12)
+		tog.toggled.connect(func(on: bool): _on_mcp_toggle(sname, on))
+		row.add_child(tog)
+		var del := Button.new()
+		del.text = "✕"
+		del.flat = true
+		del.add_theme_color_override("font_color", UITheme.DANGER)
+		del.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		del.pressed.connect(func(): _on_mcp_remove(sname))
+		row.add_child(del)
+		_mcp_list.add_child(row)
 
 func _on_mcp_test() -> void:
 	_set_status("Mengecek /mcp/tools...", UITheme.MUTED)
@@ -344,12 +466,6 @@ func _set_status(msg: String, col: Color) -> void:
 
 static func _mcp_path() -> String:
 	return EnvStore.mcp_path()
-
-static func _write_mcp_raw(content: String) -> void:
-	var f := FileAccess.open(_mcp_path(), FileAccess.WRITE)
-	if f:
-		f.store_string(content + "\n")
-		f.close()
 
 static func _read_env(key: String, fallback: String) -> String:
 	return EnvStore.get_var(key, fallback)

@@ -74,9 +74,25 @@ case "$CMD" in
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
     fi
 
-    echo "==> [5/6] Build sysd & set script permissions"
+    echo "==> [5/6] Build sysd, setup default MCP & set script permissions"
+    SYSD_OUT="$ROOT_DIR/godot/scripts/system/sysd"
     if command -v go >/dev/null 2>&1; then
-      (cd "$ROOT_DIR/godot/scripts/sysd" && go build -o "$ROOT_DIR/godot/scripts/system/sysd" ./cmd/sysd)
+      (cd "$ROOT_DIR/godot/scripts/sysd" && go build -ldflags="-s -w" -o "$SYSD_OUT" ./cmd/sysd)
+    fi
+    MCP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/anime-assist"
+    MCP_FILE="$MCP_DIR/mcp.json"
+    mkdir -p "$MCP_DIR"
+    if [ ! -f "$MCP_FILE" ]; then
+      cat > "$MCP_FILE" <<EOF
+{
+  "mcpServers": {
+    "browser": { "command": "$SYSD_OUT", "args": ["mcp", "browser"] },
+    "desktop": { "command": "$SYSD_OUT", "args": ["mcp", "desktop"] },
+    "shell": { "command": "$SYSD_OUT", "args": ["mcp", "shell"] }
+  }
+}
+EOF
+      echo "    Installed default MCP config: $MCP_FILE"
     fi
     chmod +x "$ROOT_DIR/assist" "$ROOT_DIR/godot/scripts/system/observe.sh" "$ROOT_DIR/godot/scripts/system/browse.sh"
 
