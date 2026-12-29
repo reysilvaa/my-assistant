@@ -102,6 +102,7 @@ if (Test-Path $EnvFile) {
         }
     }
 }
+if (-not $env:SYSD_TOKEN) { $env:SYSD_TOKEN = [guid]::NewGuid().ToString("N") }
 
 Get-CimInstance Win32_Process | Where-Object {
     $_.CommandLine -like "*godot*--path*$RootDir*" -or
