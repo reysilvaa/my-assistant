@@ -38,7 +38,10 @@ func handleMemorySave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req memSaveReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Text) == "" {
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Text) == "" {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}

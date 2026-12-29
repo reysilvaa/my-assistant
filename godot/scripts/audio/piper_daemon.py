@@ -4,8 +4,10 @@ import hashlib
 import os
 import re
 import struct
+import sys
 import threading
 import time
+import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -58,6 +60,7 @@ try:
         with VoiceModelFile.open(vvm_path) as m:
             vv_syn.load_voice_model(m)
 except Exception:
+    traceback.print_exc(file=sys.stderr)
     vv_syn = None
 
 if vv_syn is None:
@@ -221,6 +224,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(403)
             self.end_headers()
             return
+        tok = os.environ.get("SYSD_TOKEN", "")
+        if tok and self.headers.get("Authorization") != f"Bearer {tok}":
+            self.send_response(401)
+            self.end_headers()
+            return
         try:
             n = max(0, min(int(self.headers.get("Content-Length", "0")), 4096))
         except ValueError:
@@ -255,6 +263,7 @@ class Handler(BaseHTTPRequestHandler):
                         except OSError:
                             pass
         except Exception:
+            traceback.print_exc(file=sys.stderr)
             self.send_response(500)
             self.end_headers()
             return

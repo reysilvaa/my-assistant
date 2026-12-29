@@ -7,10 +7,22 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"sysd/internal/browser"
 	"sysd/internal/desktop"
 )
+
+const maxJSONBodyBytes = 1 << 20
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
 
 type execReq struct {
 	Args []string `json:"args"`
@@ -106,7 +118,13 @@ func StartDaemon(addr string) error {
 	mux.HandleFunc("/mcp/call", handleMCPCall)
 	mux.HandleFunc("/memory/save", handleMemorySave)
 	mux.HandleFunc("/memory/search", handleMemorySearch)
-	return http.ListenAndServe(addr, mux)
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	return srv.ListenAndServe()
 }
 
 func makeHandler(fn func([]string) (string, int)) http.HandlerFunc {
@@ -119,8 +137,7 @@ func makeHandler(fn func([]string) (string, int)) http.HandlerFunc {
 			return
 		}
 		var req execReq
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "bad json", http.StatusBadRequest)
+		if !decodeJSON(w, r, &req) {
 			return
 		}
 		out, code := fn(req.Args)

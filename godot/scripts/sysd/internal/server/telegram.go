@@ -157,13 +157,15 @@ func tgDownloadFile(c *http.Client, token, fileID, dstPath string) error {
 		return err
 	}
 	defer f.Close()
-	_, err = io.Copy(f, dl.Body)
+	_, err = io.Copy(f, io.LimitReader(dl.Body, 20<<20))
 	return err
 }
 
 func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 	ogg := runFile("waifu_tg_in.ogg")
 	wav := runFile("waifu_tg_in.wav")
+	defer os.Remove(ogg)
+	defer os.Remove(wav)
 	if err := tgDownloadFile(c, token, fileID, ogg); err != nil {
 		return ""
 	}

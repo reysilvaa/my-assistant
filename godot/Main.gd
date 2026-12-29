@@ -56,6 +56,7 @@ var _last_action := ""
 var _last_mood := ""
 var _last_music := false
 var _last_vibe := ""
+var _show_poll_accum := 0.0
 
 func _ready() -> void:
 	PhysicsServer2D.set_active(false)
@@ -174,12 +175,16 @@ func _process(delta: float) -> void:
 	var hover_ui := mpos.y > vp_sz.y - HOVER_BOTTOM_PX or (mpos.x > vp_sz.x - HOVER_RIGHT_W and mpos.y < HOVER_RIGHT_H)
 
 	# External trigger file: `./assist show` / `assist.bat show` wakes Chelsea immediately
-	var show_flag := Executor.run_dir().path_join("chelsea_show_trigger")
-	var forced_show := FileAccess.file_exists(show_flag)
-	if forced_show:
-		DirAccess.remove_absolute(show_flag)
-		_ui_hold = 6.0
-		_edge_idle = 0.0
+	var forced_show := false
+	_show_poll_accum += delta
+	if _show_poll_accum >= 0.2:
+		_show_poll_accum = 0.0
+		var show_flag := Executor.run_dir().path_join("chelsea_show_trigger")
+		if FileAccess.file_exists(show_flag):
+			DirAccess.remove_absolute(show_flag)
+			forced_show = true
+			_ui_hold = 6.0
+			_edge_idle = 0.0
 
 	var triggered := forced_show or bubble_panel.visible or player.playing or voice.recording or (router.busy and not router._silent_req) or input_box.has_focus() or panel_open or hover_ui
 	if triggered:

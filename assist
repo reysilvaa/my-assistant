@@ -96,6 +96,7 @@ case "$CMD" in
     set -a
     [ -f "$ROOT_DIR/.env" ] && . "$ROOT_DIR/.env"
     set +a
+    export SYSD_TOKEN="${SYSD_TOKEN:-$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')}"
     pkill -f "godot --path $ROOT_DIR/godot" 2>/dev/null || true
     pkill -f "$ROOT_DIR/godot/scripts/audio/piper_daemon.py" 2>/dev/null || true
     [ -x "$ROOT_DIR/godot/scripts/system/sysd" ] && "$ROOT_DIR/godot/scripts/system/sysd" observe --unduck >/dev/null 2>&1 || true

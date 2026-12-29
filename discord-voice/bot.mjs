@@ -65,9 +65,12 @@ async function askChelsea(prompt) {
 
 async function speakInVC(ttsText, mood = "happy") {
   if (!ttsText || !conn) return;
+  const headers = { "Content-Type": "text/plain" };
+  const sysdTok = (process.env.SYSD_TOKEN || "").trim();
+  if (sysdTok) headers.Authorization = `Bearer ${sysdTok}`;
   const res = await fetch(`${TTS_URL}?mood=${encodeURIComponent(mood)}`, {
     method: "POST",
-    headers: { "Content-Type": "text/plain" },
+    headers,
     body: ttsText,
   });
   if (!res.ok) return;
@@ -76,11 +79,12 @@ async function speakInVC(ttsText, mood = "happy") {
   player.play(createAudioResource(wavPath));
   await new Promise((resolve) => {
     const done = () => {
+      clearTimeout(timer);
       player.off(AudioPlayerStatus.Idle, done);
       resolve();
     };
+    const timer = setTimeout(done, 60000);
     player.once(AudioPlayerStatus.Idle, done);
-    setTimeout(done, 60000);
   });
 }
 
@@ -220,4 +224,6 @@ client.once("clientReady", async () => {
     }
   }
 });
+client.on("error", (err) => console.error("[discord-voice] client error:", err.message));
+process.on("unhandledRejection", (err) => console.error("[discord-voice] unhandled rejection:", err));
 client.login(TOKEN);

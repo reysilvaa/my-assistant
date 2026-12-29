@@ -114,17 +114,26 @@ func SendTelegramVoice(args []string) (string, int) {
 	}
 	ttsURL := "http://127.0.0.1:5055/tts?mood=" + url.QueryEscape(mood)
 	c := &http.Client{Timeout: 60 * time.Second}
-	resp, err := c.Post(ttsURL, "text/plain", strings.NewReader(text))
+	req, err := http.NewRequest(http.MethodPost, ttsURL, strings.NewReader(text))
+	if err != nil {
+		return "TTS request error", 1
+	}
+	req.Header.Set("Content-Type", "text/plain")
+	if tok := os.Getenv("SYSD_TOKEN"); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	resp, err := c.Do(req)
 	if err != nil {
 		return "TTS daemon unreachable", 1
 	}
-	wavB, _ := io.ReadAll(resp.Body)
+	wavB, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	resp.Body.Close()
 	wavPath := strings.TrimSpace(string(wavB))
 	if resp.StatusCode != 200 || wavPath == "" {
 		return "TTS synthesis failed", 1
 	}
 	oggPath := runFile("waifu_tg_vn.ogg")
+	defer os.Remove(oggPath)
 	if err := exec.Command("ffmpeg", "-y", "-i", wavPath, "-c:a", "libopus", "-b:a", "32k", "-ar", "48000", "-ac", "1", oggPath).Run(); err != nil {
 		return "ffmpeg opus convert failed", 1
 	}

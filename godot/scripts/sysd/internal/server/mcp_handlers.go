@@ -83,7 +83,10 @@ func handleMCPCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req mcpCallReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Server == "" || req.Tool == "" {
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.Server == "" || req.Tool == "" {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
