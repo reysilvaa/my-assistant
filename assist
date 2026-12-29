@@ -79,7 +79,7 @@ case "$CMD" in
       (cd "$ROOT_DIR/godot/scripts/sysd" && go build -ldflags="-s -w" -o "$ROOT_DIR/godot/scripts/system/sysd" ./cmd/sysd)
       MCP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/anime-assist"
       MCP_SRC="$MCP_DIR/mcp-src"
-      MCP_BIN="$MCP_DIR/sysd-mcp"
+      MCP_BIN="$MCP_DIR/default-mcp"
       MCP_FILE="$MCP_DIR/mcp.json"
       REPO_URL="$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null || echo "https://github.com/reysilvaa/my-assistant.git")"
       mkdir -p "$MCP_DIR"

@@ -76,7 +76,7 @@ if ($Cmd -eq "install") {
         Pop-Location
         $McpDir = Join-Path $env:LOCALAPPDATA "anime-assist"
         $McpSrc = Join-Path $McpDir "mcp-src"
-        $McpBin = Join-Path $McpDir "sysd-mcp.exe"
+        $McpBin = Join-Path $McpDir "default-mcp.exe"
         $McpFile = Join-Path $McpDir "mcp.json"
         $RepoUrl = (git -C $RootDir remote get-url origin 2>$null)
         if (-not $RepoUrl) { $RepoUrl = "https://github.com/reysilvaa/my-assistant.git" }
