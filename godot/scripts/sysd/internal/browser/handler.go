@@ -209,9 +209,12 @@ func finishOpenTab(cmd string, tab Tab, tabCount int, targetURL, prevTitle, expe
 		EnsureYTPlaying(tab)
 	}
 	summary := ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
-	if cmd == "search" && (strings.Contains(summary, "Lewati ke konten utama") || !strings.Contains(summary, "1. ")) {
-		time.Sleep(1200 * time.Millisecond)
-		summary = ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
+	if cmd == "search" {
+		if strings.Contains(summary, "Lewati ke konten utama") || !strings.Contains(summary, "1. ") {
+			time.Sleep(1200 * time.Millisecond)
+			summary = ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
+		}
+		_, _ = HTTPJSON("/json/close/"+tab.ID, "GET")
 	}
 	return summary
 }

@@ -36,8 +36,9 @@ static func style_header(panel: PanelContainer) -> void:
 static func style_input(ctrl: Control, min_h := 36) -> void:
 	if min_h > 0:
 		ctrl.custom_minimum_size = Vector2(0, min_h)
-	var n := box(INPUT_BG, Color(1, 1, 1, 0.45), 18, 6, 1, 0)
-	var f := box(Color(1, 1, 1, 0.72), CYAN, 18, 6, 2, 0)
+	var rad := 12 if ctrl is TextEdit else 18
+	var n := box(INPUT_BG, Color(1, 1, 1, 0.45), rad, 6, 1, 0)
+	var f := box(Color(1, 1, 1, 0.78), CYAN, rad, 6, 2, 0)
 	n.content_margin_left = 14
 	n.content_margin_right = 14
 	f.content_margin_left = 14
@@ -45,10 +46,18 @@ static func style_input(ctrl: Control, min_h := 36) -> void:
 	ctrl.add_theme_stylebox_override("normal", n)
 	ctrl.add_theme_stylebox_override("hover", f)
 	ctrl.add_theme_stylebox_override("focus", f)
+	ctrl.add_theme_stylebox_override("pressed", f)
 	ctrl.add_theme_color_override("font_color", INK)
-	if ctrl is LineEdit:
+	if ctrl is LineEdit or ctrl is TextEdit:
 		ctrl.add_theme_color_override("font_placeholder_color", MUTED)
+		ctrl.add_theme_color_override("caret_color", INK)
+		ctrl.add_theme_color_override("selection_color", Color(CYAN.r, CYAN.g, CYAN.b, 0.38))
+		ctrl.add_theme_color_override("font_selected_color", INK)
 	elif ctrl is OptionButton:
+		ctrl.add_theme_color_override("font_hover_color", INK)
+		ctrl.add_theme_color_override("font_focus_color", INK)
+		ctrl.add_theme_color_override("font_pressed_color", INK)
+		ctrl.add_theme_color_override("font_hover_pressed_color", INK)
 		var pop: PopupMenu = ctrl.get_popup()
 		pop.add_theme_stylebox_override("panel", box(BG_SOLID, BORDER, 14, 6, 1, 8))
 		pop.add_theme_stylebox_override("hover", box(INPUT_BG, Color(0, 0, 0, 0), 10, 6, 0, 0))
@@ -61,11 +70,11 @@ static func style_btn(b: Button, primary := false, min_h := 36) -> void:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_constant_override("outline_size", 0)
 	if primary:
-		b.add_theme_stylebox_override("normal", box(INK, Color(0, 0, 0, 0), 18, 8, 0, 4))
-		b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 18, 8, 1, 6))
-		b.add_theme_stylebox_override("focus", box(INK, CYAN, 18, 8, 2, 4))
-		b.add_theme_stylebox_override("pressed", box(Color(0.14, 0.17, 0.27, 1.0), Color(0, 0, 0, 0), 18, 8, 0, 0))
-		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 0, 0))
+		b.add_theme_stylebox_override("normal", box(INK, Color(0, 0, 0, 0), 18, 8, 1, 0))
+		b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("focus", box(INK, CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("pressed", box(Color(0.14, 0.17, 0.27, 1.0), CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 1, 0))
 		b.add_theme_color_override("font_color", Color.WHITE)
 		b.add_theme_color_override("font_hover_color", Color.WHITE)
 		b.add_theme_color_override("font_focus_color", Color.WHITE)
@@ -74,9 +83,9 @@ static func style_btn(b: Button, primary := false, min_h := 36) -> void:
 	else:
 		b.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.48), BORDER, 18, 8, 1, 0))
 		b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 1, 0))
-		b.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 2, 0))
-		b.add_theme_stylebox_override("pressed", box(INPUT_BG, BORDER, 18, 8, 1, 0))
-		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 0, 0))
+		b.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("pressed", box(INPUT_BG, CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 1, 0))
 		b.add_theme_color_override("font_color", INK)
 		b.add_theme_color_override("font_hover_color", INK)
 		b.add_theme_color_override("font_focus_color", INK)
@@ -107,25 +116,15 @@ static func attach_juice(b: Button) -> void:
 	if b.has_meta("_juiced"):
 		return
 	b.set_meta("_juiced", true)
-	b.mouse_entered.connect(func():
-		b.pivot_offset = b.size * 0.5
-		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, "scale", Vector2(1.04, 1.04), 0.12)
-	)
-	b.mouse_exited.connect(func():
-		b.pivot_offset = b.size * 0.5
-		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, "scale", Vector2.ONE, 0.14)
-	)
 	b.button_down.connect(func():
 		b.pivot_offset = b.size * 0.5
 		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, "scale", Vector2(0.95, 0.95), 0.06)
+		tw.tween_property(b, "scale", Vector2(0.97, 0.97), 0.06)
 	)
 	b.button_up.connect(func():
 		b.pivot_offset = b.size * 0.5
-		var tw := _fresh_tween(b).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, "scale", Vector2(1.02, 1.02), 0.12)
+		var tw := _fresh_tween(b).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.10)
 	)
 
 static func pop_in(ctrl: Control) -> void:

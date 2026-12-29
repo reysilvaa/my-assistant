@@ -1,6 +1,8 @@
 class_name LLMClient
 extends RefCounted
 
+signal models_updated(models: Array)
+
 const AppLogger := preload("res://scripts/core/logger.gd")
 const EnvStore := preload("res://scripts/core/env_store.gd")
 const SysdAPI := preload("res://scripts/core/sysd_api.gd")
@@ -125,6 +127,10 @@ func _on_models_discovered(found: Array[Dictionary]) -> void:
 		_sort_providers()
 		sticky_idx = 0
 		AppLogger.write("MODELS", "discovered=%d first=%s" % [providers.size(), providers[0]["model"]])
+		var names: Array = []
+		for p in providers:
+			names.append(str(p["model"]))
+		models_updated.emit(names)
 	if _pending_send:
 		_pending_send = false
 		if providers.is_empty():
@@ -132,7 +138,19 @@ func _on_models_discovered(found: Array[Dictionary]) -> void:
 		else:
 			_send()
 
+func _pinned_model_idx() -> int:
+	var pinned := _load_env("LLM_MODEL").strip_edges()
+	if pinned == "":
+		return -1
+	for i in providers.size():
+		if str(providers[i].get("model", "")) == pinned:
+			return i
+	return -1
+
 func _pick_start_idx(effort: String) -> int:
+	var pinned := _pinned_model_idx()
+	if pinned != -1:
+		return pinned
 	if effort in ["medium", "high"]:
 		for i in providers.size():
 			if not providers[i].get("fast", false):
@@ -241,24 +259,31 @@ func _send() -> void:
 			discover_models_async()
 		return
 
-	var now_ms := Time.get_ticks_msec()
-	while _attempts < providers.size():
-		var cand: Dictionary = providers[model_idx % providers.size()]
-		var has_key := _load_env(cand["key_env"]) != ""
-		var cooling := int(_model_cooldown.get(cand["model"], 0)) > now_ms
-		if has_key and not cooling:
-			break
-		model_idx = (model_idx + 1) % providers.size()
-		_attempts += 1
-	if _attempts >= providers.size():
-		# All models cooling down -> clear cooldown once and retry from first
-		if not _model_cooldown.is_empty():
-			_model_cooldown.clear()
-			_attempts = 0
-			model_idx = 0
-		else:
+	var pinned := _pinned_model_idx()
+	if pinned != -1:
+		model_idx = pinned
+		if _load_env(providers[model_idx]["key_env"]) == "":
 			on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
 			return
+	else:
+		var now_ms := Time.get_ticks_msec()
+		while _attempts < providers.size():
+			var cand: Dictionary = providers[model_idx % providers.size()]
+			var has_key := _load_env(cand["key_env"]) != ""
+			var cooling := int(_model_cooldown.get(cand["model"], 0)) > now_ms
+			if has_key and not cooling:
+				break
+			model_idx = (model_idx + 1) % providers.size()
+			_attempts += 1
+		if _attempts >= providers.size():
+			# All models cooling down -> clear cooldown once and retry from first
+			if not _model_cooldown.is_empty():
+				_model_cooldown.clear()
+				_attempts = 0
+				model_idx = 0
+			else:
+				on_reply.call({"ok": false, "display": "API key belum diset di .env.", "tts": "", "cmd": ""})
+				return
 
 	model_idx = model_idx % providers.size()
 	var prov: Dictionary = providers[model_idx]
@@ -267,26 +292,12 @@ func _send() -> void:
 	var tools_arr: Array = [{
 		"type": "function",
 		"function": {
-			"name": "run_cmd",
-			"description": "Execute a safe shell command, browse.sh, observe.sh, or pose: action on the user's computer.",
-			"parameters": {
-				"type": "object",
-				"properties": {
-					"cmd": {"type": "string", "description": "Exact command to run"},
-					"say": {"type": "string", "description": "Short cheerful Indonesian line to tell the user"},
-				},
-				"required": ["cmd"],
-			},
-		},
-	}, {
-		"type": "function",
-		"function": {
 			"name": "mcp_call",
-			"description": "Call an external MCP server tool configured in Settings.",
+			"description": "Call an MCP server tool (browser, desktop, shell, or custom servers from mcp.json).",
 			"parameters": {
 				"type": "object",
 				"properties": {
-					"server": {"type": "string", "description": "MCP server name"},
+					"server": {"type": "string", "description": "MCP server name (e.g. browser, desktop, shell)"},
 					"tool": {"type": "string", "description": "MCP tool name"},
 					"args": {"type": "object", "description": "Tool arguments"},
 					"say": {"type": "string", "description": "Short Indonesian line to tell the user"},
@@ -299,7 +310,7 @@ func _send() -> void:
 		"model": prov["model"],
 		"messages": msgs,
 		"max_tokens": max_tok,
-		"stream": false,
+		"stream": true,
 		"tools": tools_arr,
 	}
 	if _req_effort == "" or _req_effort == "none":
@@ -349,7 +360,7 @@ func _send() -> void:
 		rf.close()
 		var out := []
 		OS.execute("curl", PackedStringArray([
-			"-sS",
+			"-sSN",
 			"--connect-timeout", "6",
 			"--max-time", "35",
 			"--speed-limit", "1",
@@ -432,21 +443,15 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 				var tcs = msg.get("tool_calls")
 				if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0:
 					var fn = tcs[0].get("function", {})
-					var fn_name := str(fn.get("name", "run_cmd"))
 					var args_parsed = JSON.parse_string(str(fn.get("arguments", "{}")))
 					if typeof(args_parsed) == TYPE_DICTIONARY:
 						var tc_say := str(args_parsed.get("say", "")).strip_edges()
 						var left := tc_say if tc_say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
-						if fn_name == "mcp_call":
-							var srv := str(args_parsed.get("server", "")).strip_edges()
-							var tname := str(args_parsed.get("tool", "")).strip_edges()
-							var targs := JSON.stringify(args_parsed.get("args", {}))
-							if srv != "" and tname != "":
-								text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, targs]
-						else:
-							var tc_cmd := str(args_parsed.get("cmd", "")).strip_edges()
-							if tc_cmd != "":
-								text = "%s | よし、いまやるぞ！ | CMD: %s" % [left, tc_cmd]
+						var srv := str(args_parsed.get("server", "")).strip_edges()
+						var tname := str(args_parsed.get("tool", "")).strip_edges()
+						var targs := JSON.stringify(args_parsed.get("args", {}))
+						if srv != "" and tname != "":
+							text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, targs]
 	_handle_llm_result(code, text)
 
 func _handle_llm_result(code: int, text: String) -> void:
@@ -476,7 +481,7 @@ func _handle_llm_result(code: int, text: String) -> void:
 		_send()
 		return
 
-	if text == "" and _attempts < providers.size():
+	if text == "" and _pinned_model_idx() == -1 and _attempts < providers.size():
 		_record_model(cur_model, false, code)
 		model_idx = (model_idx + 1) % providers.size()
 		_send()

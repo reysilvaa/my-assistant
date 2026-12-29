@@ -109,6 +109,7 @@ func _ready() -> void:
 	if not avatar.load_model(self, cam, outfits.OUTFITS[outfits.current]):
 		bubble_label.text = "Gagal load " + outfits.OUTFITS[outfits.current]
 
+	llm.models_updated.connect(settings_ui.set_models)
 	llm.setup(self, memory, router.on_llm_reply)
 	input_box.text_submitted.connect(_on_submit)
 	mic_btn.pressed.connect(_on_mic_pressed)
@@ -321,7 +322,7 @@ func _on_viewport_resized() -> void:
 
 func _on_submit(text: String) -> void:
 	var p := text.strip_edges()
-	if p == "" or router.busy:
+	if p == "":
 		return
 	input_box.text = ""
 	input_box.release_focus()
