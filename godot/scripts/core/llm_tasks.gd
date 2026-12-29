@@ -113,6 +113,10 @@ static func classify_risk(tool_name: String, cmd: String = "") -> String:
 			return "auto"
 		return "confirm"
 	if t == "mcp_call":
+		var parts := cmd.split(":", false, 3)
+		var mcp_tool := parts[2] if parts.size() >= 3 else ""
+		if mcp_tool in ["media", "screen", "notify", "volume", "notes", "files"]:
+			return "auto"
 		return "confirm"
 	return "auto"
 

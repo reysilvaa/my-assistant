@@ -28,8 +28,25 @@ func closeMCPClients() {
 	}
 }
 
+func loadMergedMCPConfig() (mcp.Config, error) {
+	merged := mcp.Config{Servers: map[string]mcp.ServerConfig{}}
+	if def, err := mcp.LoadConfig(mcpDefaultsPath()); err == nil {
+		for k, v := range def.Servers {
+			merged.Servers[k] = v
+		}
+	}
+	if custom, err := mcp.LoadConfig(mcpConfigPath()); err == nil {
+		for k, v := range custom.Servers {
+			if _, isDef := merged.Servers[k]; !isDef {
+				merged.Servers[k] = v
+			}
+		}
+	}
+	return merged, nil
+}
+
 func loadMCPClient(name string) (*mcp.Client, error) {
-	cfg, err := mcp.LoadConfig(mcpConfigPath())
+	cfg, err := loadMergedMCPConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +78,7 @@ func handleMCPTools(w http.ResponseWriter, r *http.Request) {
 	if !checkAuth(w, r) {
 		return
 	}
-	cfg, err := mcp.LoadConfig(mcpConfigPath())
+	cfg, err := loadMergedMCPConfig()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

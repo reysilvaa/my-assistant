@@ -108,7 +108,7 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 			prevTitle := tab.Title
 			_, _ = HTTPJSON("/json/activate/"+tab.ID, "GET")
 			_, _ = WSCall(tab.WebSocketDebuggerURL, "Page.navigate", map[string]any{"url": targetURL})
-			return finishOpenTab(cmd, *tab, len(tabs), targetURL, prevTitle, expectedSub, ytTitle), 0
+			return finishOpenTab(cmd, *tab, targetURL, prevTitle, expectedSub, ytTitle), 0
 		}
 
 		created, _ := HTTPJSON("/json/new?"+url.QueryEscape(targetURL), "PUT")
@@ -125,7 +125,7 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 					break
 				}
 			}
-			return finishOpenTab(cmd, chosen, len(newTabs), targetURL, "", expectedSub, ytTitle), 0
+			return finishOpenTab(cmd, chosen, targetURL, "", expectedSub, ytTitle), 0
 		}
 		return "Opened: " + targetURL, 0
 	}
@@ -204,7 +204,7 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 	return "Unknown command: " + cmd, 1
 }
 
-func finishOpenTab(cmd string, tab Tab, tabCount int, targetURL, prevTitle, expectedSub, ytTitle string) string {
+func finishOpenTab(cmd string, tab Tab, targetURL, prevTitle, expectedSub, ytTitle string) string {
 	if cmd == "youtube" && strings.Contains(targetURL, "/watch") {
 		EnsureYTPlaying(tab)
 	}

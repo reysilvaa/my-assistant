@@ -49,7 +49,6 @@ PREWARM_PHRASES = [
 ]
 
 vv_syn = None
-piper_voice = None
 try:
     from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
     ort_libs = glob.glob(f"{VV_ASSETS}/onnxruntime/lib/voicevox_onnxruntime*.dll") if os.name == "nt" else glob.glob(f"{VV_ASSETS}/onnxruntime/lib/libvoicevox_onnxruntime.so*")

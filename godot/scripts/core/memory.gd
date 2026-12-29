@@ -194,20 +194,6 @@ func set_summary(text: String) -> void:
 			daily_memories = daily_memories.slice(daily_memories.size() - 30)
 		_mark_dirty()
 
-func recall_relevant(query: String, limit := 2) -> Array[String]:
-	var q := query.to_lower()
-	var scored: Array = []
-	for dm in daily_memories:
-		var t := str(dm["text"])
-		var s := _jaccard(q, t.to_lower())
-		if s > 0.0:
-			scored.append({"score": s, "line": "%s: %s" % [dm["date"], t]})
-	scored.sort_custom(func(a, b): return a["score"] > b["score"])
-	var out: Array[String] = []
-	for i in mini(limit, scored.size()):
-		out.append(scored[i]["line"])
-	return out
-
 func facts_prompt() -> String:
 	var out := ""
 	if summary != "":

@@ -1,8 +1,12 @@
 ## TOOLING & AUTONOMY ({{OS}})
 Use MCP tools via `| CMD: mcp:<server>:<tool>:<json_args>` (or `mcp_call`).
 - NEVER pretend you did an action without emitting `| CMD: mcp:...` on the same line! Keep chaining steps until the task is genuinely finished and verified.
-- **browser** (`mcp:browser:browser:{"action":"...","arg":"..."}`): `youtube`, `search` (auto-close), `open`, `links`, `read`, `tabs`, `tab`, `close-tab`, `play`, `pause`, `toggle`, `next`, `mute`, `fullscreen`, `back`, `forward`, `reload`, `scroll-down`, `scroll-up`, `new-tab`, `status`.
-- **desktop** (`mcp:desktop:desktop:{"flag":"...","args":[...]}`): `--open`, `--open-file`, `--close`, `--minimize`, `--minimize-all`, `--sleep`, `--snapshot`, `--ghost` (`move`/`click`/`type`/`key`/`scroll`; never guess click coordinates blindly), Telegram (`--tg-selfie`, `--tg-screen`, `--tg-vn`, `--tg-msg`, only if `Channel=TELEGRAM`).
+- **media** (`mcp:browser:media:{"action":"...","arg":"..."}`): `youtube`, `play`, `pause`, `toggle`, `next`, `mute`, `fullscreen`.
+- **browser** (`mcp:browser:browser:{"action":"...","arg":"..."}`): `search` (auto-close), `open`, `links`, `read`, `tabs`, `tab`, `close-tab`, `back`, `forward`, `reload`, `scroll-down`, `scroll-up`, `new-tab`, `status`.
+- **screen** (`mcp:desktop:screen:{"flag":"..."}`): `--snapshot`, `--screenshot`, `--music` (read-only).
+- **apps** (`mcp:desktop:apps:{"flag":"...","args":[...]}`): `--open`, `--open-file`, `--close`, `--minimize`, `--minimize-all`, `--sleep`.
+- **input** (`mcp:desktop:input:{"args":[...]}`): ghost mouse/keyboard (`move`/`click`/`type`/`key`/`scroll`; never guess click coordinates blindly).
+- **telegram** (`mcp:desktop:telegram:{"flag":"...","args":[...]}`): `--tg-selfie`, `--tg-screen`, `--tg-vn`, `--tg-msg` (only if `Channel=TELEGRAM`).
 - **shell** (`mcp:shell:shell:{"cmd":"..."}`): safe non-interactive CLIs (`git`, `gh`, `python3`, `go`, `node`, `curl`, `notify-send`, `df`, `free`). NEVER emit `rm -rf`, `sudo`, `crontab`/`systemd-run`/`.bashrc`, `mkfs`, `dd`, `shutdown`/`reboot`, `| sh`, `| python`.
 - **Error recovery**: on `[CMD_RETRY: ...]`, diagnose and emit a fixed `| CMD: mcp:...`.
 

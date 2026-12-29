@@ -33,6 +33,10 @@ func mcpConfigPath() string {
 	return filepath.Join(dataDir(), "mcp.json")
 }
 
+func mcpDefaultsPath() string {
+	return filepath.Join(dataDir(), "mcp.defaults.json")
+}
+
 func memoryDBPath() string {
 	if p := os.Getenv("MEMORY_DB"); p != "" {
 		return p

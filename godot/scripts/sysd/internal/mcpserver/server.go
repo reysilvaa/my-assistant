@@ -2,17 +2,15 @@ package mcpserver
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"io"
 	"os"
-	"os/exec"
-	"runtime"
 	"strings"
-	"time"
+
+	"sysd/internal/mcpserver/tools"
 )
 
-type Runner func([]string) (string, int)
+type Runner = tools.Runner
 
 type rpcReq struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -31,42 +29,8 @@ type rpcResp struct {
 	} `json:"error,omitempty"`
 }
 
-var toolDefs = []map[string]any{
-	{
-		"name":        "browser",
-		"description": "Control browser & media (youtube, search, open, read, links, tabs, tab, close-tab, new-tab, play, pause, toggle, next, mute, fullscreen, back, forward, reload, scroll-up, scroll-down, status).",
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"action": map[string]any{"type": "string", "description": "Browser action"},
-				"arg":    map[string]any{"type": "string", "description": "Optional query, URL, or tab id"},
-			},
-			"required": []string{"action"},
-		},
-	},
-	{
-		"name":        "desktop",
-		"description": "Control desktop, windows, ghost input, and Telegram (--open, --open-file, --close, --minimize, --minimize-all, --sleep, --snapshot, --screenshot, --music, --ghost, --tg-msg, --tg-screen, --tg-selfie, --tg-vn).",
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"flag": map[string]any{"type": "string", "description": "Observe flag, e.g. --open, --snapshot, --ghost"},
-				"args": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional arguments"},
-			},
-			"required": []string{"flag"},
-		},
-	},
-	{
-		"name":        "shell",
-		"description": "Run a non-interactive shell command (15s timeout).",
-		"inputSchema": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"cmd": map[string]any{"type": "string", "description": "Command to execute"},
-			},
-			"required": []string{"cmd"},
-		},
-	},
+var scopeTools = map[string][]string{
+	"desktop": {"screen", "apps", "input", "telegram", "desktop", "clipboard", "notify", "volume", "files", "notes"},
 }
 
 func ServeStdio(scope string, runBrowse, runObserve Runner) error {
@@ -76,15 +40,36 @@ func ServeStdio(scope string, runBrowse, runObserve Runner) error {
 func toolsForScope(scope string) []map[string]any {
 	scope = strings.ToLower(strings.TrimSpace(scope))
 	if scope == "" || scope == "all" {
-		return toolDefs
+		return tools.Defs
+	}
+	names, ok := scopeTools[scope]
+	if !ok {
+		names = []string{scope}
+	}
+	allow := map[string]bool{}
+	for _, n := range names {
+		allow[n] = true
 	}
 	var out []map[string]any
-	for _, t := range toolDefs {
-		if t["name"] == scope {
+	for _, t := range tools.Defs {
+		if allow[t["name"].(string)] {
 			out = append(out, t)
 		}
 	}
 	return out
+}
+
+func scopeAllows(scope, tool string) bool {
+	s := strings.ToLower(strings.TrimSpace(scope))
+	if s == "" || s == "all" || tool == s {
+		return true
+	}
+	for _, n := range scopeTools[s] {
+		if n == tool {
+			return true
+		}
+	}
+	return false
 }
 
 func Serve(r io.Reader, w io.Writer, scope string, runBrowse, runObserve Runner) error {
@@ -125,7 +110,7 @@ func Serve(r io.Reader, w io.Writer, scope string, runBrowse, runObserve Runner)
 				Arguments map[string]any `json:"arguments"`
 			}
 			_ = json.Unmarshal(req.Params, &p)
-			if scope != "" && scope != "all" && p.Name != scope {
+			if scope != "" && scope != "all" && !scopeAllows(scope, p.Name) {
 				resp.Result = map[string]any{
 					"content": []map[string]any{{"type": "text", "text": "tool not enabled in scope: " + scope}},
 					"isError": true,
@@ -151,59 +136,11 @@ func Serve(r io.Reader, w io.Writer, scope string, runBrowse, runObserve Runner)
 }
 
 func dispatchTool(name string, args map[string]any, runBrowse, runObserve Runner) (string, bool) {
-	str := func(k string) string {
-		if v, ok := args[k].(string); ok {
-			return strings.TrimSpace(v)
-		}
-		return ""
+	if fn, ok := tools.Handlers[name]; ok {
+		return fn(args, runBrowse, runObserve)
 	}
-	switch name {
-	case "browser":
-		act := str("action")
-		if act == "" {
-			return "missing action", true
-		}
-		argv := []string{act}
-		if a := str("arg"); a != "" {
-			argv = append(argv, a)
-		}
-		out, code := runBrowse(argv)
-		return out, code != 0
-	case "desktop":
-		flag := str("flag")
-		if flag == "" {
-			return "missing flag", true
-		}
-		argv := []string{flag}
-		if raw, ok := args["args"].([]any); ok {
-			for _, item := range raw {
-				if s, ok := item.(string); ok {
-					argv = append(argv, s)
-				}
-			}
-		}
-		out, code := runObserve(argv)
-		return out, code != 0
-	case "shell":
-		cmdStr := str("cmd")
-		if cmdStr == "" {
-			return "missing cmd", true
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		var c *exec.Cmd
-		if runtime.GOOS == "windows" {
-			c = exec.CommandContext(ctx, "powershell", "-NoProfile", "-Command", cmdStr)
-		} else {
-			c = exec.CommandContext(ctx, "bash", "-c", cmdStr)
-		}
-		b, err := c.CombinedOutput()
-		out := strings.TrimSpace(string(b))
-		if len(out) > 2400 {
-			out = out[:2400] + "..."
-		}
-		return out, err != nil
-	default:
-		return "unknown tool: " + name, true
+	if name == "desktop" {
+		return tools.RunObserveTool(args, runBrowse, runObserve)
 	}
+	return "unknown tool: " + name, true
 }
