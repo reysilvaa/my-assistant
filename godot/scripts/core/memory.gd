@@ -31,7 +31,7 @@ func load_disk() -> void:
 		return
 	facts.clear()
 	for x in parsed.get("facts", []):
-		facts.append(str(x))
+		add_fact(str(x))
 	lessons.clear()
 	for l in parsed.get("lessons", []):
 		lessons.append(str(l))
@@ -47,6 +47,7 @@ func load_disk() -> void:
 	user_mood = str(parsed.get("user_mood", ""))
 	bot_mood = str(parsed.get("bot_mood", "happy"))
 	affection = clampi(int(parsed.get("affection", 60)), 0, 100)
+	_dirty = false
 
 func save_disk() -> void:
 	var path := _store_path()

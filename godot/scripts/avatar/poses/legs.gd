@@ -77,22 +77,17 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			lg = [-0.14 - jp * 0.18, -0.14 - jp * 0.18, 0.26 + jp * 0.42, 0.26 + jp * 0.42, 0.24 * lag, 0.24 * lag, 0.07, -0.07, 0.08, -0.08]
 		"step":
 			var ph := sin(tt * 6.8)
-			var ph_lag := sin(tt * 6.8 - 0.45)
 			var sp := maxf(0.0, ph) * k
 			var sp2 := maxf(0.0, -ph) * k
-			var sp_lag := maxf(0.0, ph_lag) * k
-			var sp2_lag := maxf(0.0, -ph_lag) * k
-			l_lift = clampf(sp * 1.4, 0.0, 1.0)
-			r_lift = clampf(sp2 * 1.4, 0.0, 1.0)
-			var stance_bend := 0.20 + beat_dip * 0.55
+			var stance_bend := 0.16 + beat_dip * 0.45
 			lg = [
-				-0.44 * sp - 0.08 * (1.0 - l_lift),
-				-0.44 * sp2 - 0.08 * (1.0 - r_lift),
-				0.68 * sp + stance_bend,
-				0.68 * sp2 + stance_bend,
-				0.28 * sp_lag,
-				0.28 * sp2_lag,
-				0.07 + 0.14 * sp, -0.07 - 0.14 * sp2, 0.10, -0.10,
+				-0.22 * sp - 0.06,
+				-0.22 * sp2 - 0.06,
+				0.38 * sp + stance_bend,
+				0.38 * sp2 + stance_bend,
+				0.0,
+				0.0,
+				0.06 + 0.08 * sp, -0.06 - 0.08 * sp2, 0.08, -0.08,
 			]
 		"walk":
 			var w := sin(tt * 8.5) * k
@@ -123,6 +118,9 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	# Gravity-aligned hip-to-leg isolation: legs stay grounded under gravity instead of swinging like a pendulum with Hips
 	var lg_w := 0.0 if airborne else (1.0 - l_lift)
 	var rg_w := 0.0 if airborne else (1.0 - r_lift)
+	st["l_ground"] = lg_w
+	st["r_ground"] = rg_w
+	st["ik_lock"] = not airborne and not (leg_mode in ["walk", "cross", "curtsy", "lunge", "tiptoe"])
 	if not airborne:
 		var iso_l := 1.0
 		var iso_r := 1.0

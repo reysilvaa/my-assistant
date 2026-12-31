@@ -39,8 +39,11 @@ static func _post_json(path: String, payload: Dictionary, timeout_s := "20") -> 
 	var ok := code == 0 and http_code >= 200 and http_code < 300
 	return {"ok": ok, "code": http_code if http_code > 0 else code, "output": raw.strip_edges().left(2400)}
 
-static func memory_search(query: String) -> Array:
-	var parsed = _get_json("/memory/search?q=" + query.strip_edges().uri_encode())
+static func memory_search(query: String, limit := 8, kind := "") -> Array:
+	var url := "/memory/search?q=%s&limit=%d" % [query.strip_edges().uri_encode(), limit]
+	if kind != "":
+		url += "&kind=" + kind.uri_encode()
+	var parsed = _get_json(url)
 	return parsed["hits"] if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("hits")) == TYPE_ARRAY else []
 
 static func memory_save_async(kind: String, text: String, tags := "") -> void:

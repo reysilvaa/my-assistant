@@ -253,9 +253,13 @@ func on_llm_reply(res: Dictionary) -> void:
 				outfits.switch_outfit(o_tok)
 			if idx_pose != -1:
 				var p_tok := cmd.substr(idx_pose + 5).split(" ")[0].strip_edges().trim_suffix(".").trim_suffix(",").trim_suffix("\"").trim_suffix("'")
-				avatar.trigger_pose(p_tok, 4.5, true)
-				if p_tok.contains("body=dance") or p_tok.contains("body=bounce") or p_tok.contains(">"):
-					SysdAPI.memory_save_async("dance", p_tok, "dance_" + avatar.music_vibe)
+				var lt := p_tok.find("<")
+				if lt != -1:
+					p_tok = p_tok.substr(0, lt).strip_edges()
+				if p_tok != "":
+					avatar.trigger_pose(p_tok, 4.5, true)
+					if p_tok.contains("body=dance") or p_tok.contains("body=bounce") or p_tok.contains(">"):
+						SysdAPI.memory_save_async("dance", p_tok, "dance_" + avatar.music_vibe)
 		elif Executor.is_dangerous(cmd):
 			display += " [Ditolak: perintah berbahaya]"
 		elif cmd.ends_with("&"):

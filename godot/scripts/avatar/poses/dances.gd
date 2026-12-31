@@ -276,7 +276,7 @@ static func idle_pool() -> Array[String]:
 
 static func pool_for(vibe: String) -> Array[String]:
 	var out: Array[String] = _load_custom_dances(vibe)
-	for hit in SysdAPI.memory_search("dance_" + vibe):
+	for hit in SysdAPI.memory_search("dance_" + vibe, 50, "dance"):
 		if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) == "dance":
 			var dsl := str(hit.get("text", "")).strip_edges()
 			if dsl != "" and not out.has(dsl):
