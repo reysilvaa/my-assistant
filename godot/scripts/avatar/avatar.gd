@@ -64,6 +64,11 @@ func pop_sfx() -> String:
 	return s
 
 func _pick_action(talking: bool) -> void:
+	if action_name.contains("body=dance") or action_name.contains("body=bounce"):
+		if action_t >= action_dur * 0.9:
+			DancePoses.record_dwell(action_name, 1)
+		elif action_t < 3.0 and action_t > 0.2:
+			DancePoses.record_dwell(action_name, -1)
 	action_t = 0.0
 	pose_locked = false
 	_sfx_stage = 0

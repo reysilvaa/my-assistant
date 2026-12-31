@@ -242,12 +242,32 @@ static func idle_pool() -> Array[String]:
 			out.append_array(SLEEPY_CARE)
 	return out
 
+static func record_dwell(dsl: String, delta_score: int) -> void:
+	if dsl == "" or dsl == "idle":
+		return
+	var path := "user://dance_scores.json"
+	var scores := {}
+	if FileAccess.file_exists(path):
+		var p = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(p) == TYPE_DICTIONARY:
+			scores = p
+	scores[dsl] = clampi(int(scores.get(dsl, 0)) + delta_score, -5, 10)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(scores))
+		f.close()
+
 static func pool_for(vibe: String) -> Array[String]:
 	var out: Array[String] = _load_custom_dances(vibe)
+	var scores := {}
+	if FileAccess.file_exists("user://dance_scores.json"):
+		var p = JSON.parse_string(FileAccess.get_file_as_string("user://dance_scores.json"))
+		if typeof(p) == TYPE_DICTIONARY:
+			scores = p
 	for hit in SysdAPI.memory_search("dance_" + vibe, 50, "dance"):
 		if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) == "dance":
 			var dsl := str(hit.get("text", "")).strip_edges()
-			if dsl != "" and not out.has(dsl):
+			if dsl != "" and int(scores.get(dsl, 0)) > -3 and not out.has(dsl):
 				out.append(dsl)
 	if out.size() < 8:
 		var rng := RandomNumberGenerator.new()

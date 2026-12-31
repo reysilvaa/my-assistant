@@ -255,8 +255,9 @@ func on_llm_reply(res: Dictionary) -> void:
 			if idx_pose != -1:
 				var p_tok := CmdRunner.sanitize_pose_token(cmd.substr(idx_pose + 5))
 				if p_tok != "":
-					avatar.trigger_pose(p_tok, 4.5, true)
-					if p_tok.contains("body=dance") or p_tok.contains("body=bounce") or p_tok.contains(">"):
+					var is_dance := p_tok.contains("body=dance") or p_tok.contains("body=bounce") or p_tok.contains("body=sway")
+					avatar.trigger_pose(p_tok, 4.5 if is_dance else 3.2, is_dance)
+					if is_dance:
 						SysdAPI.memory_save_async("dance", p_tok, "dance_" + avatar.music_vibe)
 		elif Executor.is_dangerous(cmd):
 			display += " [Ditolak: perintah berbahaya]"

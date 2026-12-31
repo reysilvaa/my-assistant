@@ -32,16 +32,43 @@ func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Bu
 	_style()
 
 func _style() -> void:
-	UITheme.style_card(bubble_panel, 14, 10)
-	bubble_label.add_theme_color_override("font_color", UITheme.INK)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.05, 0.05, 0.08, 0.42)
+	bg.set_corner_radius_all(12)
+	bg.content_margin_left = 14
+	bg.content_margin_right = 14
+	bg.content_margin_top = 8
+	bg.content_margin_bottom = 10
+	bubble_panel.add_theme_stylebox_override("panel", bg)
+	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bubble_label.add_theme_color_override("font_color", Color(1.0, 0.98, 0.94, 1.0))
+	bubble_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
+	bubble_label.add_theme_constant_override("outline_size", 4)
+	bubble_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.65))
+	bubble_label.add_theme_constant_override("shadow_offset_x", 0)
+	bubble_label.add_theme_constant_override("shadow_offset_y", 2)
 	UITheme.style_input(input_box, 0)
 	UITheme.style_btn(mic_btn, true, 0)
-	if _tail == null:
-		_tail = Polygon2D.new()
-		_tail.color = UITheme.BG
+	var parent_box := bubble_label.get_parent()
+	if parent_box and parent_box.get_node_or_null("SpeakerName") == null:
+		var name_lbl := Label.new()
+		name_lbl.name = "SpeakerName"
+		name_lbl.text = "Chelsea"
+		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_lbl.add_theme_color_override("font_color", Color(0.96, 0.73, 0.26, 1.0))
+		name_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+		name_lbl.add_theme_constant_override("outline_size", 4)
+		name_lbl.add_theme_font_size_override("font_size", 14)
+		parent_box.add_child(name_lbl)
+		parent_box.move_child(name_lbl, 0)
+		var sep := ColorRect.new()
+		sep.name = "SpeakerLine"
+		sep.color = Color(0.96, 0.73, 0.26, 0.65)
+		sep.custom_minimum_size = Vector2(0, 1)
+		parent_box.add_child(sep)
+		parent_box.move_child(sep, 1)
+	if _tail != null:
 		_tail.visible = false
-		_tail.polygon = PackedVector2Array([Vector2(-9, 0), Vector2(9, 0), Vector2(0, 11)])
-		bubble_panel.get_parent().add_child(_tail)
 
 func show(msg: String, duration := 8.0) -> void:
 	_clear_confirm()

@@ -195,6 +195,35 @@ func set_summary(text: String) -> void:
 			daily_memories = daily_memories.slice(daily_memories.size() - 30)
 		_mark_dirty()
 
+func consolidate() -> void:
+	var kept_facts: Array[String] = []
+	for f in facts:
+		var low := f.to_lower()
+		var dup := false
+		for i in kept_facts.size():
+			var cur := kept_facts[i].to_lower()
+			if cur == low or (not cur.contains("=") and _jaccard(cur, low) >= 0.45):
+				kept_facts[i] = f
+				dup = true
+				break
+		if not dup:
+			kept_facts.append(f)
+	var kept_lessons: Array[String] = []
+	for l in lessons:
+		var ll := l.to_lower()
+		var dup_l := false
+		for i in kept_lessons.size():
+			if _jaccard(kept_lessons[i].to_lower(), ll) >= 0.55:
+				kept_lessons[i] = l
+				dup_l = true
+				break
+		if not dup_l:
+			kept_lessons.append(l)
+	if kept_facts.size() != facts.size() or kept_lessons.size() != lessons.size():
+		facts = kept_facts
+		lessons = kept_lessons
+		_mark_dirty()
+
 func facts_prompt() -> String:
 	var out := ""
 	if summary != "":

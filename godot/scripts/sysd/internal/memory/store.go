@@ -11,11 +11,12 @@ import (
 )
 
 type Entry struct {
-	Kind      string `json:"kind"` // fact | lesson | tool_log
-	Text      string `json:"text"`
-	Tags      string `json:"tags,omitempty"`
-	Hits      int    `json:"hits,omitempty"`
-	Timestamp int64  `json:"ts"`
+	Kind      string    `json:"kind"` // fact | lesson | tool_log | dance
+	Text      string    `json:"text"`
+	Tags      string    `json:"tags,omitempty"`
+	Hits      int       `json:"hits,omitempty"`
+	Vec       []float32 `json:"vec,omitempty"`
+	Timestamp int64     `json:"ts"`
 }
 
 // ponytail: append-only JSONL + token-overlap search (zero deps, Go 1.24 safe); swap for SQLite+FTS5 if >50k entries.
@@ -54,6 +55,9 @@ func (s *Store) Save(kind, text, tags string) error {
 		kind = "fact"
 	}
 	e := Entry{Kind: kind, Text: text, Tags: tags, Hits: 1, Timestamp: time.Now().Unix()}
+	if kind != "dance" {
+		e.Vec = EmbedText(text)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	low := strings.ToLower(text)
@@ -93,6 +97,10 @@ func (s *Store) Search(query string, limit int, kind ...string) []Entry {
 	}
 	q := strings.ToLower(strings.TrimSpace(query))
 	toks := strings.Fields(q)
+	var qVec []float32
+	if len(toks) > 0 && wantKind != "dance" {
+		qVec = EmbedText(q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	type scored struct {
@@ -115,8 +123,16 @@ func (s *Store) Search(query string, limit int, kind ...string) []Entry {
 				sc++
 			}
 		}
-		if sc > 0 {
-			out = append(out, scored{i, sc*10 + r.Hits})
+		if sc > 0 || (len(qVec) > 0 && len(r.Vec) == len(qVec)) {
+			sim := 0
+			if len(qVec) > 0 && len(r.Vec) == len(qVec) {
+				if c := cosine(qVec, r.Vec); c > 0.25 {
+					sim = int(c * 30.0)
+				}
+			}
+			if sc > 0 || sim > 0 {
+				out = append(out, scored{i, sc*10 + sim + r.Hits})
+			}
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
