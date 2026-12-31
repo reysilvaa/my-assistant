@@ -27,18 +27,27 @@ static func sanitize_pose_token(raw: String) -> String:
 		tok = tok.substr(0, lt).strip_edges()
 	var stages := PackedStringArray()
 	for stg in tok.split(">", false):
+		var parts := stg.split(",", false)
+		var allow_xz := stg.contains("body=peek") or stg.contains("body=close") or stg.contains("body=selfie")
 		var kv := PackedStringArray()
-		for part in stg.split(",", false):
+		var has_yaw := false
+		var has_legs := false
+		for part in parts:
 			var p := part.strip_edges()
-			if not p.contains("="):
+			var pl := p.to_lower()
+			if not p.contains("=") or pl == "body=walk" or pl == "legs=walk":
 				continue
-			if p.begins_with("speed="):
-				var sv := clampf(float(p.substr(6)), 0.85, 1.20)
-				p = "speed=%.2f" % sv
-			elif p.begins_with("amp="):
-				var av := clampf(float(p.substr(4)), 0.80, 1.20)
-				p = "amp=%.2f" % av
+			if not allow_xz and (pl.begins_with("x=") or pl.begins_with("z=")):
+				continue
+			has_yaw = has_yaw or pl.begins_with("yaw=")
+			has_legs = has_legs or pl.begins_with("legs=")
+			if pl.begins_with("speed="):
+				p = "speed=%.2f" % clampf(float(p.substr(6)), 0.85, 1.20)
+			elif pl.begins_with("amp="):
+				p = "amp=%.2f" % clampf(float(p.substr(4)), 0.80, 1.20)
 			kv.append(p)
+		if has_yaw and not has_legs:
+			kv.append("legs=step")
 		if not kv.is_empty():
 			stages.append(",".join(kv))
 	return ">".join(stages)

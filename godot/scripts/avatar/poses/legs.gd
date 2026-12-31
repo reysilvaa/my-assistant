@@ -93,10 +93,12 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			]
 		"walk":
 			var w := sin(tt * 8.5) * k
-			var w_lag := sin(tt * 8.5 - 0.55) * k
-			l_lift = clampf(maxf(0.0, w) * 1.8, 0.0, 1.0)
-			r_lift = clampf(maxf(0.0, -w) * 1.8, 0.0, 1.0)
-			lg = [-w * 0.34 - 0.06, w * 0.34 - 0.06, maxf(0.0, w) * 0.54 + 0.10, maxf(0.0, -w) * 0.54 + 0.10, -w_lag * 0.20, w_lag * 0.20, 0.04, -0.04, 0.05, -0.05]
+			var wc := cos(tt * 8.5) * k
+			var lk := maxf(0.0, wc) * 0.75 + maxf(0.0, w) * 0.18 + 0.08
+			var rk := maxf(0.0, -wc) * 0.75 + maxf(0.0, -w) * 0.18 + 0.08
+			l_lift = clampf(maxf(0.0, wc) * 1.6, 0.0, 1.0)
+			r_lift = clampf(maxf(0.0, -wc) * 1.6, 0.0, 1.0)
+			lg = [-w * 0.36 - 0.06, w * 0.36 - 0.06, lk, rk, -lk * 0.35, -rk * 0.35, 0.04, -0.04, 0.05, -0.05]
 
 	if bool(st.get("spin_active", false)) and not airborne:
 		var env := sin(PI * float(st["spin_p"])) * k

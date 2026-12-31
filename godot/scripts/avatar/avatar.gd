@@ -328,7 +328,7 @@ func _update_root_transform(delta: float, talking: bool, update_y := true) -> vo
 	var target_z := float(_pose_st["rz"]) * model_height
 	var target_yaw := sin(t * 0.45) * (0.025 if talking else 0.012) + float(_pose_st["ryaw"])
 	if action_name.contains("body=walk"):
-		target_yaw = 0.45 if walk_dir > 0.0 else -0.45
+		target_yaw = 1.35 if walk_dir > 0.0 else -1.35
 	if swap_state == "leaving":
 		swap_t += delta
 		target_x = base_x + model_height * 1.3

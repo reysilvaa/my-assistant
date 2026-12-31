@@ -39,7 +39,6 @@ var router := ChatRouter.new()
 
 const EDGE_HIDE_DELAY := 18.0
 const EDGE_PEEK_PX := 0
-const EDGE_WALK_IN_SPD := 240.0
 const EDGE_WALK_OUT_SPD := 220.0
 const HOVER_BOTTOM_PX := 68.0
 const HOVER_RIGHT_W := 52.0
@@ -72,6 +71,8 @@ func _ready() -> void:
 	_home_x = _wp0.x
 	_slide_x = float(_us0.position.x + _us0.size.x - EDGE_PEEK_PX)
 	_peeking = true
+	avatar.action_name = "body=walk,legs=walk,arms=down"
+	avatar.walk_dir = -1.0
 	_edge_idle = EDGE_HIDE_DELAY
 	DisplayServer.window_set_position(Vector2i(int(_slide_x), _wp0.y))
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size)
@@ -279,7 +280,7 @@ func _process(delta: float) -> void:
 		if avatar.root and not avatar.root.visible:
 			avatar.root.visible = true
 		if _peeking and not win_ctrl.dragging:
-			var walk_px := get_viewport().get_visible_rect().size.y * 0.22 * (8.5 / PI)
+			var walk_px := get_viewport().get_visible_rect().size.y * 0.18 * (8.5 / PI) * (0.55 + 0.45 * absf(cos(avatar._anim_t * 8.5)))
 			_slide_x = move_toward(_slide_x, float(_home_x), walk_px * delta)
 			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
 			if absf(_slide_x - float(_home_x)) < 2.0:
