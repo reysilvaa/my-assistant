@@ -382,7 +382,7 @@ func _send() -> void:
 		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
 			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
 		var body_json := JSON.stringify(req_dict)
-		var stream_res := _http_request(HTTPClient.METHOD_POST, req_url, key, body_json, my_seq, 18000)
+		var stream_res := _http_request(HTTPClient.METHOD_POST, req_url, key, body_json, my_seq, 35000)
 		call_deferred("_on_stream_done", str(stream_res["body"]) + "\n__HTTP:" + str(stream_res["code"]), my_seq)
 	)
 
