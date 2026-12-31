@@ -87,6 +87,14 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	if kv.has("x"): st["rx"] = clampf(float(kv["x"]), -0.30, 0.30)
 	if kv.has("y"): st["ry"] = clampf(float(kv["y"]), -0.18, 0.15)
 	if kv.has("z"): st["rz"] = clampf(float(kv["z"]), 0.0, 0.75)
+	if kv.has("yaw"):
+		var yv: String = str(kv["yaw"])
+		match yv:
+			"left", "side_l": st["ryaw"] = 1.57 * ramp
+			"right", "side_r": st["ryaw"] = -1.57 * ramp
+			"back": st["ryaw"] = 3.14 * ramp
+			"spin": st["ryaw"] = fmod(tt * 2.4, TAU)
+			_: st["ryaw"] = clampf(float(yv), -PI, PI) * ramp
 
 static func _sh(raw: String) -> float:
 	return float(SH_MAP[raw]) if SH_MAP.has(raw) else clampf(float(raw), -0.15, 0.35)

@@ -90,7 +90,7 @@ func apply(
 	var want_ik := not walking and bool(st.get("ik_lock", true)) and bone_ids.has("LeftUpperLeg") and bone_ids.has("LeftLowerLeg") and bone_ids.has("RightUpperLeg") and bone_ids.has("RightLowerLeg")
 	_ik_blend = lerpf(_ik_blend, 1.0 if want_ik else 0.0, minf(1.0, delta * 10.0))
 	var desired_y := base_y + fk_drop
-	var anchor_xf := Transform3D(Basis.IDENTITY, Vector3(root.position.x, base_y, root.position.z)) * _skel_in_root
+	var anchor_xf := Transform3D(Basis(Vector3.UP, root.rotation.y), Vector3(root.position.x, base_y, root.position.z)) * _skel_in_root
 	var w_lf := anchor_xf * _rest_lf_pos
 	var w_rf := anchor_xf * _rest_rf_pos
 	var lg_w := float(st.get("l_ground", 1.0))

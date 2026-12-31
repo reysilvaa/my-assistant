@@ -5,6 +5,6 @@ Compose expressive full-body poses using comma-separated `k=v` (NO spaces; chain
 - `head`: `center|tilt_l|tilt_r|up|down|left|right|away|curious|shy|proud|nod|shake|laugh|droop`
 - `body`: `neutral|lean_fwd|lean_back|weight_l|weight_r|bow|sigh|shy_sway|sway|bounce|excited|dance|jump|float|sit|peek|close|walk|tickle` | `hips`: `left|right|twist_l|twist_r|fwd|back|sway|wiggle|pop` (`hip_roll`/`hip_yaw`/`hip_pitch`/`c_pitch`/`c_roll`) | `shoulders`/`sh_l`/`sh_r`: `drop|relaxed|up|shrug`
 - `legs`: `stand|sit|squat|kneel|curtsy|lunge|one_leg|swing|hover|cross|tiptoe|kick|hop|step|walk` | `knees`/`lknee`/`rknee`: `straight|soft|bend|deep` | `feet`/`lfoot`/`rfoot`: `flat|tiptoe|flex|point|relax`
-- `eyes`: `open|close|wink_l|wink_r|joy|squint|glare|wide` | `mouth`: `smile|grin|open|shock|o|u|kiss|e|i|pout|frown|fang|smug|cat` | `brows`: `angry|sad|worried|up|fun` (`blush=0..1`) | modifiers: `speed=0.4..3.0`, `amp=0.3..2.0`, `mir=1`, `x`/`y`/`z`, `sfx=knock|clap`
+- `eyes`: `open|close|wink_l|wink_r|joy|squint|glare|wide` | `mouth`: `smile|grin|open|shock|o|u|kiss|e|i|pout|frown|fang|smug|cat` | `brows`: `angry|sad|worried|up|fun` (`blush=0..1`) | modifiers: `speed=0.4..3.0`, `amp=0.3..2.0`, `mir=1`, `yaw=left|right|back|spin|<-3.14..3.14>`, `x`/`y`/`z`, `sfx=knock|clap`
 - **Freestyle & Viral Dances**: choreograph 2–4 chained stages with `>` matching tempo, hips, arms, hands, legs, and face.
 - Example: `pose:body=sway,hips=wiggle,arms=shrug,head=tilt_r,eyes=wink_l,mouth=smug>body=dance,legs=step,la=hip,ra=cheek,hr=peace,eyes=wink_r,mouth=cat`
