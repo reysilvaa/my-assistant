@@ -17,7 +17,7 @@ const ARM_MAP := {
 	"chin":       [0.70, 0.56, 0.42, 1.58, 0.12, "soft_cup"],
 	"cheek":      [0.64, 0.48, 0.55, 1.42, 0.08, "soft_cup"],
 	"hand_mouth": [0.62, 0.66, 0.36, 1.62, 0.14, "soft_cup"],
-	"scratch":    [0.18, 0.18, 0.78, 1.72, 0.15, "soft_cup"],
+	"scratch":    [0.18, 0.22, 0.35, 1.78, 0.35, "claw"],
 	"cross":      [0.95, 0.74, -0.22, 1.50, 0.10, "fist"],
 	"wave":       [0.34, 0.34, 0.92, 1.12, -0.08, "open"],
 	"beckon":     [0.52, 0.64, 0.58, 0.92, -0.18, "open"],
@@ -125,8 +125,13 @@ static func _animate(a: Array, name: String, tt: float, side: float, k: float, a
 		"fist_up", "claw":
 			var b := absf(sin(tt * 5.0)) * k
 			a[0] -= b * 0.12; a[3] += b * 0.14
-		"point", "scratch":
+		"point":
 			a[3] += sin(tt * 3.8) * 0.07 * k
+		"scratch":
+			a[2] = -0.35 * side
+			a[6] = -0.45 * side
+			a[3] += sin(tt * 10.0) * 0.05 * k
+			a[4] += sin(tt * 14.0) * 0.16 * k
 		"stretch":
 			var s := (0.5 + 0.5 * sin(tt * 1.4 - 1.57)) * k
 			a[0] = lerpf(0.95, -0.58, s); a[2] = 0.85 * s; a[3] = lerpf(0.45, 0.20, s)

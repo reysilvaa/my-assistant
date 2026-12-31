@@ -97,6 +97,8 @@ static func parse_reply(text: String) -> Dictionary:
 		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
 	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):
 		run_cmd = ""
+	if run_cmd.begins_with("mcp:") and run_cmd.rfind("}") != -1:
+		run_cmd = run_cmd.substr(0, run_cmd.rfind("}") + 1)
 
 	var ch_res := _pop_tag(main_text, "CHOICES:")
 	var choices_raw: String = ch_res[0]; main_text = ch_res[1]

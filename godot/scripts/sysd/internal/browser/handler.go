@@ -136,7 +136,7 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 	var tab *Tab
 	if cmd == "play" || cmd == "pause" || cmd == "toggle" || cmd == "next" || cmd == "mute" || cmd == "fullscreen" {
 		for i := range tabs {
-			if strings.Contains(strings.ToLower(tabs[i].URL), "youtube.com") {
+			if strings.Contains(strings.ToLower(tabs[i].URL), "youtube.com/watch") {
 				tab = &tabs[i]
 				break
 			}
@@ -154,7 +154,7 @@ func RunBrowse(args []string, ensureWS func(), moveToWS func()) (string, int) {
 	switch cmd {
 	case "play", "pause", "toggle":
 		act := cmd
-		st, _ := EvalJS(*tab, fmt.Sprintf(`(() => { const v = document.querySelector('video'); if (!v) return 'no-video'; if ('%s' === 'play') v.play(); else if ('%s' === 'pause') v.pause(); else v.paused ? v.play() : v.pause(); return v.paused ? 'paused' : 'playing'; })()`, act, act), true).(string)
+		st, _ := EvalJS(*tab, fmt.Sprintf(`(() => { const v = document.querySelector('video'); if (!v || (!v.src && !v.currentSrc)) return 'no-video'; if ('%s' === 'play') v.play(); else if ('%s' === 'pause') v.pause(); else v.paused ? v.play() : v.pause(); return v.paused ? 'paused' : 'playing'; })()`, act, act), true).(string)
 		if st == "" {
 			st = "ok"
 		}

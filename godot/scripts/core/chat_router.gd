@@ -68,6 +68,8 @@ func setup(deps: Dictionary) -> void:
 
 func ask(prompt: String) -> void:
 	var is_internal := prompt.begins_with("[TOOL_RESULT") or prompt.begins_with("[CMD_RETRY:") or prompt.begins_with("[SYSTEM:")
+	if not is_internal:
+		bubble_ui._clear_confirm()
 	if busy and not is_internal:
 		if _ask_queue.size() < MAX_ASK_QUEUE:
 			_ask_queue.append(prompt)
@@ -214,7 +216,7 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	_last_obs_app = cur_app
 	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
 	var tg_hint := "/telegram" if has_tg else ""
-	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). Use MCP tools via | CMD: mcp:<name>:<json> (media, browser, screen, apps, notify, volume, notes, files%s, pose:). NEVER re-run a song that is already playing, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
+	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). Use MCP tools via | CMD: mcp:<name>:<json> (browser, screen, apps, notify, volume, notes, files%s, pose:). NEVER play/change/skip music unless user explicitly asks, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
 	if want_vision:
 		_tool_goal = ""
 		_tool_steps = 0

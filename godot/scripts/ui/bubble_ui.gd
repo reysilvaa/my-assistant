@@ -355,10 +355,6 @@ func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelCon
 	bubble_panel.offset_right = -4.0 if tiny else -12.0
 	bubble_panel.offset_bottom = -38.0 if tiny else -58.0
 	bubble_panel.offset_top = bubble_panel.offset_bottom - 28.0
-	if settings_panel:
-		settings_panel.offset_left = 4.0 if tiny else 12.0
-		settings_panel.offset_top = 4.0 if tiny else 8.0
-		settings_panel.offset_right = -28.0 if tiny else -44.0
 
 	var bsz := 20.0 if tiny else 26.0
 	var bpad := 4.0 if tiny else 10.0

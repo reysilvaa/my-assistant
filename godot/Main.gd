@@ -167,13 +167,14 @@ func _toggle_record() -> bool:
 	return true
 
 func _toggle_settings() -> void:
-	settings_ui.panel.visible = not settings_ui.panel.visible
-	if settings_ui.panel.visible:
+	settings_ui.win.visible = not settings_ui.win.visible
+	if settings_ui.win.visible:
+		settings_ui.win.position = DisplayServer.window_get_position() + Vector2i(DisplayServer.window_get_size().x + 8, 0)
 		bubble_ui.hide("settings")
-	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, settings_ui.panel.visible or bubble_ui.is_confirming())
+	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, bubble_ui.is_confirming())
 
 func _process(delta: float) -> void:
-	var panel_open: bool = settings_ui.panel and settings_ui.panel.visible
+	var panel_open: bool = settings_ui.win and settings_ui.win.visible
 	var interactive: bool = panel_open or bubble_ui.is_confirming()
 	if interactive != _last_interactive:
 		_last_interactive = interactive
@@ -332,9 +333,8 @@ func _start_music_dance() -> void:
 	AppLogger.write("POSE", "dance started")
 
 func _input(event: InputEvent) -> void:
-	if settings_ui.panel and settings_ui.panel.visible:
-		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-			_toggle_settings()
+	if settings_ui.win and settings_ui.win.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_toggle_settings()
 		return
 	if settings_ui.button and event is InputEventMouseButton and settings_ui.button.get_global_rect().has_point(event.position):
 		return

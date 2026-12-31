@@ -4,6 +4,7 @@ const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const EnvStore := preload("res://scripts/core/env_store.gd")
 const SettingsMcpTab := preload("res://scripts/ui/settings_mcp_tab.gd")
 
+var win: Window
 var panel: PanelContainer
 var button: Button
 var outfit_opt: OptionButton
@@ -27,7 +28,7 @@ func build(
 ) -> void:
 	var vp := root_ui.get_viewport()
 	if vp:
-		vp.gui_embed_subwindows = true
+		vp.gui_embed_subwindows = false
 
 	button = Button.new()
 	button.text = "⚙"
@@ -39,15 +40,21 @@ func build(
 	button.pressed.connect(on_toggle)
 	root_ui.add_child(button)
 
+	win = Window.new()
+	win.title = "Pengaturan"
+	win.visible = false
+	win.borderless = true
+	win.transparent = true
+	win.transparent_bg = true
+	win.always_on_top = true
+	win.size = Vector2i(320, 520)
+	win.close_requested.connect(on_toggle)
+	root_ui.add_child(win)
+
 	panel = PanelContainer.new()
-	panel.visible = false
-	panel.anchor_left = 0.0
-	panel.anchor_right = 1.0
-	panel.offset_left = 12.0
-	panel.offset_top = 8.0
-	panel.offset_right = -44.0
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	UITheme.style_card(panel, 14, 12)
-	root_ui.add_child(panel)
+	win.add_child(panel)
 
 	var root_box := VBoxContainer.new()
 	root_box.add_theme_constant_override("separation", 8)
