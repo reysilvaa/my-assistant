@@ -20,17 +20,17 @@ func build(parent: VBoxContainer) -> void:
 	mcp_btns.add_theme_constant_override("separation", 6)
 	parent.add_child(mcp_btns)
 
-	var paste_btn := _btn("+ Paste JSON", true)
+	var paste_btn := UITheme.btn("+ Paste JSON", true)
 	paste_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	paste_btn.tooltip_text = "Paste konfigurasi mcpServers JSON dari clipboard"
 	paste_btn.pressed.connect(_on_mcp_paste)
 	mcp_btns.add_child(paste_btn)
 
-	var test_btn := _btn("Cek")
+	var test_btn := UITheme.btn("Cek")
 	test_btn.pressed.connect(_on_mcp_test)
 	mcp_btns.add_child(test_btn)
 
-	var open_btn := _btn("JSON")
+	var open_btn := UITheme.btn("JSON")
 	open_btn.tooltip_text = "Buka mcp.json di editor"
 	open_btn.pressed.connect(func():
 		if not FileAccess.file_exists(_mcp_path()):
@@ -95,13 +95,6 @@ func refresh() -> void:
 			for sname in custom_keys:
 				var sc: Dictionary = servers[sname] if typeof(servers[sname]) == TYPE_DICTIONARY else {}
 				_add_row(sname, sc, true)
-
-func _btn(text: String, primary := false) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 12)
-	UITheme.style_btn(b, primary, 32)
-	return b
 
 static func _default_mcp_dict() -> Dictionary:
 	var is_win := OS.get_name() == "Windows"

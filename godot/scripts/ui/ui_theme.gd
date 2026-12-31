@@ -136,3 +136,19 @@ static func pop_in(ctrl: Control) -> void:
 	var tw := _fresh_tween(ctrl).set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.18)
 	tw.tween_property(ctrl, "modulate:a", 1.0, 0.16)
+
+static func btn(text: String, primary := false, cb := Callable(), height := 32, font_size := 12) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", font_size)
+	style_btn(b, primary, height)
+	if cb.is_valid():
+		b.pressed.connect(cb)
+	return b
+
+static func label(text: String, font_size := 12, color := INK) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_font_size_override("font_size", font_size)
+	return l

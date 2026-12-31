@@ -114,30 +114,15 @@ func ask_confirm(msg: String, on_decide: Callable) -> void:
 	bubble_timer = 60.0
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var allow_btn := Button.new()
-	allow_btn.text = "Allow"
+	var allow_btn := UITheme.btn("Allow", true, func(): _resolve_confirm(true), 30)
 	allow_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	allow_btn.custom_minimum_size = Vector2(0, 30)
-	UITheme.style_btn(allow_btn, true, 30)
-	allow_btn.pressed.connect(func(): _resolve_confirm(true))
 	row.add_child(allow_btn)
-	var deny_btn := Button.new()
-	deny_btn.text = "Deny"
+	var deny_btn := UITheme.btn("Deny", false, func(): _resolve_confirm(false), 30)
 	deny_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deny_btn.custom_minimum_size = Vector2(0, 30)
-	UITheme.style_btn(deny_btn, false, 30)
-	deny_btn.pressed.connect(func(): _resolve_confirm(false))
 	row.add_child(deny_btn)
 	_confirm_row = row
-	bubble_panel.get_parent().add_child(row)
-	row.anchor_left = bubble_panel.anchor_left
-	row.anchor_right = bubble_panel.anchor_right
-	row.offset_left = bubble_panel.offset_left
-	row.offset_right = bubble_panel.offset_right
-	row.z_index = bubble_panel.z_index + 1
+	bubble_panel.get_node("SpeakerVBox").add_child(row)
 	UITheme.pop_in(bubble_panel)
-	_update_confirm_pos()
-	call_deferred("_update_confirm_pos")
 
 func is_confirming() -> bool:
 	return _confirm_row != null and is_instance_valid(_confirm_row)
@@ -153,27 +138,16 @@ func show_choices(choices: Array[String], on_pick: Callable) -> void:
 		var lbl_txt := str(c).strip_edges()
 		if lbl_txt == "":
 			continue
-		var btn := Button.new()
-		btn.text = "• " + lbl_txt
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(0, 30)
-		UITheme.style_btn(btn, false, 30)
-		btn.pressed.connect(func():
+		var btn := UITheme.btn("• " + lbl_txt, false, func():
 			_clear_confirm()
 			if on_pick.is_valid():
 				on_pick.call(lbl_txt)
-		)
+		, 30)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		col.add_child(btn)
 	_confirm_row = col
 	bubble_panel.get_node("SpeakerVBox").add_child(col)
 	bubble_timer = maxf(bubble_timer, 120.0)
-
-func _update_confirm_pos() -> void:
-	if not is_confirming() or not (_confirm_row is HBoxContainer):
-		return
-	var top := bubble_panel.position.y + bubble_panel.size.y + 6.0
-	_confirm_row.offset_top = top
-	_confirm_row.offset_bottom = top + 32.0
 
 func _resolve_confirm(allowed: bool) -> void:
 	var cb := _confirm_cb
@@ -310,7 +284,6 @@ func tick(delta: float, can_hide: bool) -> void:
 			var anim_dots := ". ".repeat(_dots_phase + 1).strip_edges() if _dots_only else ".".repeat(_dots_phase + 1)
 			bubble_label.text = anim_dots if _dots_only else (_dots_base + anim_dots)
 	_update_tail()
-	_update_confirm_pos()
 
 	if bubble_panel.visible and can_hide:
 		bubble_timer -= delta

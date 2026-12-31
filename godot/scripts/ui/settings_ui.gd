@@ -292,21 +292,13 @@ func _seg_btn(text: String) -> Button:
 	return b
 
 func _field_label(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_color_override("font_color", UITheme.INK)
-	l.add_theme_font_size_override("font_size", 12)
-	return l
+	return UITheme.label(text)
 
 func _style_input(ctrl: Control) -> void:
 	UITheme.style_input(ctrl, 32)
 
 func _btn(text: String, primary := false) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 12)
-	UITheme.style_btn(b, primary, 32)
-	return b
+	return UITheme.btn(text, primary)
 
 func _box(bg: Color, border: Color, radius: int, pad: int, bw: int) -> StyleBoxFlat:
 	return UITheme.box(bg, border, radius, pad, bw)
