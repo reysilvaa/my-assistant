@@ -23,7 +23,7 @@ const LM := {
 	"belly": ["Hips", Vector3(0.0, 0.35, 0.55), "rub"],
 }
 const ARM_BONES := ["LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand"]
-const SKIN_GAP := 0.004
+const SKIN_GAP := 0.055
 
 var _fk := {}
 var _snap := {}
@@ -139,7 +139,8 @@ func _get_snap(lm: String, skeleton: Skeleton3D, bone_ids: Dictionary) -> Dictio
 	if bone_ids.has(def[0]) and not _chunks.is_empty():
 		var ai: int = bone_ids[def[0]]
 		var rest := skeleton.get_bone_global_rest(ai)
-		var p: Vector3 = rest.origin + (def[1] as Vector3) * _hu
+		var off_v: Vector3 = def[1]
+		var p: Vector3 = rest.origin + (off_v.normalized() * (_hu * 2.2) if off_v.length_squared() > 0.01 else off_v * _hu)
 		var best := INF
 		var bc := 0
 		var bi := 0
@@ -153,8 +154,11 @@ func _get_snap(lm: String, skeleton: Skeleton3D, bone_ids: Dictionary) -> Dictio
 					bi = i
 		var bp: Vector3 = (_chunks[bc]["p"] as PackedVector3Array)[bi]
 		var bn: Vector3 = (_chunks[bc]["n"] as PackedVector3Array)[bi]
+		var out_dir := (bp - rest.origin).normalized()
 		if bn.length_squared() < 0.5:
-			bn = (bp - rest.origin).normalized()
+			bn = out_dir
+		elif bn.dot(out_dir) < 0.0:
+			bn = -bn
 		res = {"anchor": ai, "off": bp + bn * SKIN_GAP - rest.origin, "n": bn}
 	_snap[lm] = res
 	return res
@@ -168,8 +172,14 @@ func _contact(skeleton: Skeleton3D, snap: Dictionary, extra: Vector3) -> Vector3
 func _motion(kind: String, lm: String, snap: Dictionary, tt: float) -> Vector3:
 	match kind:
 		"scratch":
-			var w := tt * 18.0
-			return Vector3(sin(w), sin(w * 0.5 + 1.0) * 0.5, cos(w) * 0.4) * (0.1 * _hu)
+			var n: Vector3 = snap["n"]
+			var t1 := n.cross(Vector3.UP)
+			if t1.length_squared() < 1e-4:
+				t1 = n.cross(Vector3.RIGHT)
+			t1 = t1.normalized()
+			var t2 := n.cross(t1)
+			var w := tt * 16.0
+			return (t1 * sin(w) + t2 * cos(w) * 0.5) * (0.07 * _hu)
 		"rub":
 			var n: Vector3 = snap["n"]
 			var t1 := n.cross(Vector3.UP)

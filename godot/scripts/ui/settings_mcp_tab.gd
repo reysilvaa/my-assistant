@@ -5,7 +5,7 @@ const EnvStore := preload("res://scripts/core/env_store.gd")
 const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 const _DEFAULT_MCPS := [
-	"media", "screen", "input", "telegram",
+	"screen", "input", "telegram",
 	"clipboard", "notify", "volume", "shell",
 	"browsermcp", "filesystem", "memory", "desktop-commander",
 ]
