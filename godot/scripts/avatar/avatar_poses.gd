@@ -19,7 +19,8 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	var stage_dur := clampf(action_dur / float(stages.size()), 0.35, 2.2)
 	var stage_idx := int(action_t / stage_dur) % stages.size()
 	var local_t := fmod(action_t, stage_dur)
-	var ramp := smoothstep(0.0, 0.35, local_t)
+	var fade_w := minf(0.35, stage_dur * 0.4)
+	var ramp := minf(smoothstep(0.0, fade_w, local_t), smoothstep(0.0, fade_w, stage_dur - local_t))
 
 	var kv := {}
 	for tok in stages[stage_idx].split(",", false):

@@ -121,7 +121,8 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	st["l_ground"] = lg_w
 	st["r_ground"] = rg_w
 	st["ik_lock"] = not airborne and not (leg_mode in ["walk", "cross", "curtsy", "lunge", "tiptoe"])
-	if not airborne:
+	var iso_active := not airborne or leg_mode == "hop"
+	if iso_active:
 		var iso_l := 1.0
 		var iso_r := 1.0
 		lg[0] = clampf(float(lg[0]) - hp * iso_l, -1.40, 0.70)
