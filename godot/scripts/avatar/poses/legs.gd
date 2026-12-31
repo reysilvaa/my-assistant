@@ -81,6 +81,8 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var ph := sin(tt * 6.8)
 			var sp := maxf(0.0, ph) * k
 			var sp2 := maxf(0.0, -ph) * k
+			l_lift = clampf(sp * 1.4, 0.0, 1.0)
+			r_lift = clampf(sp2 * 1.4, 0.0, 1.0)
 			var stance_bend := 0.16 + beat_dip * 0.45
 			lg = [
 				-0.22 * sp - 0.06,
@@ -138,7 +140,10 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	var rg_w := 0.0 if airborne else (1.0 - r_lift)
 	st["l_ground"] = lg_w
 	st["r_ground"] = rg_w
-	st["ik_lock"] = not airborne and not (leg_mode in ["walk", "cross", "curtsy", "lunge", "tiptoe"])
+	var has_foot := kv.has("feet") or kv.has("lfoot") or kv.has("rfoot")
+	st["ik_lock"] = not airborne and leg_mode != "walk"
+	st["ik_flat_sole"] = leg_mode != "tiptoe" and not has_foot
+	st["ik_use_fk_xz"] = leg_mode in ["cross", "curtsy", "lunge"]
 	var iso_active := not airborne or leg_mode == "hop"
 	if iso_active:
 		var iso_l := 1.0
@@ -151,7 +156,6 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		lg[9] = clampf(float(lg[9]) - hy * iso_r, -0.35, 0.35)
 
 	# Smooth grounded foot planting: blend toward flat floor pitch
-	var has_foot := kv.has("feet") or kv.has("lfoot") or kv.has("rfoot")
 	if not has_foot and not airborne:
 		var flat_l := clampf(-(hp + float(lg[0]) + float(lg[2])), -0.65, 0.65)
 		var flat_r := clampf(-(hp + float(lg[1]) + float(lg[3])), -0.65, 0.65)
