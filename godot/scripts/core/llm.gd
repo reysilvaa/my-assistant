@@ -693,7 +693,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		memory._mark_dirty()
 
 	AppLogger.write("PARSED", "mood=%s | display=%s | tts=%s | cmd=%s" % [mood, display, tts, run_cmd])
-	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood})
+	on_reply.call({"ok": true, "display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "choices": str(parsed.get("choices", ""))})
 
 func _summarize_async(old_turns: Array[Dictionary]) -> void:
 	if providers.is_empty():

@@ -272,6 +272,13 @@ func on_llm_reply(res: Dictionary) -> void:
 	var was_remote := remote.is_remote() or cmd.contains("--tg-vn")
 	var defer_remote := run_in_bg and _needs_explanation(cmd)
 	bubble_ui.show(display, 8.0)
+	var ch_str := str(res.get("choices", "")).strip_edges()
+	if ch_str != "" and not was_remote:
+		var opts: Array[String] = []
+		for p in ch_str.split("/", false):
+			if p.strip_edges() != "" and opts.size() < 3:
+				opts.append(p.strip_edges())
+		bubble_ui.show_choices(opts, func(picked: String): ask(picked))
 	if not defer_remote:
 		_reply_remote(display, res["tts"], mood, leave_vc)
 	recent_comments.append(display.left(75))

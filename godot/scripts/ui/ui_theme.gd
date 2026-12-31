@@ -1,18 +1,17 @@
 extends RefCounted
 
-# Palette sampled directly from godot/model.vrm textures:
-# Hair #c4c9df | Tops #a6bbd2 | Bottoms #80abdc | Shoes #d1d4d8
-const INK := Color(0.18, 0.22, 0.34, 1.0)         # Deep midnight slate (high contrast)
-const MUTED := Color(0.39, 0.43, 0.55, 1.0)       # Cool muted slate
-const BG := Color(0.95, 0.96, 0.99, 0.76)         # Translucent silver-lavender glass
-const BG_SOLID := Color(0.96, 0.97, 0.99, 0.94)   # Dropdown / popup surface
-const INPUT_BG := Color(0.65, 0.73, 0.82, 0.30)   # Translucent Tops #a6bbd2 pill
-const PILL_BG := Color(0.77, 0.79, 0.87, 0.34)    # Translucent Hair #c4c9df strip
-const BORDER := Color(0.77, 0.79, 0.87, 0.72)     # Soft Hair #c4c9df rim
-const SHADOW := Color(0.14, 0.17, 0.28, 0.22)     # Cool diffused shadow
-const CYAN := Color(0.50, 0.67, 0.86, 0.95)       # Bottoms #80abdc focus/accent
-const YELLOW := Color(0.28, 0.36, 0.54, 0.96)     # Hover slate-cerulean
-const DANGER := Color(0.82, 0.30, 0.38, 0.94)     # Recording / delete rose
+# Genshin-inspired dark translucent glass + warm gold accent palette
+const INK := Color(0.98, 0.96, 0.92, 1.0)         # Crisp warm white text
+const MUTED := Color(0.76, 0.74, 0.70, 0.92)      # Muted warm silver
+const BG := Color(0.06, 0.07, 0.11, 0.52)         # Dark translucent glass
+const BG_SOLID := Color(0.08, 0.09, 0.14, 0.88)   # Dropdown / popup surface
+const INPUT_BG := Color(0.06, 0.07, 0.11, 0.42)   # Transparent dark input pill
+const PILL_BG := Color(0.10, 0.12, 0.18, 0.36)    # Subtle translucent strip
+const BORDER := Color(0.96, 0.73, 0.26, 0.42)     # Soft gold rim
+const SHADOW := Color(0.0, 0.0, 0.0, 0.45)        # Deep soft shadow
+const CYAN := Color(0.96, 0.73, 0.26, 0.95)       # Gold focus/accent
+const YELLOW := Color(0.98, 0.80, 0.36, 0.96)     # Hover bright gold
+const DANGER := Color(0.88, 0.32, 0.38, 0.94)     # Recording / delete rose
 
 static func box(bg: Color, border: Color, radius := 18, pad := 10, bw := 1, shadow := 0, _skew_x := 0.0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -37,8 +36,8 @@ static func style_input(ctrl: Control, min_h := 36) -> void:
 	if min_h > 0:
 		ctrl.custom_minimum_size = Vector2(0, min_h)
 	var rad := 12 if ctrl is TextEdit else 18
-	var n := box(INPUT_BG, Color(1, 1, 1, 0.45), rad, 6, 1, 0)
-	var f := box(Color(1, 1, 1, 0.78), CYAN, rad, 6, 2, 0)
+	var n := box(INPUT_BG, Color(0.96, 0.73, 0.26, 0.30), rad, 6, 1, 0)
+	var f := box(Color(0.10, 0.12, 0.18, 0.78), CYAN, rad, 6, 2, 0)
 	n.content_margin_left = 14
 	n.content_margin_right = 14
 	f.content_margin_left = 14
@@ -70,20 +69,21 @@ static func style_btn(b: Button, primary := false, min_h := 36) -> void:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_constant_override("outline_size", 0)
 	if primary:
-		b.add_theme_stylebox_override("normal", box(INK, Color(0, 0, 0, 0), 18, 8, 1, 0))
-		b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 18, 8, 1, 0))
-		b.add_theme_stylebox_override("focus", box(INK, CYAN, 18, 8, 1, 0))
-		b.add_theme_stylebox_override("pressed", box(Color(0.14, 0.17, 0.27, 1.0), CYAN, 18, 8, 1, 0))
+		var dark_txt := Color(0.08, 0.09, 0.14, 1.0)
+		b.add_theme_stylebox_override("normal", box(CYAN, Color(0, 0, 0, 0), 18, 8, 1, 0))
+		b.add_theme_stylebox_override("hover", box(YELLOW, Color(1, 1, 1, 0.45), 18, 8, 1, 0))
+		b.add_theme_stylebox_override("focus", box(CYAN, Color(1, 1, 1, 0.45), 18, 8, 1, 0))
+		b.add_theme_stylebox_override("pressed", box(Color(0.80, 0.58, 0.18, 1.0), Color(0, 0, 0, 0), 18, 8, 1, 0))
 		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 1, 0))
-		b.add_theme_color_override("font_color", Color.WHITE)
-		b.add_theme_color_override("font_hover_color", Color.WHITE)
-		b.add_theme_color_override("font_focus_color", Color.WHITE)
-		b.add_theme_color_override("font_pressed_color", Color.WHITE)
+		b.add_theme_color_override("font_color", dark_txt)
+		b.add_theme_color_override("font_hover_color", dark_txt)
+		b.add_theme_color_override("font_focus_color", dark_txt)
+		b.add_theme_color_override("font_pressed_color", dark_txt)
 		b.add_theme_color_override("font_disabled_color", MUTED)
 	else:
-		b.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.48), BORDER, 18, 8, 1, 0))
-		b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 1, 0))
-		b.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.80), CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("normal", box(Color(0.10, 0.12, 0.18, 0.50), BORDER, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("hover", box(Color(0.16, 0.19, 0.28, 0.72), CYAN, 18, 8, 1, 0))
+		b.add_theme_stylebox_override("focus", box(Color(0.16, 0.19, 0.28, 0.72), CYAN, 18, 8, 1, 0))
 		b.add_theme_stylebox_override("pressed", box(INPUT_BG, CYAN, 18, 8, 1, 0))
 		b.add_theme_stylebox_override("disabled", box(PILL_BG, Color(0, 0, 0, 0), 18, 8, 1, 0))
 		b.add_theme_color_override("font_color", INK)
@@ -94,13 +94,14 @@ static func style_btn(b: Button, primary := false, min_h := 36) -> void:
 	attach_juice(b)
 
 static func style_icon_btn(b: Button) -> void:
+	var dark_txt := Color(0.08, 0.09, 0.14, 1.0)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_stylebox_override("normal", box(INK, BORDER, 99, 2, 1, 3))
+	b.add_theme_stylebox_override("normal", box(BG_SOLID, BORDER, 99, 2, 1, 3))
 	b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 99, 2, 1, 5))
 	b.add_theme_stylebox_override("pressed", box(CYAN, Color(0, 0, 0, 0), 99, 2, 0, 0))
-	b.add_theme_color_override("font_color", Color.WHITE)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_pressed_color", INK)
+	b.add_theme_color_override("font_color", INK)
+	b.add_theme_color_override("font_hover_color", dark_txt)
+	b.add_theme_color_override("font_pressed_color", dark_txt)
 	attach_juice(b)
 
 static func _fresh_tween(ctrl: Control) -> Tween:

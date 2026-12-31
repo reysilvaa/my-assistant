@@ -253,18 +253,19 @@ func _switch_tab(idx: int) -> void:
 		var b: Button = pair[0]
 		var active: bool = pair[1]
 		if active:
-			var act_box := _box(UITheme.INK, Color(0, 0, 0, 0), 15, 5, 0)
+			var dark_txt := Color(0.08, 0.09, 0.14, 1.0)
+			var act_box := _box(UITheme.CYAN, Color(0, 0, 0, 0), 15, 5, 0)
 			b.add_theme_stylebox_override("normal", act_box)
 			b.add_theme_stylebox_override("hover", _box(UITheme.YELLOW, Color(0, 0, 0, 0), 15, 5, 0))
 			b.add_theme_stylebox_override("focus", act_box)
 			b.add_theme_stylebox_override("pressed", act_box)
-			b.add_theme_color_override("font_color", Color.WHITE)
-			b.add_theme_color_override("font_hover_color", Color.WHITE)
-			b.add_theme_color_override("font_focus_color", Color.WHITE)
-			b.add_theme_color_override("font_pressed_color", Color.WHITE)
+			b.add_theme_color_override("font_color", dark_txt)
+			b.add_theme_color_override("font_hover_color", dark_txt)
+			b.add_theme_color_override("font_focus_color", dark_txt)
+			b.add_theme_color_override("font_pressed_color", dark_txt)
 		else:
 			var idle_box := _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 15, 5, 0)
-			var hov_box := _box(Color(1, 1, 1, 0.55), Color(0, 0, 0, 0), 15, 5, 0)
+			var hov_box := _box(Color(0.16, 0.19, 0.28, 0.65), Color(0, 0, 0, 0), 15, 5, 0)
 			b.add_theme_stylebox_override("normal", idle_box)
 			b.add_theme_stylebox_override("hover", hov_box)
 			b.add_theme_stylebox_override("focus", idle_box)

@@ -21,7 +21,7 @@ static func _ensure_rx() -> void:
 	_rx_think = RegEx.new(); _rx_think.compile("(?s)<think>.*?</think>")
 	_rx_cjk = RegEx.new(); _rx_cjk.compile("[\\x{4e00}-\\x{9fff}\\x{3040}-\\x{30ff}]")
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
-	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM|LEARN):")
+	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM|LEARN|CHOICES):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
 	_rx_promised_cmd = RegEx.new(); _rx_promised_cmd.compile("(?i)\\b(setel(?:in|kan)?|puter(?:in|kan)?|putar(?:in|kan)?|play\\s+\\S+|ganti(?:in|kan)?\\s+(?:baju|outfit|lagu)|buka(?:in|kan)?\\s+\\S+|tutup(?:in|kan)?\\s+\\S+|beres(?:in|kan)?|bersih(?:in|kan)?|close\\s+\\S+|cari(?:in|kan)?\\s+\\S+|search\\s+\\S+|cek(?:in)?\\s+\\S+|periksa\\s+\\S+|update\\s+\\S+|install\\s+\\S+|pose:|outfit:|joget|dance|ketuk\\s+kaca|tepuk\\s+tangan|volume\\s+\\S+|jalankan\\s+\\S+|gali\\s+\\S+|lanjut(?:in|kan)?\\s+\\S+|tes(?:t)?\\s+\\S+|sisanya)\\b")
 	_rx_dsml_param = RegEx.new(); _rx_dsml_param.compile("(?s)<[｜|]DSML[｜|]\\s*parameter[^>]*>(.*?)</[｜|]DSML[｜|]\\s*parameter>")
@@ -98,6 +98,8 @@ static func parse_reply(text: String) -> Dictionary:
 	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):
 		run_cmd = ""
 
+	var ch_res := _pop_tag(main_text, "CHOICES:")
+	var choices_raw: String = ch_res[0]; main_text = ch_res[1]
 	var learn_res := _pop_tag(main_text, "LEARN:")
 	learn = learn_res[0]; main_text = learn_res[1]
 	var mem_res := _pop_tag(main_text, "MEM:")
@@ -127,7 +129,7 @@ static func parse_reply(text: String) -> Dictionary:
 			display = main_text.substr(0, m.get_start()).strip_edges()
 			tts = main_text.substr(m.get_start()).strip_edges()
 
-	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel, "learn": learn}
+	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
 
 static func _pop_tag(text: String, tag: String) -> Array:
 	var idx := text.find(tag)

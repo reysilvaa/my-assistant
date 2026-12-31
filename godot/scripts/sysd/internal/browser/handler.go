@@ -209,8 +209,8 @@ func finishOpenTab(cmd string, tab Tab, targetURL, prevTitle, expectedSub, ytTit
 		EnsureYTPlaying(tab)
 	}
 	summary := ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
-	if cmd == "search" {
-		if strings.Contains(summary, "Lewati ke konten utama") || !strings.Contains(summary, "1. ") {
+	if cmd == "search" || cmd == "open" {
+		if cmd == "search" && (strings.Contains(summary, "Lewati ke konten utama") || !strings.Contains(summary, "1. ")) {
 			time.Sleep(1200 * time.Millisecond)
 			summary = ReadTabSummary(tab, targetURL, prevTitle, expectedSub, ytTitle)
 		}

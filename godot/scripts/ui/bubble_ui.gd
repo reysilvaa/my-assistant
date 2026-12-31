@@ -20,7 +20,7 @@ var _dots_timer := 0.0
 var _dots_phase := 0
 var _dots_only := false
 var _tail: Polygon2D
-var _confirm_row: HBoxContainer
+var _confirm_row: Control
 var _confirm_cb: Callable
 
 func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Button, p_bar: HBoxContainer) -> void:
@@ -33,12 +33,13 @@ func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Bu
 
 func _style() -> void:
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.05, 0.05, 0.08, 0.42)
+	bg.bg_color = Color(0.04, 0.05, 0.09, 0.56)
 	bg.set_corner_radius_all(12)
-	bg.content_margin_left = 14
-	bg.content_margin_right = 14
-	bg.content_margin_top = 8
-	bg.content_margin_bottom = 10
+	bg.content_margin_left = 12
+	bg.content_margin_right = 12
+	bg.content_margin_top = 6
+	bg.content_margin_bottom = 8
+	bubble_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bubble_panel.add_theme_stylebox_override("panel", bg)
 	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bubble_label.add_theme_color_override("font_color", Color(1.0, 0.98, 0.94, 1.0))
@@ -49,8 +50,19 @@ func _style() -> void:
 	bubble_label.add_theme_constant_override("shadow_offset_y", 2)
 	UITheme.style_input(input_box, 0)
 	UITheme.style_btn(mic_btn, true, 0)
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#141724" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>'
+	var img := Image.new()
+	if img.load_svg_from_string(svg) == OK:
+		mic_btn.icon = ImageTexture.create_from_image(img)
+		mic_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mic_btn.text = ""
 	var parent_box := bubble_label.get_parent()
-	if parent_box and parent_box.get_node_or_null("SpeakerName") == null:
+	if parent_box is PanelContainer and parent_box.get_node_or_null("SpeakerVBox") == null:
+		var vbox := VBoxContainer.new()
+		vbox.name = "SpeakerVBox"
+		vbox.add_theme_constant_override("separation", 3)
+		parent_box.remove_child(bubble_label)
+		parent_box.add_child(vbox)
 		var name_lbl := Label.new()
 		name_lbl.name = "SpeakerName"
 		name_lbl.text = "Chelsea"
@@ -59,19 +71,20 @@ func _style() -> void:
 		name_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
 		name_lbl.add_theme_constant_override("outline_size", 4)
 		name_lbl.add_theme_font_size_override("font_size", 14)
-		parent_box.add_child(name_lbl)
-		parent_box.move_child(name_lbl, 0)
+		vbox.add_child(name_lbl)
 		var sep := ColorRect.new()
 		sep.name = "SpeakerLine"
 		sep.color = Color(0.96, 0.73, 0.26, 0.65)
 		sep.custom_minimum_size = Vector2(0, 1)
-		parent_box.add_child(sep)
-		parent_box.move_child(sep, 1)
+		sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		vbox.add_child(sep)
+		vbox.add_child(bubble_label)
 	if _tail != null:
 		_tail.visible = false
 
 func show(msg: String, duration := 8.0) -> void:
-	_clear_confirm()
+	if not (_confirm_row is VBoxContainer):
+		_clear_confirm()
 	_pages = _split_pages(msg)
 	_page_idx = 0
 	_audio_synced = false
@@ -129,8 +142,34 @@ func ask_confirm(msg: String, on_decide: Callable) -> void:
 func is_confirming() -> bool:
 	return _confirm_row != null and is_instance_valid(_confirm_row)
 
+func show_choices(choices: Array[String], on_pick: Callable) -> void:
+	_clear_confirm()
+	if choices.is_empty():
+		return
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for c in choices:
+		var lbl_txt := str(c).strip_edges()
+		if lbl_txt == "":
+			continue
+		var btn := Button.new()
+		btn.text = "• " + lbl_txt
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(0, 30)
+		UITheme.style_btn(btn, false, 30)
+		btn.pressed.connect(func():
+			_clear_confirm()
+			if on_pick.is_valid():
+				on_pick.call(lbl_txt)
+		)
+		col.add_child(btn)
+	_confirm_row = col
+	bubble_panel.get_node("SpeakerVBox").add_child(col)
+	bubble_timer = maxf(bubble_timer, 120.0)
+
 func _update_confirm_pos() -> void:
-	if not is_confirming():
+	if not is_confirming() or not (_confirm_row is HBoxContainer):
 		return
 	var top := bubble_panel.position.y + bubble_panel.size.y + 6.0
 	_confirm_row.offset_top = top
@@ -165,7 +204,7 @@ func _render_page() -> void:
 	bubble_label.text = "." if _dots_only else txt
 	bubble_label.lines_skipped = 0
 	slide_timer = _page_duration(_pages[_page_idx])
-	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
+	bubble_panel.offset_top = bubble_panel.offset_bottom - 28.0
 	_update_tail()
 
 func _split_pages(msg: String) -> Array[String]:
@@ -235,7 +274,8 @@ func update_stream(txt: String) -> void:
 	_update_tail()
 
 func hide(reason := "manual") -> void:
-	_clear_confirm()
+	if reason != "auto" or not (_confirm_row is VBoxContainer):
+		_clear_confirm()
 	if bubble_panel.visible:
 		bubble_panel.visible = false
 		if _tail:
@@ -285,18 +325,15 @@ func _update_tail() -> void:
 		_tail.color = UITheme.BG
 		_tail.position = Vector2(bubble_panel.position.x + bubble_panel.size.x * 0.52, bubble_panel.position.y + bubble_panel.size.y - 1.0)
 
-func update_mic(recording: bool, tiny: bool) -> void:
+func update_mic(recording: bool, _tiny: bool) -> void:
 	var btn := mic_btn.get_theme_stylebox("normal") as StyleBoxFlat
+	mic_btn.text = ""
 	if recording:
-		mic_btn.text = "..." if tiny else "Stop"
 		if btn:
 			btn.bg_color = UITheme.DANGER
-		mic_btn.add_theme_color_override("font_color", Color.WHITE)
 	else:
-		mic_btn.text = "M" if tiny else "Mic"
 		if btn:
-			btn.bg_color = UITheme.INK
-		mic_btn.add_theme_color_override("font_color", Color.WHITE)
+			btn.bg_color = UITheme.CYAN
 
 func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelContainer, btns: Array[Button], size_btn: Button, recording: bool) -> void:
 	var s := clampf(w / 400.0, 0.32, 1.2)
@@ -312,10 +349,12 @@ func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelCon
 		card.set_content_margin_all(pad)
 		card.set_corner_radius_all(rad)
 
+	bubble_panel.anchor_top = 1.0
+	bubble_panel.anchor_bottom = 1.0
 	bubble_panel.offset_left = 4.0 if tiny else 12.0
-	bubble_panel.offset_top = 4.0 if tiny else 8.0
-	bubble_panel.offset_right = -28.0 if tiny else -44.0
-	bubble_panel.offset_bottom = bubble_panel.offset_top + 28.0
+	bubble_panel.offset_right = -4.0 if tiny else -12.0
+	bubble_panel.offset_bottom = -38.0 if tiny else -58.0
+	bubble_panel.offset_top = bubble_panel.offset_bottom - 28.0
 	if settings_panel:
 		settings_panel.offset_left = 4.0 if tiny else 12.0
 		settings_panel.offset_top = 4.0 if tiny else 8.0
