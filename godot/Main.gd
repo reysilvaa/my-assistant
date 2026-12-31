@@ -279,10 +279,12 @@ func _process(delta: float) -> void:
 		if avatar.root and not avatar.root.visible:
 			avatar.root.visible = true
 		if _peeking and not win_ctrl.dragging:
-			_slide_x = move_toward(_slide_x, float(_home_x), EDGE_WALK_IN_SPD * delta)
+			var walk_px := get_viewport().get_visible_rect().size.y * 0.22 * (8.5 / PI)
+			_slide_x = move_toward(_slide_x, float(_home_x), walk_px * delta)
 			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
 			if absf(_slide_x - float(_home_x)) < 2.0:
 				_peeking = false
+				avatar.stop_walking()
 			else:
 				avatar.action_name = "body=walk,legs=walk,arms=down"
 				avatar.walk_dir = -1.0

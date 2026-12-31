@@ -126,6 +126,8 @@ func needs_window_walk() -> bool:
 
 func stop_walking() -> void:
 	walk_dir = 0.0
+	if action_name.contains("body=walk"):
+		_pick_action(false)
 
 func trigger_tap_react(rel_pos := Vector2(0.5, 0.5)) -> String:
 	var picks: Array = []
@@ -374,9 +376,9 @@ func _update_root_transform(delta: float, talking: bool, update_y := true) -> vo
 
 func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var fast_pose := action_name.contains("selfie") or action_name.contains("clap") or action_name.contains("dance") or action_name.contains("jump") or action_name.contains("knock")
-	var dt_core: float = min(1.0, delta * (5.2 if fast_pose else 3.0))
-	var dt_arm: float = min(1.0, delta * (11.0 if action_name.contains("arms=clap") else (5.2 if fast_pose else 2.6)))
-	var dt_head: float = min(1.0, delta * (5.5 if fast_pose else 4.2))
+	var dt_core: float = 1.0 - exp(-delta * (5.2 if fast_pose else 3.0))
+	var dt_arm: float = 1.0 - exp(-delta * (11.0 if action_name.contains("arms=clap") else (5.2 if fast_pose else 2.6)))
+	var dt_head: float = 1.0 - exp(-delta * (5.5 if fast_pose else 4.2))
 	var g_mouse := Vector2(DisplayServer.mouse_get_position())
 	var win_pos := Vector2(DisplayServer.window_get_position())
 	var vs := viewport.get_visible_rect().size

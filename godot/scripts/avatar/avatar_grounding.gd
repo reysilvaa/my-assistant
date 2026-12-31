@@ -100,13 +100,14 @@ func apply(
 	var lg_w := float(st.get("l_ground", 1.0))
 	var rg_w := float(st.get("r_ground", 1.0))
 	var max_stride := model_height * 0.26
+	var pin_dt := minf(1.0, delta * 14.0)
 	if not _pin_ok or walking or swapping:
 		_pin_lf = w_lf; _pin_rf = w_rf; _pin_ok = true
 	else:
 		if lg_w <= 0.7 or Vector2(w_lf.x - _pin_lf.x, w_lf.z - _pin_lf.z).length() > max_stride:
-			_pin_lf = w_lf
+			_pin_lf = _pin_lf.lerp(w_lf, pin_dt)
 		if rg_w <= 0.7 or Vector2(w_rf.x - _pin_rf.x, w_rf.z - _pin_rf.z).length() > max_stride:
-			_pin_rf = w_rf
+			_pin_rf = _pin_rf.lerp(w_rf, pin_dt)
 	w_lf = Vector3(_pin_lf.x, w_lf.y, _pin_lf.z)
 	w_rf = Vector3(_pin_rf.x, w_rf.y, _pin_rf.z)
 	if _ik_blend > 0.01:
