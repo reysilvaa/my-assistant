@@ -229,6 +229,7 @@ func build(
 	# --- Tab 2: MCP ---
 	_tab_mcp = VBoxContainer.new()
 	_tab_mcp.visible = false
+	_tab_mcp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tab_mcp.add_theme_constant_override("separation", 6)
 	root_box.add_child(_tab_mcp)
 	_mcp_tab.build(_tab_mcp)

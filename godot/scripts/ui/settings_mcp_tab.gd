@@ -41,6 +41,7 @@ func build(parent: VBoxContainer) -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 155)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(scroll)
 
 	_mcp_list = VBoxContainer.new()
