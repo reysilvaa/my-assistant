@@ -21,8 +21,10 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	var stage_dur := clampf(action_dur / float(stages.size()), 0.35, 2.2)
 	var stage_idx := int(action_t / stage_dur) % stages.size()
 	var local_t := fmod(action_t, stage_dur)
-	var fade_w := minf(0.35, stage_dur * 0.4)
-	var ramp := minf(smoothstep(0.0, fade_w, local_t), smoothstep(0.0, fade_w, stage_dur - local_t))
+	var fade_w := minf(0.45, stage_dur * 0.35)
+	var fade_in := smoothstep(0.0, fade_w, local_t)
+	var fade_out := smoothstep(0.0, fade_w, stage_dur - local_t)
+	var ramp := 0.45 + 0.55 * minf(fade_in, fade_out)
 
 	var kv := {}
 	for tok in stages[stage_idx].split(",", false):
@@ -34,8 +36,8 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	var bass: float = float(st.get("audio_bass", 0.0))
 	var beat: float = float(st.get("audio_beat", 0.0))
 	var dt: float = float(st.get("dt", 0.0))
-	var spd_target := clampf(float(kv.get("speed", "1.0")), 0.50, 1.35)
-	var spd := lerpf(float(st.get("speed_cur", spd_target)), spd_target, minf(1.0, dt * 3.0))
+	var spd_target := clampf(float(kv.get("speed", "1.0")), 0.85, 1.20)
+	var spd := lerpf(float(st.get("speed_cur", spd_target)), spd_target, minf(1.0, dt * 1.8))
 	st["speed_cur"] = spd
 	st["phase"] = float(st.get("phase", t)) + dt * spd
 	var tt: float = st["phase"]

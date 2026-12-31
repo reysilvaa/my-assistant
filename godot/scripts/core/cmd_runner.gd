@@ -25,7 +25,23 @@ static func sanitize_pose_token(raw: String) -> String:
 	var lt := tok.find("<")
 	if lt != -1:
 		tok = tok.substr(0, lt).strip_edges()
-	return tok
+	var stages := PackedStringArray()
+	for stg in tok.split(">", false):
+		var kv := PackedStringArray()
+		for part in stg.split(",", false):
+			var p := part.strip_edges()
+			if not p.contains("="):
+				continue
+			if p.begins_with("speed="):
+				var sv := clampf(float(p.substr(6)), 0.85, 1.20)
+				p = "speed=%.2f" % sv
+			elif p.begins_with("amp="):
+				var av := clampf(float(p.substr(4)), 0.80, 1.20)
+				p = "amp=%.2f" % av
+			kv.append(p)
+		if not kv.is_empty():
+			stages.append(",".join(kv))
+	return ">".join(stages)
 
 static func needs_explanation(cmd: String) -> bool:
 	for simple in ["mcp:media:", "mcp:telegram:", "mcp:notify:", "mcp:volume:", "mcp:notes:", "--tg-", "--open-file", "--open"]:

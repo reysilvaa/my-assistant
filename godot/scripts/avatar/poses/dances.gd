@@ -131,7 +131,7 @@ static func _build_stage(spec: Dictionary, rng: RandomNumberGenerator) -> String
 	if spec.has("hips") and rng.randf() < 0.65:
 		parts.append("hips=" + str(spec["hips"][rng.randi() % spec["hips"].size()]))
 	if not (body in ["peek", "close", "selfie", "walk"]) and rng.randf() < 0.25:
-		parts.append("yaw=" + str(["left", "right", "back", "spin"][rng.randi() % 4]))
+		parts.append("yaw=" + str(["left", "right", "back"][rng.randi() % 3]))
 	if rng.randf() < 0.35:
 		parts.append("shoulders=" + str(["up", "relaxed", "drop", "shrug"][rng.randi() % 4]))
 	if rng.randf() < 0.42:
@@ -187,64 +187,6 @@ static func _load_custom_dances(vibe: String) -> Array[String]:
 			if s != "":
 				out.append(s)
 	return out
-
-const IDLE_POOL: Array[String] = [
-	# Cute / Manja (10)
-	"body=shy_sway,arms=heart,hand=heart,head=tilt_l,eyes=joy,mouth=smile,blush=0.6",
-	"body=weight_l,la=behind,ra=cheek,hr=soft_cup,head=tilt_r,eyes=wink_l,mouth=cat,blush=0.5",
-	"body=shy_sway,arms=cross,shoulders=up,head=away,eyes=squint,mouth=pout,blush=0.4",
-	"body=sway,arms=cheek,head=tilt_l,eyes=joy,mouth=o,blush=0.6",
-	"body=shy_sway,la=behind,ra=hand_mouth,head=tilt_r,eyes=joy,mouth=smile,blush=0.5",
-	"body=sway,arms=hug,head=tilt_l,eyes=close,mouth=smile,blush=0.3",
-	"body=shy_sway,arms=praying,head=up,eyes=wide,mouth=o,blush=0.5",
-	"body=weight_r,la=heart,ra=wave,hr=open,head=tilt_r,eyes=joy,mouth=cat,blush=0.4",
-	"body=shy_sway,arms=cover,head=tilt_l,eyes=squint,mouth=cat,blush=0.7",
-	"body=bow,legs=curtsy,arms=wide,head=tilt_r,eyes=joy,mouth=smile,blush=0.4",
-	# Anime / Idol / Ekspresif (10)
-	"body=bounce,la=hip,ra=peace,hr=peace,head=tilt_r,eyes=wink_l,mouth=grin>body=sway,arms=heart,hand=heart,eyes=joy,mouth=smile",
-	"body=lean_back,la=hip,ra=point,hr=gun,head=proud,eyes=wink_r,mouth=fang",
-	"body=jump,arms=cheek,head=shake,eyes=wide,mouth=shock",
-	"body=weight_r,la=behind,ra=salute,head=tilt_r,eyes=wink_l,mouth=grin",
-	"body=bounce,arms=peace,hand=peace,head=tilt_l,eyes=joy,mouth=cat",
-	"body=bounce,arms=fist_up,hand=fist,head=laugh,eyes=joy,mouth=open",
-	"body=sway,hips=wiggle,arms=claw,hand=claw,head=tilt_r,eyes=wink_l,mouth=cat",
-	"body=dance,la=point,ra=hip,hl=gun,eyes=wink_l,mouth=fang>body=dance,la=hip,ra=point,hr=gun,eyes=wink_r,mouth=grin",
-	"body=bounce,la=up,ra=hip,hl=open,head=tilt_r,eyes=wink_l,mouth=grin>body=bounce,la=hip,ra=up,hr=open,head=tilt_l,eyes=wink_r,mouth=open",
-	"body=weight_l,la=hip,ra=cheek,hr=ok,head=tilt_r,eyes=joy,mouth=cat",
-	# Dewasa / Elegan / Anggun (10)
-	"body=weight_l,legs=cross,la=hip,ra=chin,hr=soft_cup,head=tilt_r,eyes=squint,mouth=smug",
-	"body=sway,arms=behind,shoulders=relaxed,head=tilt_l,eyes=close,mouth=smile,speed=0.7",
-	"body=weight_r,la=front,ra=chin,hr=soft_cup,head=curious,eyes=squint,mouth=smile",
-	"body=lean_fwd,la=behind,ra=shush,head=tilt_r,eyes=wink_l,mouth=smug,speed=0.8",
-	"body=bow,arms=front,head=down,eyes=close,mouth=smile",
-	"body=weight_r,legs=cross,arms=hip,shoulders=relaxed,head=proud,eyes=squint,mouth=smile",
-	"body=weight_l,la=down,ra=cheek,hr=open,head=tilt_l,eyes=close,mouth=smile,speed=0.75",
-	"body=sigh,la=heart,ra=down,shoulders=drop,head=tilt_r,eyes=close,mouth=smile",
-	"body=weight_l,legs=cross,arms=cross,shoulders=relaxed,head=tilt_l,eyes=squint,mouth=smug",
-	"body=sway,la=behind,ra=wave,hr=soft_cup,head=tilt_r,eyes=close,mouth=smile,speed=0.72",
-	# Playful / Tsundere / Usil (10)
-	"body=peek,la=glass,ra=down,head=curious,eyes=wide,mouth=o>body=close,arms=glass,hand=open,eyes=joy,mouth=grin",
-	"body=weight_l,arms=shrug,shoulders=shrug,head=tilt_r,eyes=wink_r,mouth=smug",
-	"body=lean_fwd,la=hip,ra=beckon,hr=open,head=tilt_l,eyes=wink_l,mouth=fang",
-	"body=sigh,la=hip,ra=facepalm,head=shake,eyes=squint,mouth=frown",
-	"body=weight_r,arms=cross,head=away,eyes=glare,mouth=pout,blush=0.5",
-	"body=close,la=down,ra=knock,hr=fist,head=tilt_r,eyes=joy,mouth=grin",
-	"body=shy_sway,la=behind,ra=scratch,head=tilt_l,eyes=squint,mouth=cat,blush=0.3",
-	"body=bounce,arms=clap,hand=open,head=nod,eyes=joy,mouth=grin",
-	"body=peek,la=down,ra=shush,head=curious,eyes=wink_r,mouth=cat",
-	"body=lean_fwd,arms=point,hand=gun,head=tilt_l,eyes=wink_l,mouth=smug",
-	# Cozy / Santai / Menggemaskan (10)
-	"body=float,legs=hover,arms=stretch,head=droop,eyes=close,mouth=o",
-	"body=sit,legs=swing,la=chin,ra=behind,head=tilt_r,eyes=close,mouth=smile",
-	"body=sit,legs=swing,arms=wave,hand=open,head=tilt_l,eyes=joy,mouth=grin",
-	"body=float,legs=hover,arms=wide,head=tilt_l,eyes=joy,mouth=smile>body=float,legs=hover,arms=heart,head=tilt_r,eyes=close,mouth=cat",
-	"body=lean_back,arms=stretch,shoulders=up,head=up,eyes=close,mouth=o",
-	"body=walk,legs=walk,arms=behind,head=tilt_r,eyes=joy,mouth=smile",
-	"body=walk,legs=walk,la=down,ra=wave,hr=open,head=tilt_l,eyes=wink_l,mouth=grin",
-	"body=sway,arms=front,shoulders=drop,head=nod,speed=0.65,eyes=close,mouth=smile",
-	"body=sit,legs=swing,arms=behind,head=nod,eyes=joy,mouth=smile",
-	"body=float,legs=hover,la=cheek,ra=heart,head=tilt_r,eyes=close,mouth=smile,speed=0.68",
-]
 
 const TALK_POOL: Array[String] = [
 	"arms=front,head=nod", "la=front,ra=wide,head=tilt_r", "arms=hip,body=lean_back",
@@ -307,10 +249,11 @@ static func pool_for(vibe: String) -> Array[String]:
 			var dsl := str(hit.get("text", "")).strip_edges()
 			if dsl != "" and not out.has(dsl):
 				out.append(dsl)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	for _i in 24:
-		out.append(generate_combo(vibe, rng))
+	if out.size() < 8:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		for _i in (8 - out.size()):
+			out.append(generate_combo(vibe, rng))
 	return out
 
 static func next_fair(key: String, pool: Array[String], rng: RandomNumberGenerator) -> String:
