@@ -434,6 +434,8 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy 
 		busy = false
 		_drain_ask_queue()
 	var prompt := ""
+	if not ok:
+		SysdAPI.memory_save_async("tool_log", ("CMD gagal (%d): %s -> %s" % [code, cmd.left(80), out.left(80)]).strip_edges(), "cmd_fail")
 	if not ok and cmd_retries < 1:
 		cmd_retries += 1
 		var err_txt := out if out != "" else "(tanpa output)"

@@ -238,7 +238,16 @@ func _load_system_prompt() -> String:
 	return "\n\n".join(parts)
 
 func _send() -> void:
-	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt()}]
+	var rel_lines: PackedStringArray = []
+	for hit in SysdAPI.memory_search(pending_prompt):
+		if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) != "dance":
+			var txt := str(hit.get("text", "")).strip_edges()
+			if txt != "":
+				rel_lines.append("[%s] %s" % [str(hit.get("kind", "fact")), txt.left(120)])
+				if rel_lines.size() >= 4:
+					break
+	var rel_block := ("\n[Memori relevan: " + "; ".join(rel_lines) + "]") if not rel_lines.is_empty() else ""
+	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt() + rel_block}]
 	var hist_start := maxi(0, memory.history.size() - 6)
 	for i in range(hist_start, memory.history.size()):
 		msgs.append(memory.history[i])
@@ -668,6 +677,15 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 		memory.add_lesson(parsed["learn"])
 		SysdAPI.memory_save_async("lesson", parsed["learn"])
 		AppLogger.write("LEARN", parsed["learn"])
+	else:
+		var u_low := pending_prompt.to_lower()
+		var u_i := u_low.find("\nuser: ")
+		var u_clean := pending_prompt.substr(u_i + 7).strip_edges() if u_i != -1 else pending_prompt.strip_edges()
+		var ul := u_clean.to_lower()
+		if not ul.begins_with("[") and (ul.contains("jangan ") or ul.contains("bukan ") or ul.contains("salah") or ul.contains("panggil aku ") or ul.contains("panggil gua ")):
+			var auto_l := ("User koreksi: " + u_clean).left(120)
+			memory.add_lesson(auto_l)
+			SysdAPI.memory_save_async("lesson", auto_l)
 	if parsed["feel"] != "":
 		memory.set_user_mood(parsed["feel"])
 

@@ -124,7 +124,7 @@ func add_fact(fact: String) -> void:
 			var cur := facts[i].to_lower()
 			if cur == low or cur.contains(low):
 				return
-			if low.contains(cur) or (not cur.contains("=") and _jaccard(cur, low) >= 0.6):
+			if low.contains(cur) or (not cur.contains("=") and _jaccard(cur, low) >= 0.45):
 				facts[i] = clean
 				_mark_dirty()
 				return
