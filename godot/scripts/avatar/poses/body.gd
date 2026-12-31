@@ -100,8 +100,11 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			"spin":
 				if float(st.get("stage_dur", 0.0)) >= 1.2:
 					var sp: float = float(st.get("stage_p", 0.0))
+					var s4 := sp * 4.0
+					var si := floorf(s4)
+					var sf := smoothstep(0.15, 0.85, s4 - si)
 					st["spin_active"] = true; st["spin_p"] = sp
-					st["ryaw"] = TAU * (sp * sp * sp * (sp * (sp * 6.0 - 15.0) + 10.0))
+					st["ryaw"] = TAU * (si + sf) * 0.25
 			_: st["ryaw"] = clampf(float(yv), -PI, PI)
 
 static func _sh(raw: String) -> float:

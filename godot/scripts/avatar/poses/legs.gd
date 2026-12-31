@@ -99,17 +99,19 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			lg = [-w * 0.34 - 0.06, w * 0.34 - 0.06, maxf(0.0, w) * 0.54 + 0.10, maxf(0.0, -w) * 0.54 + 0.10, -w_lag * 0.20, w_lag * 0.20, 0.04, -0.04, 0.05, -0.05]
 
 	if bool(st.get("spin_active", false)) and not airborne:
-		var pv := sin(float(st["spin_p"]) * TAU * 2.0) * k
-		var pvl := maxf(0.0, pv)
-		var pvr := maxf(0.0, -pv)
-		lg[0] = float(lg[0]) - 0.14 * pvl
-		lg[1] = float(lg[1]) - 0.14 * pvr
-		lg[2] = float(lg[2]) + 0.24 * pvl
-		lg[3] = float(lg[3]) + 0.24 * pvr
-		lg[8] = float(lg[8]) + pv * 0.18
-		lg[9] = float(lg[9]) + pv * 0.18
-		l_lift = maxf(l_lift, 0.5 * pvl)
-		r_lift = maxf(r_lift, 0.5 * pvr)
+		var s4 := float(st["spin_p"]) * 4.0
+		var si := int(floorf(s4))
+		var lift := sin(PI * clampf((s4 - float(si) - 0.1) / 0.8, 0.0, 1.0)) * k
+		var pvl := lift if (si % 2 == 0) else 0.0
+		var pvr := lift if (si % 2 == 1) else 0.0
+		lg[0] = float(lg[0]) - 0.22 * pvl
+		lg[1] = float(lg[1]) - 0.22 * pvr
+		lg[2] = float(lg[2]) + 0.38 * pvl
+		lg[3] = float(lg[3]) + 0.38 * pvr
+		lg[8] = float(lg[8]) + (pvl - pvr) * 0.22
+		lg[9] = float(lg[9]) + (pvl - pvr) * 0.22
+		l_lift = maxf(l_lift, pvl)
+		r_lift = maxf(r_lift, pvr)
 
 	# Independent thigh / knee / spread / turnout overrides
 	if kv.has("lleg"): lg[0] = _val(kv["lleg"], LEG_MAP, -1.40, 0.70)
