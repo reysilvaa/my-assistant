@@ -413,7 +413,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 		_audio_rms = lerpf(_audio_rms, 0.0, minf(1.0, delta * 5.0))
 		_audio_bass = lerpf(_audio_bass, 0.0, minf(1.0, delta * 6.0))
 		_audio_beat = lerpf(_audio_beat, 0.0, minf(1.0, delta * 8.0))
-	var dt_leg: float = min(1.0, delta * (7.0 if fast_pose else 4.2))
+	var dt_leg: float = min(1.0, delta * (7.0 if fast_pose else 6.0))
 	_pose_legs(st["legs"], dt_leg)
 	# Exact bone-level floor grounding: lock lowest foot to rest floor height so avatar never floats
 	if root and not bool(st.get("airborne", false)) and bone_ids.has("LeftFoot") and bone_ids.has("RightFoot"):

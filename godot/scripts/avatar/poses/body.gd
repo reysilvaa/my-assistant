@@ -28,7 +28,7 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var b1 := sin(tt * 4.4) * k; var b2 := sin(tt * 8.8) * k
 			st["hip_roll"] = b1 * 0.25; st["hip_yaw"] = b1 * 0.30; st["hip_pitch"] = b2 * 0.20
 			st["c_roll"] = -b1 * 0.16; st["c_pitch"] = -b2 * 0.13
-			st["h_tilt"] = b1 * 0.28; st["rx"] = b1 * 0.022; st["ry"] = -absf(b2) * 0.04; st["rz"] = maxf(0.0, b2) * 0.04; st["ryaw"] = b1 * 0.22
+			st["h_tilt"] = b1 * 0.28; st["ry"] = -absf(b2) * 0.04; st["ryaw"] = b1 * 0.22
 		"jump":
 			var jp := maxf(0.0, sin(tt * 7.8)) * k
 			st["c_pitch"] = -0.05 * k; st["ry"] = jp * 0.055; st["ryaw"] = sin(tt * 3.9) * 0.08 * k

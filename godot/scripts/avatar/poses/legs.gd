@@ -124,8 +124,8 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	var lg_w := 0.0 if airborne else (1.0 - l_lift)
 	var rg_w := 0.0 if airborne else (1.0 - r_lift)
 	if not airborne:
-		var iso_l := lerpf(0.75, 1.0, lg_w)
-		var iso_r := lerpf(0.75, 1.0, rg_w)
+		var iso_l := 1.0
+		var iso_r := 1.0
 		lg[0] = clampf(float(lg[0]) - hp * iso_l, -1.40, 0.70)
 		lg[6] = clampf(float(lg[6]) - hr * iso_l, -0.35, 0.40)
 		lg[8] = clampf(float(lg[8]) - hy * iso_l, -0.35, 0.35)
