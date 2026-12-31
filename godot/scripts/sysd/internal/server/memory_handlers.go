@@ -52,7 +52,7 @@ func handleMemorySave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "text is required"})
 		return
 	}
-	if req.Kind != "" && req.Kind != "fact" && req.Kind != "lesson" && req.Kind != "tool_log" {
+	if req.Kind != "" && req.Kind != "fact" && req.Kind != "lesson" && req.Kind != "tool_log" && req.Kind != "dance" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid kind"})
 		return
 	}
