@@ -275,10 +275,29 @@ func set_mood(mood: String) -> void:
 	elif face.has_mood(mood):
 		active_mood = mood
 
-func trigger_reaction(duration := 1.5, mood := "happy") -> void:
+func trigger_reaction(duration := 1.5, mood := "happy", text := "") -> void:
 	set_mood(mood)
 	react_timer = max(react_timer, duration)
-	if not pose_locked:
+	if pose_locked:
+		return
+	var tl := text.to_lower()
+	if tl.contains("halo") or tl.contains("hai ") or tl.contains("pagi") or tl.contains("dadah"):
+		trigger_pose("body=weight_r,la=down,ra=wave,hr=open,head=tilt_r", duration)
+	elif tl.contains("yey") or tl.contains("berhasil") or tl.contains("selesai") or tl.contains("mantap"):
+		trigger_pose("body=bounce,arms=up,hand=open,yaw=spin", maxf(duration, 2.2))
+	elif tl.contains("hmm") or tl.contains("bingung") or tl.contains("pilih"):
+		trigger_pose("body=weight_l,la=front,ra=scratch,head=tilt_l", duration)
+	elif mood == "tease":
+		trigger_pose("body=weight_r,la=hip,ra=point,head=tilt_r,eyes=squint,mouth=cat", duration)
+	elif mood == "angry":
+		trigger_pose("body=lean_fwd,arms=cross,head=away,brows=angry", duration)
+	elif mood == "shy" or tl.contains("maaf"):
+		trigger_pose("body=shy_sway,la=cover,ra=front,head=down,blush=0.5", duration)
+	elif mood in ["sad", "plead"]:
+		trigger_pose("body=bow,arms=front,head=down,brows=worried", duration)
+	elif mood in ["sleepy", "relaxed"]:
+		trigger_pose("body=sway,arms=behind,head=tilt_l", duration)
+	else:
 		_pick_action(true)
 
 func update(delta: float, viewport: Viewport, is_playing: bool) -> void:

@@ -290,7 +290,7 @@ func on_llm_reply(res: Dictionary) -> void:
 	busy = defer_remote
 	if not busy:
 		_drain_ask_queue()
-	avatar.trigger_reaction(2.0, mood)
+	avatar.trigger_reaction(2.8, mood, display)
 	if not was_remote and not (run_in_bg and _tool_steps > 0):
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
