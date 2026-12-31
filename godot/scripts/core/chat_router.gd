@@ -215,8 +215,9 @@ func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	var want_vision := (_obs_vision_tick % 3 == 0) or (cur_app != "" and cur_app != _last_obs_app)
 	_last_obs_app = cur_app
 	AppLogger.write("OBSERVER", "ignored=%d vision=%s ctx=%s" % [memory.ignored_count, str(want_vision), ctx.replace("\n", " ")])
-	var tg_hint := "/telegram" if has_tg else ""
-	var obs_prompt := "[SYSTEM: Screen=%s%s. Style: %s. Reply 1 punchy expressive line (NO clichés, NO Latin on JP side). Use MCP tools via | CMD: mcp:<name>:<json> (browser, screen, apps, notify, volume, notes, files%s, pose:). NEVER play/change/skip music unless user explicitly asks, NEVER close Antigravity or Callin?.]" % [ctx, avoid, angle, tg_hint]
+	var tg_hint := ", telegram" if has_tg else ""
+	var obs_tpl := FileAccess.get_file_as_string(AppLogger.root_dir().path_join("prompts/observer.txt")).strip_edges()
+	var obs_prompt := obs_tpl.replace("{{CTX}}", ctx).replace("{{AVOID}}", avoid).replace("{{ANGLE}}", angle).replace("{{TG}}", tg_hint)
 	if want_vision:
 		_tool_goal = ""
 		_tool_steps = 0

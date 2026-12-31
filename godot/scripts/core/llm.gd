@@ -674,7 +674,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	if is_system_turn:
 		if not _is_safe_autonomous_cmd(run_cmd):
 			run_cmd = ""
-	elif not is_cmd_retry and run_cmd == "" and not cmd_retry_done and ((not is_tool_res and (pending_prompt.contains("[AGENT_QUEUE") or LLMParser.promised_cmd(raw_user_only))) or LLMParser.promised_cmd(display)):
+	elif not is_cmd_retry and not is_tool_res and run_cmd == "" and not cmd_retry_done and (pending_prompt.contains("[AGENT_QUEUE") or LLMParser.promised_cmd(raw_user_only) or LLMParser.promised_cmd(display)):
 		cmd_retry_done = true
 		_fallback_reply = {"ok": true, "display": display, "tts": tts, "cmd": "", "mood": mood}
 		_attempts = 0

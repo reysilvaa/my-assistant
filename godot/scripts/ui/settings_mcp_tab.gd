@@ -5,8 +5,9 @@ const EnvStore := preload("res://scripts/core/env_store.gd")
 const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 const _DEFAULT_MCPS := [
-	"media", "browser", "screen", "apps", "input", "telegram",
-	"clipboard", "notify", "volume", "files", "notes", "shell",
+	"media", "screen", "apps", "input", "telegram",
+	"clipboard", "notify", "volume", "shell",
+	"browsermcp", "filesystem", "memory",
 ]
 
 var _mcp_list: VBoxContainer
@@ -103,10 +104,18 @@ func _btn(text: String, primary := false) -> Button:
 	return b
 
 static func _default_mcp_dict() -> Dictionary:
-	var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if OS.get_name() == "Windows" else "res://scripts/system/sysd")
-	var servers := {}
+	var is_win := OS.get_name() == "Windows"
+	var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if is_win else "res://scripts/system/sysd")
+	var npx := "npx.cmd" if is_win else "npx"
+	var home := OS.get_environment("USERPROFILE" if is_win else "HOME")
+	var servers := {
+		"browsermcp": {"command": npx, "args": ["-y", "@browsermcp/mcp@latest"]},
+		"filesystem": {"command": npx, "args": ["-y", "@modelcontextprotocol/server-filesystem", home]},
+		"memory": {"command": npx, "args": ["-y", "@modelcontextprotocol/server-memory"]},
+	}
 	for name in _DEFAULT_MCPS:
-		servers[name] = {"command": sysd, "args": ["mcp", name]}
+		if not servers.has(name):
+			servers[name] = {"command": sysd, "args": ["mcp", name]}
 	return {"mcpServers": servers}
 
 func _load_json_servers(p: String) -> Dictionary:

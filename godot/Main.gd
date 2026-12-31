@@ -166,15 +166,29 @@ func _toggle_record() -> bool:
 	bubble_ui.show("Merekam avatar...", 3.0)
 	return true
 
+func _sync_settings_pos() -> Vector2i:
+	var scr := DisplayServer.screen_get_usable_rect()
+	var wpos := DisplayServer.window_get_position()
+	var wsize := DisplayServer.window_get_size()
+	var sw := settings_ui.win.size
+	var x := wpos.x + wsize.x + 8
+	if x + sw.x > scr.end.x:
+		x = max(scr.position.x, wpos.x - sw.x - 8)
+	return Vector2i(x, clampi(wpos.y, scr.position.y, max(scr.position.y, scr.end.y - sw.y)))
+
 func _toggle_settings() -> void:
 	settings_ui.win.visible = not settings_ui.win.visible
 	if settings_ui.win.visible:
-		settings_ui.win.position = DisplayServer.window_get_position() + Vector2i(DisplayServer.window_get_size().x + 8, 0)
+		settings_ui.win.position = _sync_settings_pos()
 		bubble_ui.hide("settings")
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, bubble_ui.is_confirming())
 
 func _process(delta: float) -> void:
 	var panel_open: bool = settings_ui.win and settings_ui.win.visible
+	if panel_open:
+		var sp := _sync_settings_pos()
+		if settings_ui.win.position != sp:
+			settings_ui.win.position = sp
 	var interactive: bool = panel_open or bubble_ui.is_confirming()
 	if interactive != _last_interactive:
 		_last_interactive = interactive
@@ -362,7 +376,7 @@ func _on_size_toggled() -> void:
 
 func _on_viewport_resized() -> void:
 	var btns: Array[Button] = [close_btn, quiet_btn, size_btn, settings_ui.button, music_btn, next_btn]
-	bubble_ui.apply_resize(get_viewport().get_visible_rect().size.x, win_ctrl, settings_ui.panel, btns, size_btn, voice.recording)
+	bubble_ui.apply_resize(get_viewport().get_visible_rect().size.x, win_ctrl, btns, size_btn, voice.recording)
 
 func _on_submit(text: String) -> void:
 	var p := text.strip_edges()

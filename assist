@@ -86,9 +86,9 @@ case "$CMD" in
       cat > "$MCP_FILE" <<EOF
 {
   "mcpServers": {
-    "browser": { "command": "$SYSD_OUT", "args": ["mcp", "browser"] },
-    "desktop": { "command": "$SYSD_OUT", "args": ["mcp", "desktop"] },
-    "shell": { "command": "$SYSD_OUT", "args": ["mcp", "shell"] }
+    "browsermcp": { "command": "npx", "args": ["-y", "@browsermcp/mcp@latest"] },
+    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "$HOME"] },
+    "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] }
   }
 }
 EOF

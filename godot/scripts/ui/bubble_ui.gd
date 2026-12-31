@@ -335,7 +335,7 @@ func update_mic(recording: bool, _tiny: bool) -> void:
 		if btn:
 			btn.bg_color = UITheme.CYAN
 
-func apply_resize(w: float, win_ctrl: WindowController, settings_panel: PanelContainer, btns: Array[Button], size_btn: Button, recording: bool) -> void:
+func apply_resize(w: float, win_ctrl: WindowController, btns: Array[Button], size_btn: Button, recording: bool) -> void:
 	var s := clampf(w / 400.0, 0.32, 1.2)
 	var mini := s < 0.75
 	var tiny := s <= 0.44

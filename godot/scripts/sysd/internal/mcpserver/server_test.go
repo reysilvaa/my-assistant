@@ -11,14 +11,14 @@ func TestServeMCP(t *testing.T) {
 	in := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"browser","arguments":{"action":"status"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"media","arguments":{"action":"play"}}}`,
 	}, "\n") + "\n"
 
 	var out bytes.Buffer
 	browse := func(args []string) (string, int) { return "mock:" + strings.Join(args, " "), 0 }
 	observe := func(args []string) (string, int) { return "obs:" + strings.Join(args, " "), 0 }
 
-	if err := Serve(strings.NewReader(in), &out, "browser", browse, observe); err != nil {
+	if err := Serve(strings.NewReader(in), &out, "media", browse, observe); err != nil {
 		t.Fatalf("Serve failed: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
@@ -31,7 +31,7 @@ func TestServeMCP(t *testing.T) {
 	}
 	res := callResp["result"].(map[string]any)
 	content := res["content"].([]any)[0].(map[string]any)["text"].(string)
-	if content != "mock:status" {
-		t.Fatalf("expected mock:status, got %q", content)
+	if content != "mock:play" {
+		t.Fatalf("expected mock:play, got %q", content)
 	}
 }

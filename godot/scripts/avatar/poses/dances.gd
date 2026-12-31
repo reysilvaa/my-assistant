@@ -257,23 +257,18 @@ static func record_dwell(dsl: String, delta_score: int) -> void:
 		f.store_string(JSON.stringify(scores))
 		f.close()
 
+static var _pool_cache := {}
+
 static func pool_for(vibe: String) -> Array[String]:
+	if _pool_cache.has(vibe):
+		return _pool_cache[vibe]
 	var out: Array[String] = _load_custom_dances(vibe)
-	var scores := {}
-	if FileAccess.file_exists("user://dance_scores.json"):
-		var p = JSON.parse_string(FileAccess.get_file_as_string("user://dance_scores.json"))
-		if typeof(p) == TYPE_DICTIONARY:
-			scores = p
-	for hit in SysdAPI.memory_search("dance_" + vibe, 50, "dance"):
-		if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) == "dance":
-			var dsl := str(hit.get("text", "")).strip_edges()
-			if dsl != "" and int(scores.get(dsl, 0)) > -3 and not out.has(dsl):
-				out.append(dsl)
 	if out.size() < 8:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		for _i in (8 - out.size()):
 			out.append(generate_combo(vibe, rng))
+	_pool_cache[vibe] = out
 	return out
 
 static func next_fair(key: String, pool: Array[String], rng: RandomNumberGenerator) -> String:
