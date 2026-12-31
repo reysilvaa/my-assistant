@@ -33,6 +33,15 @@ var _sfx_stage := 0
 var _pending_sfx := ""
 var music_playing := false
 var music_vibe := "upbeat"
+var _anim_t := 0.0
+var _audio_rms := 0.0
+var _audio_bass := 0.0
+var _audio_bpm := 120.0
+var _audio_beat := 0.0
+var _audio_poll_t := 0.0
+var _audio_polling := false
+var _rest_foot_y := 0.0
+var _rest_foot_ok := false
 var swap_state := ""
 var swap_t := 0.0
 var pending_model_path := ""
@@ -280,7 +289,6 @@ func update(delta: float, viewport: Viewport, is_playing: bool) -> void:
 	if action_t >= action_dur:
 		if pose_loop:
 			action_t = fmod(action_t, maxf(action_dur, 0.25))
-			_sfx_stage = 0
 		else:
 			_pick_action(talking)
 
@@ -374,8 +382,14 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	st["sfx_stage"] = _sfx_stage
 	st["sfx"] = ""
+	var tempo_mul := clampf(_audio_bpm / 120.0, 0.75, 1.50) if (music_playing and _audio_rms > 0.04) else 1.0
+	_anim_t += delta * tempo_mul
+	_audio_beat = lerpf(_audio_beat, 0.0, minf(1.0, delta * 6.0))
+	st["audio_rms"] = _audio_rms
+	st["audio_bass"] = _audio_bass
+	st["audio_beat"] = _audio_beat
 	var eff_action := "body=walk,legs=walk,arms=down" if swap_state != "" else action_name
-	AvatarPoses.apply_pose(eff_action, t, action_t, action_dur, st)
+	AvatarPoses.apply_pose(eff_action, _anim_t, action_t, action_dur, st)
 	_sfx_stage = st["sfx_stage"]
 	if st["sfx"] != "":
 		_pending_sfx = st["sfx"]
@@ -389,8 +403,29 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
 	_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
 	_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + st["h_pitch"] * 0.5, c_roll * 0.4, dt_head)
-	var dt_leg: float = min(1.0, delta * (4.8 if fast_pose else 3.5))
+	if music_playing:
+		_audio_poll_t += delta
+		if _audio_poll_t >= 0.14 and not _audio_polling:
+			_audio_poll_t = 0.0
+			_audio_polling = true
+			WorkerThreadPool.add_task(_poll_audio_http)
+	else:
+		_audio_rms = lerpf(_audio_rms, 0.0, minf(1.0, delta * 5.0))
+		_audio_bass = lerpf(_audio_bass, 0.0, minf(1.0, delta * 6.0))
+		_audio_beat = lerpf(_audio_beat, 0.0, minf(1.0, delta * 8.0))
+	var dt_leg: float = min(1.0, delta * (7.0 if fast_pose else 4.2))
 	_pose_legs(st["legs"], dt_leg)
+	# Exact bone-level floor grounding: lock lowest foot to rest floor height so avatar never floats
+	if root and not bool(st.get("airborne", false)) and bone_ids.has("LeftFoot") and bone_ids.has("RightFoot"):
+		var lf: int = bone_ids["LeftFoot"]
+		var rf: int = bone_ids["RightFoot"]
+		if not _rest_foot_ok:
+			_rest_foot_y = minf(skeleton.get_bone_global_rest(lf).origin.y, skeleton.get_bone_global_rest(rf).origin.y)
+			_rest_foot_ok = true
+		var cur_y := minf(skeleton.get_bone_global_pose(lf).origin.y, skeleton.get_bone_global_pose(rf).origin.y)
+		var sy := skeleton.global_transform.basis.get_scale().y
+		var grounded_y := base_y + clampf((_rest_foot_y - cur_y) * sy, -model_height * 0.45, 0.0)
+		root.position.y = lerpf(root.position.y, grounded_y, minf(1.0, delta * 14.0))
 
 	var w1 := sin(t * 1.4)
 	var w2 := cos(t * 1.1)
@@ -416,9 +451,44 @@ func _find_rig(node: Node) -> void:
 		_find_rig(c)
 
 func _cache_bone_rests() -> void:
+	_rest_foot_ok = false
 	if skeleton == null:
 		return
 	finger_groups = AvatarRig.cache_bones(skeleton, bone_ids, bone_rest, bone_inv_rest)
+
+func _poll_audio_http() -> void:
+	var hc := HTTPClient.new()
+	var addr := OS.get_environment("SYSD_ADDR")
+	if addr == "": addr = "127.0.0.1:5056"
+	var sp := addr.split(":")
+	var host := sp[0]
+	var port := int(sp[1]) if sp.size() > 1 else 5056
+	if hc.connect_to_host(host, port) == OK:
+		var t0 := Time.get_ticks_msec()
+		while hc.get_status() in [HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_RESOLVING] and Time.get_ticks_msec() - t0 < 250:
+			hc.poll()
+			OS.delay_msec(2)
+		if hc.get_status() == HTTPClient.STATUS_CONNECTED:
+			var hdrs := PackedStringArray(["Content-Type: application/json"])
+			var tok := OS.get_environment("SYSD_TOKEN")
+			if tok != "": hdrs.append("Authorization: Bearer " + tok)
+			hc.request(HTTPClient.METHOD_POST, "/observe", hdrs, "{\"args\":[\"--audio-level\"]}")
+			while hc.get_status() == HTTPClient.STATUS_REQUESTING and Time.get_ticks_msec() - t0 < 350:
+				hc.poll()
+				OS.delay_msec(2)
+			if hc.has_response():
+				var body := PackedByteArray()
+				while hc.get_status() == HTTPClient.STATUS_BODY and Time.get_ticks_msec() - t0 < 400:
+					hc.poll()
+					body.append_array(hc.read_response_body_chunk())
+				var parts := body.get_string_from_utf8().strip_edges().split(" ", false)
+				if parts.size() >= 4:
+					_audio_rms = lerpf(_audio_rms, clampf(float(parts[0]), 0.0, 1.0), 0.55)
+					_audio_bass = lerpf(_audio_bass, clampf(float(parts[1]), 0.0, 1.0), 0.65)
+					_audio_bpm = lerpf(_audio_bpm, clampf(float(parts[2]), 65.0, 200.0), 0.35)
+					_audio_beat = maxf(_audio_beat * 0.65, clampf(float(parts[3]), 0.0, 1.0))
+	hc.close()
+	_audio_polling = false
 
 func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weight: float) -> void:
 	AvatarRig.pose_arm(skeleton, bone_ids, bone_rest, bone_inv_rest, finger_groups, _pose_st, _last_hand_shape, _hand_settle, side_key, s, p, wa, wb, weight)

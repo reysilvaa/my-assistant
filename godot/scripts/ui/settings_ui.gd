@@ -37,7 +37,8 @@ func build(
 	on_toggle: Callable,
 	on_outfit: Callable,
 	on_volume: Callable,
-	on_pose: Callable
+	on_pose: Callable,
+	on_record: Callable = Callable()
 ) -> void:
 	var vp := root_ui.get_viewport()
 	if vp:
@@ -223,6 +224,15 @@ func build(
 		on_pose.call("body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock", 3.0, "Tok tok! Halo di luar sana!")
 	)
 	act_row.add_child(glass_btn)
+
+	if on_record.is_valid():
+		var rec_btn := _btn("Rekam")
+		rec_btn.pressed.connect(func():
+			var is_rec: bool = on_record.call()
+			rec_btn.text = "Stop" if is_rec else "Rekam"
+			UITheme.style_btn(rec_btn, is_rec, 32)
+		)
+		act_row.add_child(rec_btn)
 
 	# --- Tab 2: MCP ---
 	_tab_mcp = VBoxContainer.new()

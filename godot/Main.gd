@@ -59,6 +59,8 @@ var _last_mood := ""
 var _last_music := false
 var _last_vibe := ""
 var _show_poll_accum := 0.0
+var _rec_pid := -1
+var _rec_out := ""
 
 func _ready() -> void:
 	PhysicsServer2D.set_active(false)
@@ -100,7 +102,8 @@ func _ready() -> void:
 		func(pose_name: String, dur: float, msg: String):
 			avatar.trigger_pose(pose_name, dur)
 			avatar.set_mood("happy")
-			bubble_ui.show(msg, 4.0)
+			bubble_ui.show(msg, 4.0),
+		_toggle_record
 	)
 	sfx_player = AudioStreamPlayer.new()
 	add_child(sfx_player)
@@ -125,10 +128,43 @@ func _ready() -> void:
 	_on_viewport_resized()
 
 func _exit_tree() -> void:
+	if _rec_pid != -1:
+		_toggle_record()
 	memory.flush_disk()
 	tts_player.set_duck(false, true)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
+
+func _toggle_record() -> bool:
+	if _rec_pid != -1:
+		if OS.get_name() == "Windows":
+			OS.execute("taskkill", PackedStringArray(["/PID", str(_rec_pid), "/T"]))
+		else:
+			OS.execute("kill", PackedStringArray(["-INT", str(_rec_pid)]))
+		_rec_pid = -1
+		bubble_ui.show("Rekaman disimpan:\n" + _rec_out, 5.0)
+		return false
+	var wp := DisplayServer.window_get_position()
+	var ws := DisplayServer.window_get_size()
+	var w := (ws.x / 2) * 2
+	var h := (ws.y / 2) * 2
+	var home := OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")
+	var vdir := home.path_join("Videos")
+	DirAccess.make_dir_recursive_absolute(vdir)
+	_rec_out = vdir.path_join("chelsea_%s.mp4" % Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_"))
+	var args: PackedStringArray
+	if OS.get_name() == "Windows":
+		args = PackedStringArray(["-y", "-f", "gdigrab", "-framerate", "24", "-offset_x", str(wp.x), "-offset_y", str(wp.y), "-video_size", "%dx%d" % [w, h], "-i", "desktop", "-c:v", "libx264", "-pix_fmt", "yuv420p", _rec_out])
+	else:
+		var disp := OS.get_environment("DISPLAY")
+		if disp == "": disp = ":0.0"
+		args = PackedStringArray(["-y", "-f", "x11grab", "-framerate", "24", "-video_size", "%dx%d" % [w, h], "-i", "%s+%d,%d" % [disp, wp.x, wp.y], "-c:v", "libx264", "-pix_fmt", "yuv420p", _rec_out])
+	_rec_pid = OS.create_process("ffmpeg", args)
+	if _rec_pid == -1:
+		bubble_ui.show("Gagal rekam (ffmpeg belum terinstall).", 4.0)
+		return false
+	bubble_ui.show("Merekam avatar...", 3.0)
+	return true
 
 func _toggle_settings() -> void:
 	settings_ui.panel.visible = not settings_ui.panel.visible
@@ -158,7 +194,7 @@ func _process(delta: float) -> void:
 		sfx_player.play()
 
 	var sliding: bool = _peeking or _edge_idle >= EDGE_HIDE_DELAY
-	var can_walk := not sliding and not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop
+	var can_walk := not sliding and not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop and not _last_music
 	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not panel_open)
 	if dodge_dir != 0.0:
 		var walk_dsl := "body=walk,legs=walk,arms=down"

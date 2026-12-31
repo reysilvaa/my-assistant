@@ -35,8 +35,11 @@ static func run_dir() -> String:
 	var d := OS.get_environment("XDG_RUNTIME_DIR")
 	return d if d != "" else "/tmp"
 
+static func sysd_bin() -> String:
+	return ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if OS.get_name() == "Windows" else "res://scripts/system/sysd")
+
 static func _sysd(sub: String, args: PackedStringArray = PackedStringArray(), out: Array = []) -> int:
-	var bin := ProjectSettings.globalize_path("res://scripts/system/sysd.exe" if OS.get_name() == "Windows" else "res://scripts/system/sysd")
+	var bin := sysd_bin()
 	if not FileAccess.file_exists(bin):
 		return -1
 	return OS.execute(bin, PackedStringArray([sub]) + args, out)
@@ -62,7 +65,7 @@ static func is_dangerous(cmd: String) -> bool:
 	return false
 
 static func _to_ps_cmd(cmd: String) -> String:
-	var sysd := ProjectSettings.globalize_path("res://scripts/system/sysd.exe")
+	var sysd := sysd_bin()
 	if _rx_obs == null:
 		_rx_obs = RegEx.new()
 		_rx_obs.compile("(?:[^\\s\"']*[\\\\/])?observe\\.sh\\b")
@@ -98,15 +101,6 @@ static func run(cmd: String) -> Dictionary:
 	elif text.length() > 2400:
 		text = text.substr(0, 2400) + "..."
 	return {"ok": code == 0, "code": code, "blocked": false, "output": text}
-
-static func run_async(cmd: String) -> bool:
-	if is_dangerous(cmd):
-		return false
-	if OS.get_name() == "Windows":
-		OS.create_process("powershell", PackedStringArray(["-NoProfile", "-WindowStyle", "Hidden", "-Command", _to_ps_cmd(cmd)]))
-		return true
-	OS.create_process("bash", PackedStringArray(["-c", _SCRUB_ENV + _PATH_PREFIX + cmd]))
-	return true
 
 static func run_parallel(cmds: Array[String], on_progress: Callable, on_done: Callable) -> void:
 	var valid: Array[String] = []

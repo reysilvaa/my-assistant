@@ -2,7 +2,7 @@ class_name Voice
 extends RefCounted
 
 const AppLogger := preload("res://scripts/core/logger.gd")
-const EnvStore := preload("res://scripts/core/env_store.gd")
+const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 const DAEMON_URL := "http://127.0.0.1:5055/tts"
 
@@ -51,11 +51,7 @@ func synthesize_async(tts_text: String, on_done: Callable, style_id := 0, speed 
 			f.store_string(tts_text)
 			f.close()
 		var out := []
-		var curl_args := PackedStringArray(["-fsS", "--max-time", "20", "-X", "POST"])
-		var tok := EnvStore.get_var("SYSD_TOKEN", "")
-		if tok != "":
-			curl_args.append_array(PackedStringArray(["-H", "Authorization: Bearer " + tok]))
-		curl_args.append_array(PackedStringArray(["--data-binary", "@" + req_file, url]))
+		var curl_args := PackedStringArray(["-fsS", "--max-time", "20", "-X", "POST"]) + SysdAPI.auth_args() + PackedStringArray(["--data-binary", "@" + req_file, url])
 		var code := OS.execute("curl", curl_args, out)
 		DirAccess.remove_absolute(req_file)
 		var wav_path := ("".join(out)).strip_edges()

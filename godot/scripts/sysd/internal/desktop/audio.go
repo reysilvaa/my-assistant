@@ -3,8 +3,10 @@
 package desktop
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"regexp"
@@ -155,23 +157,113 @@ func getStreamVolume(id string) (string, bool) {
 	return fields[1], true
 }
 
-// AudioLevel returns a rough output energy (0.00..1.00) on Linux using wpctl/PipeWire.
-func AudioLevel() (string, int) {
-	if out, err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Output(); err == nil {
-		if strings.Contains(string(out), "MUTED") {
-			return "0.00", 0
+var (
+	meterMu      sync.Mutex
+	meterRunning bool
+	meterLastReq time.Time
+	meterRMS     float64
+	meterBass    float64
+	meterBPM     float64 = 120.0
+	meterBeat    float64
+)
+
+func startAudioMeterLocked() {
+	meterRunning = true
+	go func() {
+		defer func() {
+			meterMu.Lock()
+			meterRunning = false
+			meterRMS = 0
+			meterBass = 0
+			meterBPM = 120.0
+			meterBeat = 0
+			meterMu.Unlock()
+		}()
+		cmd := exec.Command("parec", "--format=s16le", "--rate=8000", "--channels=1", "--latency-msec=40", "-d", "@DEFAULT_MONITOR@")
+		stdout, err := cmd.StdoutPipe()
+		if err != nil || cmd.Start() != nil {
+			return
 		}
-		fields := strings.Fields(string(out))
-		if len(fields) >= 2 {
-			if v, err := strconv.ParseFloat(fields[1], 64); err == nil {
-				if v < 0 {
-					v = 0
-				} else if v > 1 {
-					v = 1
-				}
-				return fmt.Sprintf("%.2f", v), 0
+		defer func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}()
+		buf := make([]byte, 640) // 320 samples = 40ms @ 8kHz
+		lp, bassAvg, beatPulse, bpm := 0.0, 0.25, 0.0, 120.0
+		peakRMS, peakBass := 0.015, 0.012
+		var lastBeat time.Time
+		var intervals [8]float64
+		ivIdx, ivCount := 0, 0
+		const alpha = 0.14 // ~180Hz low-pass for bass/kick dentuman
+		for {
+			meterMu.Lock()
+			idle := time.Since(meterLastReq) > 6*time.Second
+			meterMu.Unlock()
+			if idle {
+				return
 			}
+			n, err := stdout.Read(buf)
+			if err != nil || n < 2 {
+				return
+			}
+			samples := n / 2
+			var sumSq, bassSq float64
+			for i := 0; i < samples; i++ {
+				s := float64(int16(binary.LittleEndian.Uint16(buf[i*2:]))) / 32768.0
+				sumSq += s * s
+				lp += alpha * (s - lp)
+				bassSq += lp * lp
+			}
+			rawRMS := math.Sqrt(sumSq / float64(samples))
+			rawBass := math.Sqrt(bassSq / float64(samples))
+			peakRMS = math.Max(0.006, math.Max(rawRMS, peakRMS*0.985))
+			peakBass = math.Max(0.005, math.Max(rawBass, peakBass*0.985))
+			rms := math.Min(1.0, rawRMS/peakRMS)
+			bass := math.Min(1.0, rawBass/peakBass)
+			if rawRMS < 0.0015 {
+				rms, bass = 0, 0
+			}
+			beatPulse *= 0.62
+			now := time.Now()
+			if bass > bassAvg*1.28 && bass > 0.35 && (lastBeat.IsZero() || now.Sub(lastBeat) >= 250*time.Millisecond) {
+				beatPulse = 1.0
+				if !lastBeat.IsZero() {
+					dt := now.Sub(lastBeat).Seconds()
+					if dt >= 0.25 && dt <= 1.2 {
+						intervals[ivIdx] = dt
+						ivIdx = (ivIdx + 1) % len(intervals)
+						if ivCount < len(intervals) {
+							ivCount++
+						}
+						var sum float64
+						for j := 0; j < ivCount; j++ {
+							sum += intervals[j]
+						}
+						est := 60.0 / (sum / float64(ivCount))
+						bpm = bpm*0.7 + math.Max(65, math.Min(200, est))*0.3
+					}
+				}
+				lastBeat = now
+			}
+			bassAvg = bassAvg*0.88 + bass*0.12
+			meterMu.Lock()
+			meterRMS = rms
+			meterBass = bass
+			meterBPM = bpm
+			meterBeat = beatPulse
+			meterMu.Unlock()
 		}
+	}()
+}
+
+// AudioLevel returns live wave RMS, bass, estimated BPM, and beat pulse ("<rms> <bass> <bpm> <beat>").
+func AudioLevel() (string, int) {
+	meterMu.Lock()
+	meterLastReq = time.Now()
+	if !meterRunning {
+		startAudioMeterLocked()
 	}
-	return "0.00", 0
+	rms, bass, bpm, beat := meterRMS, meterBass, meterBPM, meterBeat
+	meterMu.Unlock()
+	return fmt.Sprintf("%.2f %.2f %.0f %.2f", rms, bass, bpm, beat), 0
 }

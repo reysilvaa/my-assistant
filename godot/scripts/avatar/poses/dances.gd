@@ -1,11 +1,13 @@
 extends RefCounted
 
+const SysdAPI := preload("res://scripts/core/sysd_api.gd")
+
 const VIBE_SLOTS := {
 	"hype": {
 		"body": ["dance", "bounce", "dance", "jump"],
 		"legs": ["step", "tiptoe", "cross", ""],
 		"hips": ["wiggle", "pop", "sway", "twist_l", "twist_r"],
-		"arms": ["wave", "fist_up", "clap", "up", "wide", "heart", "shrug", "peace"],
+		"arms": ["ears", "wave", "fist_up", "clap", "up", "heart", "shrug", "peace"],
 		"la": ["hip", "up", "point", "wave", "cheek", "salute", "beckon", "behind"],
 		"ra": ["up", "hip", "point", "wave", "cheek", "peace", "clap"],
 		"hand": ["open", "peace", "gun", "fist", "ok"],
@@ -18,9 +20,9 @@ const VIBE_SLOTS := {
 		"body": ["bounce", "dance", "lean_back", "lean_fwd"],
 		"legs": ["step", "lunge", "cross", ""],
 		"hips": ["pop", "wiggle", "twist_l", "twist_r"],
-		"arms": ["wide", "fist_up", "cross", "front", "clap", "shrug"],
-		"la": ["hip", "behind", "point", "fist_up", "wide", "salute"],
-		"ra": ["fist_up", "point", "hip", "wide", "behind"],
+		"arms": ["fist_up", "cross", "front", "clap", "shrug"],
+		"la": ["hip", "behind", "point", "fist_up", "salute"],
+		"ra": ["fist_up", "point", "hip", "behind"],
 		"hand": ["rock", "fist", "gun"],
 		"head": ["nod", "shake", "tilt_l", "tilt_r", "proud"],
 		"eyes": ["squint", "glare", "joy", "wink_l", "wink_r"],
@@ -45,7 +47,7 @@ const VIBE_SLOTS := {
 		"body": ["sway", "weight_l", "weight_r", "shy_sway", "lean_back"],
 		"legs": ["cross", "tiptoe", ""],
 		"hips": ["sway", "twist_l", "twist_r"],
-		"arms": ["front", "wide", "hug", "behind", "cheek", "stretch", "clap"],
+		"arms": ["front", "hug", "behind", "cheek", "stretch", "clap"],
 		"la": ["chin", "behind", "hip", "wave", "heart"],
 		"ra": ["front", "cheek", "wave", "chin", "hip", "hand_mouth"],
 		"hand": ["soft_cup", "open", "peace"],
@@ -58,7 +60,7 @@ const VIBE_SLOTS := {
 		"body": ["dance", "sway", "bounce", "weight_l", "weight_r", "shy_sway"],
 		"legs": ["step", "cross", "tiptoe", "curtsy", ""],
 		"hips": ["wiggle", "pop", "sway", "twist_l", "twist_r"],
-		"arms": ["up", "heart", "clap", "wide", "wave", "peace", "shrug"],
+		"arms": ["ears", "up", "heart", "clap", "wave", "peace", "shrug"],
 		"la": ["wave", "hip", "cheek", "peace", "point", "behind", "beckon"],
 		"ra": ["up", "wave", "peace", "hip", "cheek", "salute", "front"],
 		"hand": ["peace", "open", "heart", "ok", "gun"],
@@ -122,27 +124,7 @@ static func _build_stage(spec: Dictionary, rng: RandomNumberGenerator) -> String
 	# Keep legs grounded unless body itself is jumping
 	if body == "jump":
 		parts.append("legs=hop")
-	elif rng.randf() < 0.52:
-		# Independent left/right legs, knees, ankles, and feet (grounded)
-		var l_leg := str(["straight", "straight", "fwd", "back"][rng.randi() % 4])
-		var r_leg := str(["straight", "straight", "back", "fwd"][rng.randi() % 4])
-		if l_leg != "straight": parts.append("lleg=" + l_leg)
-		if r_leg != "straight": parts.append("rleg=" + r_leg)
-		parts.append("lknee=" + str(["straight", "soft", "bend"][rng.randi() % 3]))
-		parts.append("rknee=" + str(["straight", "soft", "bend"][rng.randi() % 3]))
-		if rng.randf() < 0.65:
-			parts.append("lfoot=" + str(["flat", "tiptoe", "relax"][rng.randi() % 3]))
-		if rng.randf() < 0.65:
-			parts.append("rfoot=" + str(["flat", "tiptoe", "relax"][rng.randi() % 3]))
-		if rng.randf() < 0.45:
-			parts.append("lankle=" + str(["flat", "in", "out"][rng.randi() % 3]))
-		if rng.randf() < 0.45:
-			parts.append("rankle=" + str(["flat", "in", "out"][rng.randi() % 3]))
-		if rng.randf() < 0.55:
-			parts.append("ltoe=" + str(["straight", "in", "out"][rng.randi() % 3]))
-		if rng.randf() < 0.55:
-			parts.append("rtoe=" + str(["straight", "in", "out"][rng.randi() % 3]))
-	elif spec.has("legs") and rng.randf() < 0.70:
+	elif spec.has("legs") and rng.randf() < 0.85:
 		var leg_pick := str(spec["legs"][rng.randi() % spec["legs"].size()])
 		if leg_pick != "":
 			parts.append("legs=" + leg_pick)
@@ -294,6 +276,11 @@ static func idle_pool() -> Array[String]:
 
 static func pool_for(vibe: String) -> Array[String]:
 	var out: Array[String] = _load_custom_dances(vibe)
+	for hit in SysdAPI.memory_search("dance_" + vibe):
+		if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) == "dance":
+			var dsl := str(hit.get("text", "")).strip_edges()
+			if dsl != "" and not out.has(dsl):
+				out.append(dsl)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	for _i in 24:

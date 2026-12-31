@@ -16,7 +16,7 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	if dsl == "" or dsl == "idle":
 		return
 	var stages := dsl.split(">", false)
-	var stage_dur := maxf(action_dur / float(stages.size()), 0.25)
+	var stage_dur := clampf(action_dur / float(stages.size()), 0.35, 2.2)
 	var stage_idx := int(action_t / stage_dur) % stages.size()
 	var local_t := fmod(action_t, stage_dur)
 	var ramp := smoothstep(0.0, 0.35, local_t)
@@ -27,9 +27,18 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 		if eq > 0:
 			kv[tok.substr(0, eq).strip_edges().to_lower()] = tok.substr(eq + 1).strip_edges().to_lower()
 
-	var tt := t * clampf(float(kv.get("speed", "1.0")), 0.4, 3.0)
-	var amp := clampf(float(kv.get("amp", "1.0")), 0.3, 2.0)
+	var rms: float = float(st.get("audio_rms", 0.0))
+	var bass: float = float(st.get("audio_bass", 0.0))
+	var beat: float = float(st.get("audio_beat", 0.0))
+	var tt := t * clampf(float(kv.get("speed", "1.0")), 0.45, 2.2)
+	var amp := clampf(float(kv.get("amp", "1.0")) * (0.90 + rms * 0.75 if rms > 0.03 else 1.0), 0.3, 1.9)
 	Body.apply(kv, tt, amp, ramp, st)
+	var kick := clampf(maxf(beat * 0.7, maxf(0.0, bass - 0.15)), 0.0, 1.0)
+	if kick > 0.05:
+		st["hip_pitch"] = clampf(float(st["hip_pitch"]) + kick * 0.08, -0.25, 0.28)
+		st["c_pitch"] = clampf(float(st["c_pitch"]) - kick * 0.05, -0.25, 0.55)
+		st["h_pitch"] = float(st["h_pitch"]) + kick * 0.07
+		st["ry"] = float(st["ry"]) - kick * 0.016
 	Head.apply(kv, tt, amp, ramp, st)
 	Arms.apply(kv, tt, amp, ramp, local_t, stage_dur, st)
 	Legs.apply(kv, tt, amp, ramp, st)

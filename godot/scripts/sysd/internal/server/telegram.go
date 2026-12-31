@@ -173,29 +173,22 @@ func transcribeTelegramVoice(c *http.Client, token, fileID string) string {
 		return ""
 	}
 	home, _ := os.UserHomeDir()
+	whisperBin := filepath.Join(home, ".local", "bin", "whisper-cli")
+	if runtime.GOOS == "windows" {
+		whisperBin += ".exe"
+	}
+	modelPath := filepath.Join(home, ".local", "share", "whisper.cpp", "models", "ggml-base.bin")
 	var out []byte
 	var err error
-	if runtime.GOOS == "windows" {
-		whisperBin := filepath.Join(home, ".local", "bin", "whisper-cli.exe")
-		modelPath := filepath.Join(home, ".local", "share", "whisper.cpp", "models", "ggml-base.bin")
-		if _, stErr := os.Stat(whisperBin); stErr == nil {
-			out, err = exec.Command(whisperBin, "-m", modelPath, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav).Output()
-		} else {
-			py := filepath.Join(home, ".local", "share", "pipx", "venvs", "piper-tts", "Scripts", "python.exe")
-			if _, pyErr := os.Stat(py); pyErr != nil {
-				py = "python"
-			}
-			exePath, _ := os.Executable()
-			sttScript := filepath.Join(filepath.Dir(exePath), "..", "audio", "win_stt.py")
-			out, err = exec.Command(py, sttScript, wav).Output()
-		}
+	if _, stErr := os.Stat(whisperBin); stErr == nil || runtime.GOOS != "windows" {
+		out, err = exec.Command(whisperBin, "-m", modelPath, "-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np", "--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav).Output()
 	} else {
-		out, err = exec.Command(
-			home+"/.local/bin/whisper-cli",
-			"-m", home+"/.local/share/whisper.cpp/models/ggml-base.bin",
-			"-l", "id", "-t", "4", "-bo", "1", "-bs", "1", "-np",
-			"--prompt", "Bahasa Indonesia santai", "-nt", "-f", wav,
-		).Output()
+		py := filepath.Join(home, ".local", "share", "pipx", "venvs", "piper-tts", "Scripts", "python.exe")
+		if _, pyErr := os.Stat(py); pyErr != nil {
+			py = "python"
+		}
+		exePath, _ := os.Executable()
+		out, err = exec.Command(py, filepath.Join(filepath.Dir(exePath), "..", "audio", "win_stt.py"), wav).Output()
 	}
 	if err != nil {
 		return ""

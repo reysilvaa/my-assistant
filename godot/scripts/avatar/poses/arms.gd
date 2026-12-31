@@ -12,7 +12,7 @@ const ARM_MAP := {
 	"hug":        [0.42, 0.62, 0.48, 0.46, -0.10, "open"],
 	"up":         [-0.45, 0.22, 0.85, 0.45, -0.05, "open"],
 	"stretch":    [-0.58, 0.18, 0.85, 0.20, -0.10, "open"],
-	"wide":       [0.40, 0.15, 0.55, 0.32, -0.06, "open"],
+	"wide":       [0.18, 0.34, 0.65, 0.85, -0.08, "open"],
 	"hip":        [0.76, -0.08, -0.35, 1.38, 0.22, "fist"],
 	"chin":       [0.70, 0.56, 0.42, 1.58, 0.12, "soft_cup"],
 	"cheek":      [0.64, 0.48, 0.55, 1.42, 0.08, "soft_cup"],
@@ -27,13 +27,14 @@ const ARM_MAP := {
 	"salute":     [0.30, 0.46, 0.68, 1.62, -0.12, "open"],
 	"glass":      [0.45, 0.92, 0.40, 0.42, -0.25, "open"],
 	"knock":      [0.42, 0.95, 0.55, 0.75, 0.10, "fist"],
-	"clap":       [0.98, 0.96, -0.06, 1.30, -0.08, "open"],
+	"clap":       [0.74, 0.88, 0.12, 1.35, 0.05, "open"],
 	"peace":      [0.46, 0.50, 0.70, 1.46, -0.10, "peace"],
 	"fist_up":    [0.76, 0.56, 0.32, 1.30, 0.06, "fist"],
 	"fist_bump":  [0.58, 0.96, 0.35, 0.35, 0.04, "fist"],
 	"shrug":      [0.58, 0.26, 0.72, 1.12, -0.25, "open"],
 	"facepalm":   [0.46, 0.74, 0.32, 1.66, 0.18, "open"],
 	"claw":       [0.68, 0.58, 0.42, 1.28, 0.22, "claw"],
+	"ears":       [-0.08, 0.24, 0.78, 1.88, 0.34, "fist"],
 }
 
 const WRIST_MAP := {"straight": 0.0, "flex": 0.45, "back": -0.45, "droop": 0.55, "up": -0.50}
@@ -81,6 +82,10 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, action_t: 
 		st["la"][4] = wv; st["ra"][4] = wv
 	if kv.has("lwrist"): st["la"][4] = _val(kv["lwrist"], WRIST_MAP, -0.90, 0.90)
 	if kv.has("rwrist"): st["ra"][4] = _val(kv["rwrist"], WRIST_MAP, -0.90, 0.90)
+	if str(kv.get("wrist_flap", "")) == "1":
+		var fl := sin(tt * 8.6) * amp * ramp
+		st["la"][4] += fl * 0.65; st["ra"][4] += fl * 0.65
+		st["la"][7] += fl * 0.45; st["ra"][7] += fl * 0.45
 	var pb: String = str(kv.get("palm", ""))
 	if pb != "":
 		var pv := _val(pb, PALM_MAP, -1.20, 1.20)
@@ -115,9 +120,8 @@ static func _animate(a: Array, name: String, tt: float, side: float, k: float, a
 			var kn := sin(tt * 14.0) * 0.22 * k
 			a[1] += kn; a[3] -= kn * 1.4
 		"clap":
-			var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
-			var c := maxf(sin(clampf((p - 0.14) / 0.28, 0.0, 1.0) * PI), sin(clampf((p - 0.43) / 0.28, 0.0, 1.0) * PI))
-			a[1] = lerpf(0.72, 1.16, c); a[3] = lerpf(0.92, 1.62, c)
+			var c := 0.5 + 0.5 * sin(tt * 8.0)
+			a[0] = 0.74; a[1] = lerpf(0.62, 1.08, c); a[3] = lerpf(0.95, 1.72, c); a[6] = -0.55
 		"fist_up", "claw":
 			var b := absf(sin(tt * 5.0)) * k
 			a[0] -= b * 0.12; a[3] += b * 0.14

@@ -17,11 +17,11 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	var body_mode: String = str(kv.get("body", ""))
 	var beat_dip := 0.0
 	if body_mode in ["bounce", "excited"]:
-		beat_dip = absf(sin(tt * 5.6)) * 0.26 * k
+		beat_dip = absf(sin(tt * 6.4)) * 0.44 * k
 	elif body_mode == "dance":
-		beat_dip = absf(sin(tt * 6.4)) * 0.24 * k
+		beat_dip = absf(sin(tt * 8.4)) * 0.42 * k
 	elif body_mode == "sway":
-		beat_dip = absf(sin(tt * 2.4)) * 0.12 * k
+		beat_dip = absf(sin(tt * 2.4)) * 0.16 * k
 	var lg: Array = [
 		-0.04 - wl * 0.10 - beat_dip * 0.55, -0.04 - wr * 0.10 - beat_dip * 0.55,
 		0.08 + wl * 0.24 + beat_dip, 0.08 + wr * 0.24 + beat_dip,
@@ -76,23 +76,23 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var lag := maxf(0.0, sin(tt * 7.8 - 0.45)) * k
 			lg = [-0.14 - jp * 0.18, -0.14 - jp * 0.18, 0.26 + jp * 0.42, 0.26 + jp * 0.42, 0.24 * lag, 0.24 * lag, 0.07, -0.07, 0.08, -0.08]
 		"step":
-			var ph := sin(tt * 6.4)
-			var ph_lag := sin(tt * 6.4 - 0.45)
+			var ph := sin(tt * 6.8)
+			var ph_lag := sin(tt * 6.8 - 0.45)
 			var sp := maxf(0.0, ph) * k
 			var sp2 := maxf(0.0, -ph) * k
 			var sp_lag := maxf(0.0, ph_lag) * k
 			var sp2_lag := maxf(0.0, -ph_lag) * k
 			l_lift = clampf(sp * 1.4, 0.0, 1.0)
 			r_lift = clampf(sp2 * 1.4, 0.0, 1.0)
-			var stance_bend := 0.14 + beat_dip * 0.45
+			var stance_bend := 0.20 + beat_dip * 0.55
 			lg = [
-				-0.16 * sp - 0.05 * (1.0 - l_lift),
-				-0.16 * sp2 - 0.05 * (1.0 - r_lift),
-				0.30 * sp + stance_bend,
-				0.30 * sp2 + stance_bend,
-				0.18 * sp_lag,
-				0.18 * sp2_lag,
-				0.05, -0.05, 0.06, -0.06,
+				-0.44 * sp - 0.08 * (1.0 - l_lift),
+				-0.44 * sp2 - 0.08 * (1.0 - r_lift),
+				0.68 * sp + stance_bend,
+				0.68 * sp2 + stance_bend,
+				0.28 * sp_lag,
+				0.28 * sp2_lag,
+				0.07 + 0.14 * sp, -0.07 - 0.14 * sp2, 0.10, -0.10,
 			]
 		"walk":
 			var w := sin(tt * 8.5) * k
@@ -139,12 +139,7 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		var flat_r := clampf(-(hp + float(lg[1]) + float(lg[3])), -0.65, 0.65)
 		lg[4] = lerpf(float(lg[4]), flat_l, lg_w)
 		lg[5] = lerpf(float(lg[5]), flat_r, rg_w)
-		# Smoothly drop pelvis based on planted knee bend (no binary snap / floating)
-		if not kv.has("y") and not (body_mode in ["sit", "float", "jump", "selfie"]):
-			var w_tot := maxf(lg_w + rg_w, 0.001)
-			var planted_knee := (float(lg[2]) * lg_w + float(lg[3]) * rg_w) / w_tot
-			if planted_knee > 0.04:
-				st["ry"] -= (1.0 - cos(clampf(planted_knee, 0.0, 1.8) * 0.62)) * 0.46
+	st["airborne"] = airborne or (body_mode in ["sit", "float", "jump", "selfie"])
 
 	var fb: String = str(kv.get("feet", ""))
 	if fb != "":

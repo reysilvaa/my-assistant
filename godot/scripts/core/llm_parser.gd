@@ -7,7 +7,6 @@ const VALID_MOODS := [
 
 static var _rx_think: RegEx
 static var _rx_cjk: RegEx
-static var _rx_hist: RegEx
 static var _rx_fence: RegEx
 static var _rx_tail: RegEx
 static var _rx_jp: RegEx
@@ -21,7 +20,6 @@ static func _ensure_rx() -> void:
 		return
 	_rx_think = RegEx.new(); _rx_think.compile("(?s)<think>.*?</think>")
 	_rx_cjk = RegEx.new(); _rx_cjk.compile("[\\x{4e00}-\\x{9fff}\\x{3040}-\\x{30ff}]")
-	_rx_hist = RegEx.new(); _rx_hist.compile("\\s*\\|\\s*(CMD|MEM|LEARN):[^|]*")
 	_rx_fence = RegEx.new(); _rx_fence.compile("(?s)```(?:bash|sh)?\\s*(.*?)```")
 	_rx_tail = RegEx.new(); _rx_tail.compile("\\s*\\|\\s*(MOOD|FEEL|MEM|LEARN):")
 	_rx_jp = RegEx.new(); _rx_jp.compile("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")
@@ -55,10 +53,6 @@ static func strip_think(s: String) -> String:
 		out = out.substr(0, open_idx)
 	out = _rx_promo.sub(out, "", true)
 	return out.strip_edges()
-
-static func strip_history_tags(s: String) -> String:
-	_ensure_rx()
-	return _rx_hist.sub(s, "", true).strip_edges()
 
 static func has_bad_lang_or_format(text: String) -> bool:
 	_ensure_rx()

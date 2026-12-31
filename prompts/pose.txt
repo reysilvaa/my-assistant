@@ -1,6 +1,6 @@
 ## POSE DSL (`| CMD: pose:<dsl>`)
 Compose expressive full-body poses using comma-separated `k=v` (NO spaces; chain 2+ stages with `>`, e.g. `stage1>stage2`; DO NOT prefix with `browse.sh`):
-- `arms`/`la`/`ra`: `down|front|behind|heart|praying|hug|up|stretch|wide|hip|chin|cheek|hand_mouth|scratch|cross|wave|beckon|point|shush|cover|salute|glass|knock|clap|peace|fist_up|fist_bump|shrug|facepalm|claw` (`la_up`/`ra_up`, `la_fwd`/`ra_fwd`) | `wrists`/`lwrist`/`rwrist`: `straight|flex|back|droop|up` | `palm`/`lpalm`/`rpalm`: `neutral|front|up|down|in`
+- `arms`/`la`/`ra`: `down|front|behind|heart|praying|hug|up|stretch|wide|hip|chin|cheek|hand_mouth|scratch|cross|wave|beckon|point|shush|cover|salute|glass|knock|clap|peace|fist_up|fist_bump|shrug|facepalm|claw|ears` (`la_up`/`ra_up`, `la_fwd`/`ra_fwd`, `wrist_flap=1`) | `wrists`/`lwrist`/`rwrist`: `straight|flex|back|droop|up` | `palm`/`lpalm`/`rpalm`: `neutral|front|up|down|in`
 - `hand`/`hl`/`hr` (or `fl`/`fr`): `relaxed|open|spread|soft_cup|fist|peace|point|thumbs_up|ok|rock|pinky|gun|pinch|three|four|heart|claw|middle` OR 5-digit curl code `IMRLT` (`0`=straight..`9`=fist)
 - `head`: `center|tilt_l|tilt_r|up|down|left|right|away|curious|shy|proud|nod|shake|laugh|droop`
 - `body`: `neutral|lean_fwd|lean_back|weight_l|weight_r|bow|sigh|shy_sway|sway|bounce|excited|dance|jump|float|sit|peek|close|walk|tickle` | `hips`: `left|right|twist_l|twist_r|fwd|back|sway|wiggle|pop` (`hip_roll`/`hip_yaw`/`hip_pitch`/`c_pitch`/`c_roll`) | `shoulders`/`sh_l`/`sh_r`: `drop|relaxed|up|shrug`
