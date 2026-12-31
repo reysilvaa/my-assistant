@@ -120,17 +120,18 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	if kv.has("lturn"): lg[8] = clampf(float(kv["lturn"]), -0.30, 0.35)
 	if kv.has("rturn"): lg[9] = clampf(float(kv["rturn"]), -0.35, 0.30)
 
-	# Smooth grounded hip-to-foot isolation (no binary snap when lifting/planting)
+	# Gravity-aligned hip-to-leg isolation: legs stay grounded under gravity instead of swinging like a pendulum with Hips
 	var lg_w := 0.0 if airborne else (1.0 - l_lift)
 	var rg_w := 0.0 if airborne else (1.0 - r_lift)
-	if lg_w > 0.001:
-		lg[0] = clampf(float(lg[0]) - hp * 0.85 * lg_w, -1.40, 0.70)
-		lg[6] = clampf(float(lg[6]) - hr * 0.90 * lg_w, -0.35, 0.40)
-		lg[8] = clampf(float(lg[8]) - hy * 0.85 * lg_w, -0.35, 0.35)
-	if rg_w > 0.001:
-		lg[1] = clampf(float(lg[1]) - hp * 0.85 * rg_w, -1.40, 0.70)
-		lg[7] = clampf(float(lg[7]) - hr * 0.90 * rg_w, -0.40, 0.35)
-		lg[9] = clampf(float(lg[9]) - hy * 0.85 * rg_w, -0.35, 0.35)
+	if not airborne:
+		var iso_l := lerpf(0.75, 1.0, lg_w)
+		var iso_r := lerpf(0.75, 1.0, rg_w)
+		lg[0] = clampf(float(lg[0]) - hp * iso_l, -1.40, 0.70)
+		lg[6] = clampf(float(lg[6]) - hr * iso_l, -0.35, 0.40)
+		lg[8] = clampf(float(lg[8]) - hy * iso_l, -0.35, 0.35)
+		lg[1] = clampf(float(lg[1]) - hp * iso_r, -1.40, 0.70)
+		lg[7] = clampf(float(lg[7]) - hr * iso_r, -0.40, 0.35)
+		lg[9] = clampf(float(lg[9]) - hy * iso_r, -0.35, 0.35)
 
 	# Smooth grounded foot planting: blend toward flat floor pitch
 	var has_foot := kv.has("feet") or kv.has("lfoot") or kv.has("rfoot")

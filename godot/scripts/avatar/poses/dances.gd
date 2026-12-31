@@ -4,7 +4,7 @@ const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 
 const VIBE_SLOTS := {
 	"hype": {
-		"body": ["dance", "bounce", "dance", "jump"],
+		"body": ["dance", "bounce", "dance", "sway"],
 		"legs": ["step", "tiptoe", "cross", ""],
 		"hips": ["wiggle", "pop", "sway", "twist_l", "twist_r"],
 		"arms": ["ears", "wave", "fist_up", "clap", "up", "heart", "shrug", "peace"],
@@ -14,7 +14,7 @@ const VIBE_SLOTS := {
 		"head": ["nod", "tilt_r", "tilt_l", "laugh", "curious"],
 		"eyes": ["joy", "wink_l", "wink_r", "wide"],
 		"mouth": ["grin", "open", "fang", "cat"],
-		"speed": [1.38, 1.58], "amp": [1.08, 1.24],
+		"speed": [1.05, 1.25], "amp": [0.95, 1.15],
 	},
 	"rock": {
 		"body": ["bounce", "dance", "lean_back", "lean_fwd"],

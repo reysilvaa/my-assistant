@@ -30,8 +30,8 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	var rms: float = float(st.get("audio_rms", 0.0))
 	var bass: float = float(st.get("audio_bass", 0.0))
 	var beat: float = float(st.get("audio_beat", 0.0))
-	var tt := t * clampf(float(kv.get("speed", "1.0")), 0.45, 2.2)
-	var amp := clampf(float(kv.get("amp", "1.0")) * (0.90 + rms * 0.75 if rms > 0.03 else 1.0), 0.3, 1.9)
+	var tt := t * clampf(float(kv.get("speed", "1.0")), 0.50, 1.35)
+	var amp := clampf(float(kv.get("amp", "1.0")) * (0.85 + rms * 0.50 if rms > 0.03 else 1.0), 0.3, 1.55)
 	Body.apply(kv, tt, amp, ramp, st)
 	var kick := clampf(maxf(beat * 0.7, maxf(0.0, bass - 0.15)), 0.0, 1.0)
 	if kick > 0.05:

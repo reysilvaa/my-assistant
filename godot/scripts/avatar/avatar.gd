@@ -382,7 +382,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	st["sfx_stage"] = _sfx_stage
 	st["sfx"] = ""
-	var tempo_mul := clampf(_audio_bpm / 120.0, 0.75, 1.50) if (music_playing and _audio_rms > 0.04) else 1.0
+	var tempo_mul := clampf(_audio_bpm / 120.0, 0.82, 1.22) if (music_playing and _audio_rms > 0.04) else 1.0
 	_anim_t += delta * tempo_mul
 	_audio_beat = lerpf(_audio_beat, 0.0, minf(1.0, delta * 6.0))
 	st["audio_rms"] = _audio_rms
