@@ -341,7 +341,7 @@ func _update_root_transform(delta: float, talking: bool, update_y := true) -> vo
 		if update_y:
 			root.position.y = lerpf(root.position.y, target_y, root_dt)
 		root.position.z = lerpf(root.position.z, target_z, root_dt)
-		root.rotation.y = lerpf(root.rotation.y, target_yaw, min(1.0, delta * 5.0))
+		root.rotation.y = lerp_angle(root.rotation.y, target_yaw, min(1.0, delta * 4.0))
 
 func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var fast_pose := action_name.contains("selfie") or action_name.contains("clap") or action_name.contains("dance") or action_name.contains("jump") or action_name.contains("knock")

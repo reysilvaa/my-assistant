@@ -130,6 +130,8 @@ static func _build_stage(spec: Dictionary, rng: RandomNumberGenerator) -> String
 			parts.append("legs=" + leg_pick)
 	if spec.has("hips") and rng.randf() < 0.65:
 		parts.append("hips=" + str(spec["hips"][rng.randi() % spec["hips"].size()]))
+	if body in ["dance", "bounce", "sway"] and rng.randf() < 0.28:
+		parts.append("yaw=" + str(["left", "right", "back", "spin"][rng.randi() % 4]))
 	if rng.randf() < 0.35:
 		parts.append("shoulders=" + str(["up", "relaxed", "drop", "shrug"][rng.randi() % 4]))
 	if rng.randf() < 0.42:
