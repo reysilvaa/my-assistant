@@ -257,18 +257,34 @@ static func record_dwell(dsl: String, delta_score: int) -> void:
 		f.store_string(JSON.stringify(scores))
 		f.close()
 
-static var _pool_cache := {}
+static var _mem_dances := {}
+static var _mem_loading := {}
+
+static func _prefetch_mem(vibe: String) -> void:
+	if _mem_dances.has(vibe) or _mem_loading.has(vibe):
+		return
+	_mem_loading[vibe] = true
+	WorkerThreadPool.add_task(func():
+		var found: Array[String] = []
+		for hit in SysdAPI.memory_search("dance_" + vibe, 50, "dance"):
+			if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) == "dance":
+				var dsl := str(hit.get("text", "")).strip_edges()
+				if dsl != "" and not found.has(dsl):
+					found.append(dsl)
+		_mem_dances[vibe] = found
+		_mem_loading.erase(vibe)
+	)
 
 static func pool_for(vibe: String) -> Array[String]:
-	if _pool_cache.has(vibe):
-		return _pool_cache[vibe]
+	_prefetch_mem(vibe)
 	var out: Array[String] = _load_custom_dances(vibe)
-	if out.size() < 8:
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		for _i in (8 - out.size()):
-			out.append(generate_combo(vibe, rng))
-	_pool_cache[vibe] = out
+	for d in _mem_dances.get(vibe, []):
+		if not out.has(d):
+			out.append(d)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for _i in 6:
+		out.append(generate_combo(vibe, rng))
 	return out
 
 static func next_fair(key: String, pool: Array[String], rng: RandomNumberGenerator) -> String:

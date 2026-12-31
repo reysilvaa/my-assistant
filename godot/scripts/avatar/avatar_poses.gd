@@ -24,7 +24,7 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	var fade_w := minf(0.45, stage_dur * 0.35)
 	var fade_in := smoothstep(0.0, fade_w, local_t)
 	var fade_out := smoothstep(0.0, fade_w, stage_dur - local_t)
-	var ramp := 0.45 + 0.55 * minf(fade_in, fade_out)
+	var ramp := 0.1 + 0.9 * minf(fade_in, fade_out)
 
 	var kv := {}
 	for tok in stages[stage_idx].split(",", false):
@@ -59,8 +59,8 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 			var arm: Array = st[key]
 			if float(arm[0]) > 0.6:
 				arm[0] = maxf(0.6, float(arm[0]) - 0.3 * flare)
-	st["reach_l"] = str(kv.get("lreach", ""))
-	st["reach_r"] = str(kv.get("rreach", ""))
+	st["reach_l"] = str(kv.get("lreach", "scalp_l" if str(kv.get("la", kv.get("arms", ""))) == "scratch" else ""))
+	st["reach_r"] = str(kv.get("rreach", "scalp_r" if str(kv.get("ra", kv.get("arms", ""))) == "scratch" else ""))
 	st["reach_w"] = ramp
 	Legs.apply(kv, tt, amp, ramp, st)
 	Eyes.apply(kv, st)

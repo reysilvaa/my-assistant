@@ -177,10 +177,12 @@ func _sync_settings_pos() -> Vector2i:
 	return Vector2i(x, clampi(wpos.y, scr.position.y, max(scr.position.y, scr.end.y - sw.y)))
 
 func _toggle_settings() -> void:
-	settings_ui.win.visible = not settings_ui.win.visible
-	if settings_ui.win.visible:
+	if not settings_ui.win.visible:
 		settings_ui.win.position = _sync_settings_pos()
+		settings_ui.win.visible = true
 		bubble_ui.hide("settings")
+	else:
+		settings_ui.win.visible = false
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, bubble_ui.is_confirming())
 
 func _process(delta: float) -> void:

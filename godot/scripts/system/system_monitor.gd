@@ -18,7 +18,7 @@ var _rx_timer: RegEx
 var perf_poll_t := 0.0
 var base_tier := 1  # 0=low, 1=mid, 2=high
 var cur_tier := -1
-var active_fps := 24
+var active_fps := 60
 var idle_fps := 10
 var _vp: Viewport
 
@@ -45,19 +45,19 @@ func _apply_tier(tier: int, reason: String) -> void:
 	cur_tier = tier
 	match tier:
 		0:
-			active_fps = 18
+			active_fps = 30
 			idle_fps = 8
 			if _vp:
 				_vp.scaling_3d_scale = 0.72
 				_vp.msaa_3d = Viewport.MSAA_DISABLED
 		1:
-			active_fps = 24
+			active_fps = 60
 			idle_fps = 10
 			if _vp:
 				_vp.scaling_3d_scale = 0.85
 				_vp.msaa_3d = Viewport.MSAA_DISABLED
 		2:
-			active_fps = 30
+			active_fps = 120
 			idle_fps = 15
 			if _vp:
 				_vp.scaling_3d_scale = 1.0

@@ -23,6 +23,9 @@ var _tune_xz_slide := 0.0
 var _tune_n := 0
 var _prev_foot_xz := Vector2.ZERO
 var _prev_foot_ok := false
+var _pin_lf := Vector3.ZERO
+var _pin_rf := Vector3.ZERO
+var _pin_ok := false
 
 const LEG_BONES := ["LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]
 
@@ -64,6 +67,7 @@ func apply(
 ) -> void:
 	if not root or airborne or not bone_ids.has("LeftFoot") or not bone_ids.has("RightFoot"):
 		_prev_foot_ok = false
+		_pin_ok = false
 		return
 	var lf: int = bone_ids["LeftFoot"]
 	var rf: int = bone_ids["RightFoot"]
@@ -95,6 +99,16 @@ func apply(
 	var w_rf := anchor_xf * _rest_rf_pos
 	var lg_w := float(st.get("l_ground", 1.0))
 	var rg_w := float(st.get("r_ground", 1.0))
+	var max_stride := model_height * 0.26
+	if not _pin_ok or walking or swapping:
+		_pin_lf = w_lf; _pin_rf = w_rf; _pin_ok = true
+	else:
+		if lg_w <= 0.7 or Vector2(w_lf.x - _pin_lf.x, w_lf.z - _pin_lf.z).length() > max_stride:
+			_pin_lf = w_lf
+		if rg_w <= 0.7 or Vector2(w_rf.x - _pin_rf.x, w_rf.z - _pin_rf.z).length() > max_stride:
+			_pin_rf = w_rf
+	w_lf = Vector3(_pin_lf.x, w_lf.y, _pin_lf.z)
+	w_rf = Vector3(_pin_rf.x, w_rf.y, _pin_rf.z)
 	if _ik_blend > 0.01:
 		var ik_y := minf(desired_y, base_y + minf(0.0, float(st["ry"]) * model_height))
 		var dy_shift := ik_y - root.position.y

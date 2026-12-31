@@ -10,7 +10,7 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"lean_back": st["c_pitch"] = -0.08 * k
 		"weight_l": st["hip_roll"] = 0.07 * k; st["c_roll"] = -0.05 * k; st["h_tilt"] = 0.06 * k
 		"weight_r": st["hip_roll"] = -0.07 * k; st["c_roll"] = 0.05 * k; st["h_tilt"] = -0.06 * k
-		"bow": st["c_pitch"] = 0.34 * k; st["h_pitch"] = 0.24 * k; st["rz"] = 0.05 * k
+		"bow": st["c_pitch"] = 0.34 * k; st["h_pitch"] = 0.24 * k
 		"sigh":
 			var s := sin(tt * 1.4)
 			st["c_pitch"] = (0.06 - s * 0.05) * k; st["h_pitch"] = (0.08 - s * 0.04) * k
@@ -73,7 +73,6 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var pp := sin(tt * 6.4) * k
 			st["hip_pitch"] = pp * 0.20; st["c_pitch"] = -pp * 0.13
 			st["hip_roll"] = sin(tt * 3.2) * 0.15 * k; st["hip_yaw"] = cos(tt * 3.2) * 0.18 * k
-			st["rz"] = maxf(0.0, pp) * 0.045
 	if kv.has("hip_roll"): st["hip_roll"] = clampf(float(kv["hip_roll"]), -0.25, 0.25)
 	if kv.has("hip_yaw"): st["hip_yaw"] = clampf(float(kv["hip_yaw"]), -0.35, 0.35)
 	if kv.has("hip_pitch"): st["hip_pitch"] = clampf(float(kv["hip_pitch"]), -0.25, 0.25)
