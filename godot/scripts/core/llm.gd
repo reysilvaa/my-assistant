@@ -240,9 +240,10 @@ func _load_system_prompt() -> String:
 func _send() -> void:
 	var rel_block := LLMMemorySync.build_relevant_block(pending_prompt)
 	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt() + rel_block}]
-	var hist_start := maxi(0, memory.history.size() - 6)
-	for i in range(hist_start, memory.history.size()):
-		msgs.append(memory.history[i])
+	if not (pending_prompt.begins_with("[SYSTEM:") and not pending_prompt.begins_with("[SYSTEM: Goal:")):
+		var hist_start := maxi(0, memory.history.size() - 6)
+		for i in range(hist_start, memory.history.size()):
+			msgs.append(memory.history[i])
 	var user_text := pending_prompt + (("\n" + retry_hint) if retry_hint != "" else "")
 	if pending_image_b64 != "":
 		msgs.append({"role": "user", "content": [

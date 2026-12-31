@@ -280,7 +280,8 @@ func _process(delta: float) -> void:
 		if avatar.root and not avatar.root.visible:
 			avatar.root.visible = true
 		if _peeking and not win_ctrl.dragging:
-			var walk_px := get_viewport().get_visible_rect().size.y * 0.18 * (8.5 / PI) * (0.55 + 0.45 * absf(cos(avatar._anim_t * 8.5)))
+			var stepped := absf(cos(avatar._anim_t * 8.5)) > 0.25
+			var walk_px := get_viewport().get_visible_rect().size.y * 0.24 * (8.5 / PI) if stepped else 0.0
 			_slide_x = move_toward(_slide_x, float(_home_x), walk_px * delta)
 			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
 			if absf(_slide_x - float(_home_x)) < 2.0:
