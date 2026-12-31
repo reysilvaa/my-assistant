@@ -14,6 +14,7 @@ type Entry struct {
 	Kind      string `json:"kind"` // fact | lesson | tool_log
 	Text      string `json:"text"`
 	Tags      string `json:"tags,omitempty"`
+	Hits      int    `json:"hits,omitempty"`
 	Timestamp int64  `json:"ts"`
 }
 
@@ -52,9 +53,20 @@ func (s *Store) Save(kind, text, tags string) error {
 	if kind == "" {
 		kind = "fact"
 	}
-	e := Entry{Kind: kind, Text: text, Tags: tags, Timestamp: time.Now().Unix()}
+	e := Entry{Kind: kind, Text: text, Tags: tags, Hits: 1, Timestamp: time.Now().Unix()}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	low := strings.ToLower(text)
+	for i := range s.rows {
+		if s.rows[i].Kind == kind && strings.ToLower(s.rows[i].Text) == low {
+			s.rows[i].Hits++
+			s.rows[i].Timestamp = e.Timestamp
+			if tags != "" {
+				s.rows[i].Tags = tags
+			}
+			return nil
+		}
+	}
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err
@@ -71,22 +83,29 @@ func (s *Store) Save(kind, text, tags string) error {
 	return nil
 }
 
-func (s *Store) Search(query string, limit int) []Entry {
+func (s *Store) Search(query string, limit int, kind ...string) []Entry {
 	if limit <= 0 {
 		limit = 5
+	}
+	wantKind := ""
+	if len(kind) > 0 {
+		wantKind = strings.TrimSpace(kind[0])
 	}
 	q := strings.ToLower(strings.TrimSpace(query))
 	toks := strings.Fields(q)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	type scored struct {
-		e     Entry
+		idx   int
 		score int
 	}
 	var out []scored
-	for _, r := range s.rows {
+	for i, r := range s.rows {
+		if wantKind != "" && r.Kind != wantKind {
+			continue
+		}
 		if len(toks) == 0 {
-			out = append(out, scored{r, 1})
+			out = append(out, scored{i, 10 + r.Hits})
 			continue
 		}
 		hay := strings.ToLower(r.Text + " " + r.Tags + " " + r.Kind)
@@ -97,21 +116,22 @@ func (s *Store) Search(query string, limit int) []Entry {
 			}
 		}
 		if sc > 0 {
-			out = append(out, scored{r, sc})
+			out = append(out, scored{i, sc*10 + r.Hits})
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].score != out[j].score {
 			return out[i].score > out[j].score
 		}
-		return out[i].e.Timestamp > out[j].e.Timestamp
+		return s.rows[out[i].idx].Timestamp > s.rows[out[j].idx].Timestamp
 	})
 	if len(out) > limit {
 		out = out[:limit]
 	}
 	res := make([]Entry, len(out))
 	for i, it := range out {
-		res[i] = it.e
+		s.rows[it.idx].Hits++
+		res[i] = s.rows[it.idx]
 	}
 	return res
 }

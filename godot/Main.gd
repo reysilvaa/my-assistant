@@ -205,7 +205,8 @@ func _process(delta: float) -> void:
 		avatar.action_dur = avatar.action_t + 0.45
 	elif avatar.needs_window_walk():
 		if can_walk:
-			if not win_ctrl.walk_step(avatar.walk_dir, delta, 135.0, 8):
+			var walk_px := get_viewport().get_visible_rect().size.y * 0.22 * (8.5 / PI)
+			if not win_ctrl.walk_step(avatar.walk_dir, delta, walk_px, 8):
 				avatar.walk_dir *= -1.0
 		else:
 			avatar.stop_walking()

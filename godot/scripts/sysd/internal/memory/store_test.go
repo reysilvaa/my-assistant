@@ -27,8 +27,13 @@ func TestStoreSaveAndSearch(t *testing.T) {
 	if len(hits) != 1 || hits[0].Kind != "fact" {
 		t.Fatalf("unexpected hits: %+v", hits)
 	}
-	hits2 := s2.Search("think", 3)
+	hits2 := s2.Search("think", 3, "lesson")
 	if len(hits2) != 1 || hits2[0].Kind != "lesson" {
 		t.Fatalf("unexpected hits2: %+v", hits2)
+	}
+	// Dedup check
+	_ = s2.Save("lesson", "minimax-m2.7 emits think tags", "llm")
+	if len(s2.Search("think", 5)) != 1 {
+		t.Fatalf("expected deduped entry")
 	}
 }

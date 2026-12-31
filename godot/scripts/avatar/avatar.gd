@@ -426,8 +426,8 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 			_rest_foot_ok = true
 		var cur_y: float = ids.map(func(i): return skeleton.get_bone_global_pose(i).origin.y).min()
 		var sy := skeleton.global_transform.basis.get_scale().y
-		var grounded_y := base_y + clampf((_rest_foot_y - cur_y) * sy, -model_height * 0.45, 0.0)
-		root.position.y = lerpf(root.position.y, grounded_y, minf(1.0, delta * 14.0))
+		var grounded_y := base_y + clampf((_rest_foot_y - cur_y) * sy, -model_height * 0.45, model_height * 0.25)
+		root.position.y = lerpf(root.position.y, grounded_y, minf(1.0, delta * 24.0))
 
 	var w1 := sin(t * 1.4)
 	var w2 := cos(t * 1.1)

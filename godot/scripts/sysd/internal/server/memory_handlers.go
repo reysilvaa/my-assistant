@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -29,9 +30,15 @@ func getMemStore() *memory.Store {
 	return memStore
 }
 
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
 func handleMemorySave(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
 	if !checkAuth(w, r) {
@@ -42,25 +49,28 @@ func handleMemorySave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Text) == "" {
-		http.Error(w, "bad json", http.StatusBadRequest)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "text is required"})
+		return
+	}
+	if req.Kind != "" && req.Kind != "fact" && req.Kind != "lesson" && req.Kind != "tool_log" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid kind"})
 		return
 	}
 	s := getMemStore()
 	if s == nil {
-		http.Error(w, "memory store unavailable", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "memory store unavailable"})
 		return
 	}
 	if err := s.Save(req.Kind, req.Text, req.Tags); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save memory"})
 		return
 	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("ok"))
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
 }
 
 func handleMemorySearch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
 	if !checkAuth(w, r) {
@@ -68,10 +78,16 @@ func handleMemorySearch(w http.ResponseWriter, r *http.Request) {
 	}
 	s := getMemStore()
 	if s == nil {
-		http.Error(w, "memory store unavailable", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "memory store unavailable"})
 		return
 	}
-	hits := s.Search(r.URL.Query().Get("q"), 8)
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"hits": hits})
+	limit := 8
+	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
+		if v > 50 {
+			v = 50
+		}
+		limit = v
+	}
+	hits := s.Search(r.URL.Query().Get("q"), limit, r.URL.Query().Get("kind"))
+	writeJSON(w, http.StatusOK, map[string]any{"hits": hits})
 }
