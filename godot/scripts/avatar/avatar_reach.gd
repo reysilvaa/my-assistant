@@ -112,7 +112,8 @@ func apply(delta: float, skeleton: Skeleton3D, bone_ids: Dictionary, st: Diction
 		var dir := (c - skeleton.get_bone_global_pose(up).origin).normalized()
 		var wrist := c - dir * float(_finger[side])
 		var s := 1.0 if side == "L" else -1.0
-		AvatarRig.two_bone_ik(skeleton, up, lo, hi, wrist, Vector3(s * 0.8, -0.5, -0.5), w)
+		var pole := Vector3(s * 0.9, 0.15, 0.45) if str(def[2]) == "scratch" else Vector3(s * 0.8, -0.5, -0.3)
+		AvatarRig.two_bone_ik(skeleton, up, lo, hi, wrist, pole, w)
 		_align_hand(skeleton, side, hi, dir, w)
 		err[side] = skeleton.get_bone_global_pose(hi).origin.distance_to(wrist)
 
