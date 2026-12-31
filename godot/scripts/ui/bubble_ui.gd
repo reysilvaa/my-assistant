@@ -114,6 +114,8 @@ func ask_confirm(msg: String, on_decide: Callable) -> void:
 	bubble_timer = 60.0
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.custom_minimum_size = Vector2(0, 32)
 	var allow_btn := UITheme.btn("Allow", true, func(): _resolve_confirm(true), 30)
 	allow_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(allow_btn)
