@@ -79,11 +79,13 @@ func ask(prompt: String) -> void:
 	last_ai_ms = Time.get_ticks_msec()
 	AppLogger.write("ASK", "prompt=%s" % prompt.replace("\n", "\\n").left(240))
 	if prompt.begins_with("[TOOL_RESULT"):
-		bubble_ui.show("...", 15.0)
+		if not bubble_ui.bubble_panel.visible:
+			bubble_ui.show("...", 15.0)
 		llm.ask(prompt, _job_effort)
 		return
 	if prompt.begins_with("[CMD_RETRY:"):
-		bubble_ui.show("...", 15.0)
+		if not bubble_ui.bubble_panel.visible:
+			bubble_ui.show("...", 15.0)
 		llm.ask(prompt, _job_effort)
 		return
 	if prompt.begins_with("[SYSTEM:"):
