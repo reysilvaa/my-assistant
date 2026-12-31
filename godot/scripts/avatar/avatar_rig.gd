@@ -119,7 +119,7 @@ static func look_bone_idx(skeleton: Skeleton3D, bone_rest: Dictionary, bone_inv_
 
 # Twist-free 3D sagittal-plane 2-bone Foot IK + flat world-floor sole alignment.
 # Must be called on a pure-FK leg pose after root.global_transform is finalized for the frame.
-static func solve_leg_ik(
+static func leg_ik(
 	skeleton: Skeleton3D,
 	bone_inv_rest: Dictionary,
 	up_i: int,

@@ -8,6 +8,8 @@ const EnvStore := preload("res://scripts/core/env_store.gd")
 const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 const LLMParser := preload("res://scripts/core/llm_parser.gd")
 const LLMTasks := preload("res://scripts/core/llm_tasks.gd")
+const LLMModelStats := preload("res://scripts/core/llm_model_stats.gd")
+const LLMMemorySync := preload("res://scripts/core/llm_memory_sync.gd")
 
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
@@ -37,10 +39,8 @@ var _req_seq := 0
 var _req_effort := ""
 var cmd_retry_done := false
 var _fallback_reply := {}
-var _model_cooldown := {}
-var _model_stats := {}
+var _mstats := LLMModelStats.new()
 var _probe_timer: Timer
-const MODEL_STATS_PATH := "user://model_stats.json"
 var on_reply: Callable
 var on_stream_text: Callable
 var _key_rot := {}
@@ -59,7 +59,7 @@ func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	_probe_timer.autostart = true
 	_probe_timer.timeout.connect(_probe_skipped_models)
 	parent_node.add_child(_probe_timer)
-	_load_model_stats()
+	_mstats.load_disk()
 	discover_models_async()
 
 func discover_models_async() -> void:
@@ -238,15 +238,7 @@ func _load_system_prompt() -> String:
 	return "\n\n".join(parts)
 
 func _send() -> void:
-	var rel_lines: PackedStringArray = []
-	for hit in SysdAPI.memory_search(pending_prompt):
-		if typeof(hit) == TYPE_DICTIONARY and str(hit.get("kind", "")) != "dance":
-			var txt := str(hit.get("text", "")).strip_edges()
-			if txt != "":
-				rel_lines.append("[%s] %s" % [str(hit.get("kind", "fact")), txt.left(120)])
-				if rel_lines.size() >= 4:
-					break
-	var rel_block := ("\n[Memori relevan: " + "; ".join(rel_lines) + "]") if not rel_lines.is_empty() else ""
+	var rel_block := LLMMemorySync.build_relevant_block(pending_prompt)
 	var msgs: Array[Dictionary] = [{"role": "system", "content": _load_system_prompt() + memory.facts_prompt() + rel_block}]
 	var hist_start := maxi(0, memory.history.size() - 6)
 	for i in range(hist_start, memory.history.size()):
@@ -277,15 +269,15 @@ func _send() -> void:
 		while _attempts < providers.size():
 			var cand: Dictionary = providers[model_idx % providers.size()]
 			var has_key := _load_env(cand["key_env"]) != ""
-			var cooling := int(_model_cooldown.get(cand["model"], 0)) > now_ms
+			var cooling := int(_mstats.cooldown.get(cand["model"], 0)) > now_ms
 			if has_key and not cooling:
 				break
 			model_idx = (model_idx + 1) % providers.size()
 			_attempts += 1
 		if _attempts >= providers.size():
 			# All models cooling down -> clear cooldown once and retry from first
-			if not _model_cooldown.is_empty():
-				_model_cooldown.clear()
+			if not _mstats.cooldown.is_empty():
+				_mstats.cooldown.clear()
 				_attempts = 0
 				model_idx = 0
 			else:
@@ -670,24 +662,7 @@ func _finalize_reply(text: String, cur_model: String, cur_prov: String) -> void:
 	var tts: String = parsed["tts"]
 	var run_cmd: String = parsed["cmd"]
 	var mood: String = parsed["mood"]
-	if parsed["fact"] != "":
-		memory.add_fact(parsed["fact"])
-		SysdAPI.memory_save_async("fact", parsed["fact"])
-	if parsed["learn"] != "":
-		memory.add_lesson(parsed["learn"])
-		SysdAPI.memory_save_async("lesson", parsed["learn"])
-		AppLogger.write("LEARN", parsed["learn"])
-	else:
-		var u_low := pending_prompt.to_lower()
-		var u_i := u_low.find("\nuser: ")
-		var u_clean := pending_prompt.substr(u_i + 7).strip_edges() if u_i != -1 else pending_prompt.strip_edges()
-		var ul := u_clean.to_lower()
-		if not ul.begins_with("[") and (ul.contains("jangan ") or ul.contains("bukan ") or ul.contains("salah") or ul.contains("panggil aku ") or ul.contains("panggil gua ")):
-			var auto_l := ("User koreksi: " + u_clean).left(120)
-			memory.add_lesson(auto_l)
-			SysdAPI.memory_save_async("lesson", auto_l)
-	if parsed["feel"] != "":
-		memory.set_user_mood(parsed["feel"])
+	LLMMemorySync.sync_reply_memory(memory, parsed, pending_prompt)
 
 	var raw_user_only := pending_prompt
 	var u_pos := raw_user_only.find("\nUser: ")
@@ -743,70 +718,16 @@ func _summarize_async(old_turns: Array[Dictionary]) -> void:
 	LLMTasks.summarize_async(msgs, targets, _on_summary_done)
 
 func _record_model(model: String, ok: bool, http_code := 200) -> void:
-	var st: Dictionary = _model_stats.get(model, {"ok": 0, "fail": 0, "streak_fail": 0})
-	if ok:
-		st["ok"] = int(st["ok"]) + 1
-		st["streak_fail"] = 0
-		_model_cooldown.erase(model)
-	else:
-		st["fail"] = int(st["fail"]) + 1
-		st["streak_fail"] = int(st["streak_fail"]) + 1
-		if int(st["streak_fail"]) >= 2 or http_code == 0 or http_code >= 500:
-			_model_cooldown[model] = Time.get_ticks_msec() + 300000
-	_model_stats[model] = st
-	_sort_providers()
-	_save_model_stats()
-
-func _load_model_stats() -> void:
-	if not FileAccess.file_exists(MODEL_STATS_PATH):
-		return
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(MODEL_STATS_PATH))
-	if typeof(parsed) == TYPE_DICTIONARY:
-		if typeof(parsed.get("stats")) == TYPE_DICTIONARY:
-			_model_stats = parsed["stats"]
-		if typeof(parsed.get("cooldown")) == TYPE_DICTIONARY:
-			_model_cooldown = parsed["cooldown"]
-
-func _save_model_stats() -> void:
-	var f := FileAccess.open(MODEL_STATS_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"stats": _model_stats, "cooldown": _model_cooldown}))
-		f.close()
+	_mstats.record(model, ok, http_code, providers)
 
 func _sort_providers() -> void:
-	providers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var sa: Dictionary = _model_stats.get(a["model"], {"ok": 0, "fail": 0})
-		var sb: Dictionary = _model_stats.get(b["model"], {"ok": 0, "fail": 0})
-		var score_a := int(sa["ok"]) * 2 - int(sa["fail"]) * 3 + (1 if a.get("fast", false) else 0)
-		var score_b := int(sb["ok"]) * 2 - int(sb["fail"]) * 3 + (1 if b.get("fast", false) else 0)
-		return score_a > score_b
-	)
+	_mstats.sort_providers(providers)
 
 func _probe_skipped_models() -> void:
-	if _model_cooldown.is_empty() or providers.is_empty():
-		return
-	var target: Dictionary = {}
-	for p in providers:
-		if _model_cooldown.has(p["model"]):
-			var key := _pick_key(p["key_env"])
-			if key != "":
-				target = {"url": p["url"], "model": p["model"], "key": key}
-				break
-	if target.is_empty():
-		return
-	LLMTasks.probe_model_async(target, _on_probe_done)
+	_mstats.probe_skipped(providers, _pick_key, _on_probe_done)
 
 func _on_probe_done(model: String, ok: bool) -> void:
-	if ok:
-		_model_cooldown.erase(model)
-		var st: Dictionary = _model_stats.get(model, {"ok": 0, "fail": 0, "streak_fail": 0})
-		st["streak_fail"] = 0
-		_model_stats[model] = st
-		_sort_providers()
-		AppLogger.write("MODEL_PROBE", "recovered=%s" % model)
-	else:
-		_model_cooldown[model] = Time.get_ticks_msec() + 300000
-	_save_model_stats()
+	_mstats.on_probe_done(model, ok, providers)
 
 func _on_summary_done(summary_text: String) -> void:
 	if summary_text != "":

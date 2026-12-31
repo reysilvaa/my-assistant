@@ -3,6 +3,8 @@ extends RefCounted
 
 const AvatarPoses := preload("res://scripts/avatar/avatar_poses.gd")
 const AvatarRig := preload("res://scripts/avatar/avatar_rig.gd")
+const AvatarGrounding := preload("res://scripts/avatar/avatar_grounding.gd")
+const AvatarAudio := preload("res://scripts/avatar/avatar_audio.gd")
 const DancePoses := preload("res://scripts/avatar/poses/dances.gd")
 const AvatarFace := preload("res://scripts/avatar/avatar_face.gd")
 const _FINGER_NAMES := ["Index", "Middle", "Ring", "Little", "Thumb"]
@@ -34,32 +36,8 @@ var _pending_sfx := ""
 var music_playing := false
 var music_vibe := "upbeat"
 var _anim_t := 0.0
-var _audio_rms := 0.0
-var _audio_bass := 0.0
-var _audio_bpm := 120.0
-var _audio_beat := 0.0
-var _audio_poll_t := 0.0
-var _audio_polling := false
-var _rest_foot_y := 0.0
-var _rest_lf_pos := Vector3.ZERO
-var _rest_rf_pos := Vector3.ZERO
-var _rest_lf_basis := Basis.IDENTITY
-var _rest_rf_basis := Basis.IDENTITY
-var _skel_in_root := Transform3D.IDENTITY
-var _leg_len_l := 0.58
-var _leg_len_r := 0.58
-var _fk_leg_q := {}
-var _ik_blend := 1.0
-var _rest_foot_ok := false
-# ponytail: closed-loop self-tuner (no LLM/code-rewrite loop); persists to user://motion_tune.json
-var _tune_ground_lerp := 24.0
-var _tune_leg_lerp := 6.5
-var _tune_t := 0.0
-var _tune_y_err := 0.0
-var _tune_xz_slide := 0.0
-var _tune_n := 0
-var _prev_foot_xz := Vector2.ZERO
-var _prev_foot_ok := false
+var _audio := AvatarAudio.new()
+var _ground := AvatarGrounding.new()
 var swap_state := ""
 var swap_t := 0.0
 var pending_model_path := ""
@@ -402,12 +380,11 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["legs"] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 	st["sfx_stage"] = _sfx_stage
 	st["sfx"] = ""
-	var tempo_mul := clampf(_audio_bpm / 120.0, 0.82, 1.22) if (music_playing and _audio_rms > 0.04) else 1.0
+	var tempo_mul := _audio.tick(delta, music_playing)
 	_anim_t += delta * tempo_mul
-	_audio_beat = lerpf(_audio_beat, 0.0, minf(1.0, delta * 6.0))
-	st["audio_rms"] = _audio_rms
-	st["audio_bass"] = _audio_bass
-	st["audio_beat"] = _audio_beat
+	st["audio_rms"] = _audio.rms
+	st["audio_bass"] = _audio.bass
+	st["audio_beat"] = _audio.beat
 	var eff_action := "body=walk,legs=walk,arms=down" if swap_state != "" else action_name
 	AvatarPoses.apply_pose(eff_action, _anim_t, action_t, action_dur, st)
 	_sfx_stage = st["sfx_stage"]
@@ -427,101 +404,11 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
 	_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
 	_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + st["h_pitch"] * 0.5, c_roll * 0.4, dt_head)
-	if music_playing:
-		_audio_poll_t += delta
-		if _audio_poll_t >= 0.14 and not _audio_polling:
-			_audio_poll_t = 0.0
-			_audio_polling = true
-			WorkerThreadPool.add_task(_poll_audio_http)
-	else:
-		_audio_rms = lerpf(_audio_rms, 0.0, minf(1.0, delta * 5.0))
-		_audio_bass = lerpf(_audio_bass, 0.0, minf(1.0, delta * 6.0))
-		_audio_beat = lerpf(_audio_beat, 0.0, minf(1.0, delta * 8.0))
-	var dt_leg: float = min(1.0, delta * (maxf(7.5, _tune_leg_lerp) if fast_pose else _tune_leg_lerp))
-	var leg_bnames := ["LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]
-	for bn in leg_bnames:
-		if bone_ids.has(bn):
-			var bi: int = bone_ids[bn]
-			if _fk_leg_q.has(bi):
-				skeleton.set_bone_pose_rotation(bi, _fk_leg_q[bi])
+	var dt_leg: float = min(1.0, delta * (maxf(7.5, _ground.tune_leg_lerp) if fast_pose else _ground.tune_leg_lerp))
+	_ground.restore_fk_legs(skeleton, bone_ids)
 	_pose_legs(st["legs"], dt_leg)
-	for bn in leg_bnames:
-		if bone_ids.has(bn):
-			var bi: int = bone_ids[bn]
-			_fk_leg_q[bi] = skeleton.get_bone_pose_rotation(bi)
-
-	# Floor grounding + twist-free 3D Foot IK
-	if root and not airborne and bone_ids.has("LeftFoot") and bone_ids.has("RightFoot"):
-		var lf: int = bone_ids["LeftFoot"]
-		var rf: int = bone_ids["RightFoot"]
-		var ids: Array = [lf, rf, bone_ids.get("LeftToes", lf), bone_ids.get("RightToes", rf)]
-		if not _rest_foot_ok:
-			_rest_foot_y = ids.map(func(i): return skeleton.get_bone_global_rest(i).origin.y).min()
-			_rest_lf_pos = skeleton.get_bone_global_rest(lf).origin
-			_rest_rf_pos = skeleton.get_bone_global_rest(rf).origin
-			_rest_lf_basis = skeleton.get_bone_global_rest(lf).basis.orthonormalized()
-			_rest_rf_basis = skeleton.get_bone_global_rest(rf).basis.orthonormalized()
-			_skel_in_root = root.global_transform.affine_inverse() * skeleton.global_transform
-			if bone_ids.has("LeftUpperLeg") and bone_ids.has("LeftLowerLeg"):
-				var pu := skeleton.get_bone_global_rest(bone_ids["LeftUpperLeg"]).origin
-				var pl := skeleton.get_bone_global_rest(bone_ids["LeftLowerLeg"]).origin
-				_leg_len_l = pu.distance_to(pl) + pl.distance_to(_rest_lf_pos)
-			if bone_ids.has("RightUpperLeg") and bone_ids.has("RightLowerLeg"):
-				var pu2 := skeleton.get_bone_global_rest(bone_ids["RightUpperLeg"]).origin
-				var pl2 := skeleton.get_bone_global_rest(bone_ids["RightLowerLeg"]).origin
-				_leg_len_r = pu2.distance_to(pl2) + pl2.distance_to(_rest_rf_pos)
-			_rest_foot_ok = true
-		var sy := maxf(0.001, skeleton.global_transform.basis.get_scale().y)
-		var fk_cur_y: float = ids.map(func(i): return skeleton.get_bone_global_pose(i).origin.y).min()
-		var fk_drop := clampf((_rest_foot_y - fk_cur_y) * sy, -model_height * 0.45, model_height * 0.25)
-		var want_ik := not needs_window_walk() and bool(st.get("ik_lock", true)) and bone_ids.has("LeftUpperLeg") and bone_ids.has("LeftLowerLeg") and bone_ids.has("RightUpperLeg") and bone_ids.has("RightLowerLeg")
-		_ik_blend = lerpf(_ik_blend, 1.0 if want_ik else 0.0, minf(1.0, delta * 10.0))
-		var desired_y := base_y + fk_drop
-		var anchor_xf := Transform3D(Basis.IDENTITY, Vector3(root.position.x, base_y, root.position.z)) * _skel_in_root
-		var w_lf := anchor_xf * _rest_lf_pos
-		var w_rf := anchor_xf * _rest_rf_pos
-		var lg_w := float(st.get("l_ground", 1.0))
-		var rg_w := float(st.get("r_ground", 1.0))
-		if _ik_blend > 0.01:
-			var ik_y := minf(desired_y, base_y + minf(0.0, float(st["ry"]) * model_height))
-			# Ensure pelvis drops enough when Hips rolls so raised leg keeps a natural 3D knee bend (never hyperextends)
-			var dy_shift := ik_y - root.position.y
-			if lg_w > 0.05:
-				var wu_l := skeleton.global_transform * skeleton.get_bone_global_pose(bone_ids["LeftUpperLeg"]).origin + Vector3(0.0, dy_shift, 0.0)
-				var reach_l := _leg_len_l * sy * 0.994
-				var dxz_l := Vector2(wu_l.x - w_lf.x, wu_l.z - w_lf.z).length_squared()
-				var max_h_l := sqrt(maxf(0.0001, reach_l * reach_l - dxz_l))
-				if wu_l.y - w_lf.y > max_h_l:
-					ik_y -= (wu_l.y - w_lf.y) - max_h_l
-			if rg_w > 0.05:
-				var dy_shift2 := ik_y - root.position.y
-				var wu_r := skeleton.global_transform * skeleton.get_bone_global_pose(bone_ids["RightUpperLeg"]).origin + Vector3(0.0, dy_shift2, 0.0)
-				var reach_r := _leg_len_r * sy * 0.994
-				var dxz_r := Vector2(wu_r.x - w_rf.x, wu_r.z - w_rf.z).length_squared()
-				var max_h_r := sqrt(maxf(0.0001, reach_r * reach_r - dxz_r))
-				if wu_r.y - w_rf.y > max_h_r:
-					ik_y -= (wu_r.y - w_rf.y) - max_h_r
-			desired_y = lerpf(desired_y, ik_y, _ik_blend)
-		root.position.y = lerpf(root.position.y, desired_y, minf(1.0, delta * _tune_ground_lerp))
-		if _ik_blend > 0.01:
-			var w_rest_lf_b := (anchor_xf.basis * _rest_lf_basis).orthonormalized()
-			var w_rest_rf_b := (anchor_xf.basis * _rest_rf_basis).orthonormalized()
-			var legs_arr: Array = st["legs"]
-			var lfy: float = float(legs_arr[12]) if legs_arr.size() > 12 else 0.0
-			var rfy: float = float(legs_arr[13]) if legs_arr.size() > 13 else 0.0
-			# Solid floor contact: planted foot locks to w_lf/w_rf; lifting foot follows 3D FK arc but never sinks below floor
-			var w_fk_l := skeleton.global_transform * skeleton.get_bone_global_pose(lf).origin
-			var w_fk_r := skeleton.global_transform * skeleton.get_bone_global_pose(rf).origin
-			var t_l := Vector3(lerpf(w_fk_l.x, w_lf.x, lg_w), maxf(w_lf.y, lerpf(w_fk_l.y, w_lf.y, lg_w)), lerpf(w_fk_l.z, w_lf.z, lg_w))
-			var t_r := Vector3(lerpf(w_fk_r.x, w_rf.x, rg_w), maxf(w_rf.y, lerpf(w_fk_r.y, w_rf.y, rg_w)), lerpf(w_fk_r.z, w_rf.z, rg_w))
-			var sole_l := _ik_blend * maxf(lg_w, 0.65 if w_fk_l.y <= w_lf.y + 0.02 * sy else 0.0)
-			var sole_r := _ik_blend * maxf(rg_w, 0.65 if w_fk_r.y <= w_rf.y + 0.02 * sy else 0.0)
-			AvatarRig.solve_leg_ik(skeleton, bone_inv_rest, bone_ids["LeftUpperLeg"], bone_ids["LeftLowerLeg"], lf, t_l, w_rest_lf_b, lfy, _ik_blend, sole_l)
-			AvatarRig.solve_leg_ik(skeleton, bone_inv_rest, bone_ids["RightUpperLeg"], bone_ids["RightLowerLeg"], rf, t_r, w_rest_rf_b, rfy, _ik_blend, sole_r)
-		var post_y: float = ids.map(func(i): return skeleton.get_bone_global_pose(i).origin.y).min()
-		_self_analyze_motion(delta, absf((root.position.y - base_y) + (post_y - _rest_foot_y) * sy), lf, rf)
-	else:
-		_prev_foot_ok = false
+	_ground.save_fk_legs(skeleton, bone_ids)
+	_ground.apply(delta, root, skeleton, bone_ids, bone_inv_rest, st, base_y, model_height, airborne, needs_window_walk(), swap_state != "")
 
 	var w1 := sin(t * 1.4)
 	var w2 := cos(t * 1.1)
@@ -547,101 +434,10 @@ func _find_rig(node: Node) -> void:
 		_find_rig(c)
 
 func _cache_bone_rests() -> void:
-	_rest_foot_ok = false
-	_prev_foot_ok = false
-	_fk_leg_q.clear()
-	_load_motion_tune()
 	if skeleton == null:
 		return
 	finger_groups = AvatarRig.cache_bones(skeleton, bone_ids, bone_rest, bone_inv_rest)
-	for bn in ["LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]:
-		if bone_ids.has(bn):
-			var bi: int = bone_ids[bn]
-			_fk_leg_q[bi] = bone_rest[bi]
-
-func _load_motion_tune() -> void:
-	var f := FileAccess.open("user://motion_tune.json", FileAccess.READ)
-	if f == null:
-		return
-	var d = JSON.parse_string(f.get_as_text())
-	if typeof(d) == TYPE_DICTIONARY:
-		_tune_ground_lerp = clampf(float(d.get("ground_lerp", 24.0)), 18.0, 34.0)
-		_tune_leg_lerp = clampf(float(d.get("leg_lerp", 6.5)), 6.0, 9.5)
-
-func _save_motion_tune() -> void:
-	var f := FileAccess.open("user://motion_tune.json", FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify({
-		"ground_lerp": _tune_ground_lerp,
-		"leg_lerp": _tune_leg_lerp,
-	}))
-
-func _self_analyze_motion(delta: float, y_err: float, lf: int, rf: int) -> void:
-	if needs_window_walk() or swap_state != "" or model_height <= 0.01:
-		_prev_foot_ok = false
-		return
-	var lp: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(lf).origin
-	var rp: Vector3 = skeleton.global_transform * skeleton.get_bone_global_pose(rf).origin
-	var planted: Vector3 = lp if lp.y <= rp.y else rp
-	var xz := Vector2(planted.x, planted.z)
-	if _prev_foot_ok:
-		_tune_y_err += y_err
-		_tune_xz_slide += xz.distance_to(_prev_foot_xz)
-		_tune_n += 1
-	_prev_foot_xz = xz
-	_prev_foot_ok = true
-	_tune_t += delta
-	if _tune_t < 2.5 or _tune_n < 30:
-		return
-	var avg_y := _tune_y_err / float(_tune_n)
-	var avg_xz := _tune_xz_slide / float(_tune_n)
-	_tune_t = 0.0; _tune_y_err = 0.0; _tune_xz_slide = 0.0; _tune_n = 0
-	var old_g := _tune_ground_lerp; var old_l := _tune_leg_lerp
-	if avg_y > model_height * 0.012:
-		_tune_ground_lerp = minf(34.0, _tune_ground_lerp + 1.5)
-	elif avg_y < model_height * 0.003 and _tune_ground_lerp > 24.0:
-		_tune_ground_lerp = maxf(24.0, _tune_ground_lerp - 1.0)
-	if avg_xz > model_height * 0.008:
-		_tune_leg_lerp = minf(9.5, _tune_leg_lerp + 0.5)
-	elif avg_xz < model_height * 0.002 and _tune_leg_lerp > 6.5:
-		_tune_leg_lerp = maxf(6.5, _tune_leg_lerp - 0.3)
-	if old_g != _tune_ground_lerp or old_l != _tune_leg_lerp:
-		_save_motion_tune()
-
-func _poll_audio_http() -> void:
-	var hc := HTTPClient.new()
-	var addr := OS.get_environment("SYSD_ADDR")
-	if addr == "": addr = "127.0.0.1:5056"
-	var sp := addr.split(":")
-	var host := sp[0]
-	var port := int(sp[1]) if sp.size() > 1 else 5056
-	if hc.connect_to_host(host, port) == OK:
-		var t0 := Time.get_ticks_msec()
-		while hc.get_status() in [HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_RESOLVING] and Time.get_ticks_msec() - t0 < 250:
-			hc.poll()
-			OS.delay_msec(2)
-		if hc.get_status() == HTTPClient.STATUS_CONNECTED:
-			var hdrs := PackedStringArray(["Content-Type: application/json"])
-			var tok := OS.get_environment("SYSD_TOKEN")
-			if tok != "": hdrs.append("Authorization: Bearer " + tok)
-			hc.request(HTTPClient.METHOD_POST, "/observe", hdrs, "{\"args\":[\"--audio-level\"]}")
-			while hc.get_status() == HTTPClient.STATUS_REQUESTING and Time.get_ticks_msec() - t0 < 350:
-				hc.poll()
-				OS.delay_msec(2)
-			if hc.has_response():
-				var body := PackedByteArray()
-				while hc.get_status() == HTTPClient.STATUS_BODY and Time.get_ticks_msec() - t0 < 400:
-					hc.poll()
-					body.append_array(hc.read_response_body_chunk())
-				var parts := body.get_string_from_utf8().strip_edges().split(" ", false)
-				if parts.size() >= 4:
-					_audio_rms = lerpf(_audio_rms, clampf(float(parts[0]), 0.0, 1.0), 0.55)
-					_audio_bass = lerpf(_audio_bass, clampf(float(parts[1]), 0.0, 1.0), 0.65)
-					_audio_bpm = lerpf(_audio_bpm, clampf(float(parts[2]), 65.0, 200.0), 0.35)
-					_audio_beat = maxf(_audio_beat * 0.65, clampf(float(parts[3]), 0.0, 1.0))
-	hc.close()
-	_audio_polling = false
+	_ground.reset(bone_ids, bone_rest)
 
 func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weight: float) -> void:
 	AvatarRig.pose_arm(skeleton, bone_ids, bone_rest, bone_inv_rest, finger_groups, _pose_st, _last_hand_shape, _hand_settle, side_key, s, p, wa, wb, weight)
