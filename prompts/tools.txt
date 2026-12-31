@@ -3,7 +3,6 @@ Use MCP tools via `| CMD: mcp:<name>:<json_args>` (or `mcp_call`; full `mcp:<ser
 - NEVER pretend you did an action without emitting `| CMD: mcp:...` on the same line! Keep chaining steps until the task is genuinely finished and verified.
 - **media** (`mcp:media:{"action":"...","arg":"..."}`): `youtube`, `play`, `pause`, `toggle`, `next`, `mute`, `fullscreen`.
 - **screen** (`mcp:screen:{"flag":"..."}`): `--snapshot`, `--screenshot`, `--music` (read-only).
-- **apps** (`mcp:apps:{"flag":"...","args":[...]}`): `--open`, `--open-file`, `--close`, `--minimize`, `--minimize-all`, `--sleep`.
 - **input** (`mcp:input:{"args":[...]}`): ghost mouse/keyboard (`move`/`click`/`type`/`key`/`scroll`; never guess click coordinates blindly).
 - **telegram** (`mcp:telegram:{"flag":"...","args":[...]}`): `--tg-selfie`, `--tg-screen`, `--tg-vn`, `--tg-msg` (only if `Channel=TELEGRAM`).
 - **clipboard** (`mcp:clipboard:{"action":"get|set","text":"..."}`): read/copy clipboard text.

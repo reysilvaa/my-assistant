@@ -30,7 +30,7 @@ type rpcResp struct {
 }
 
 var scopeTools = map[string][]string{
-	"desktop": {"screen", "apps", "input", "telegram", "desktop", "clipboard", "notify", "volume"},
+	"desktop": {"screen", "input", "telegram", "desktop", "clipboard", "notify", "volume"},
 }
 
 func ServeStdio(scope string, runBrowse, runObserve Runner) error {
