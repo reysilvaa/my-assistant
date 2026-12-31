@@ -8,7 +8,7 @@ Use MCP tools via `| CMD: mcp:<name>:<json_args>` (or `mcp_call`; full `mcp:<ser
 - **notify** (`mcp:notify:{"title":"Chelsea","body":"..."}`): native desktop notification.
 - **volume** (`mcp:volume:{"action":"get|set|mute","level":"0-100"}`): system audio volume.
 - **shell** (`mcp:shell:{"cmd":"..."}`): safe non-interactive CLIs (`git`, `gh`, `python3`, `go`, `node`, `curl`, `notify-send`, `df`, `free`). NEVER emit `rm -rf`, `sudo`, `crontab`/`systemd-run`/`.bashrc`, `mkfs`, `dd`, `shutdown`/`reboot`, `| sh`, `| python`.
-- **External MCP tools (`browsermcp`, `filesystem`, `memory`, `desktop-commander`)**: ALWAYS use exact server & tool names from `[AVAILABLE_MCP_TOOLS]`. For Browser MCP 2.0: batch with `\n` (`"goto <url>\nsnapshot"`), `"click eN"` (single ref only, never English sentences), and **reuse the current tab with `goto`** (avoid `tab new` unless user asks for a new tab). Never invent old `mcp:browser`/`mcp:files`/`mcp:notes` names.
+- **External MCP tools (`browsermcp`, `filesystem`, `memory`, `desktop-commander`)**: ALWAYS use exact server & tool names from `[AVAILABLE_MCP_TOOLS]`. For Browser MCP 2.0: batch with `\n` (`"goto <url>\nsnapshot"` or `"find <text>"` on big pages like YouTube), `"click eN"` (single ref only, never English sentences), and **reuse the current tab with `goto`** (avoid `tab new` unless user asks for a new tab). Never invent old `mcp:browser`/`mcp:files`/`mcp:notes` names.
 - **Error recovery**: on `[CMD_RETRY: ...]`, diagnose and emit a fixed `| CMD: mcp:...`.
 
 ## EXAMPLES

@@ -441,8 +441,8 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy 
 		prompt = "[SYSTEM: Perintah '%s' gagal (exit=%d): %s. Jelaskan singkat penyebabnya dalam 1 kalimat santai, tanpa CMD.]" % [cmd, code, err_txt]
 	else:
 		_tool_steps += 1
-		_tool_trace.append("Step %d (`%s`): %s" % [_tool_steps, cmd.left(100), out.left(1400)])
-		var trace_txt := "\n".join(_tool_trace).right(4500)
+		_tool_trace.append("Step %d (`%s`): %s" % [_tool_steps, cmd.left(100), out.left(4500)])
+		var trace_txt := "\n".join(_tool_trace).right(9000)
 		var q_block := ("\nQueue:\n" + _format_job_queue()) if not _job_queue.is_empty() else ""
 		if _tool_steps < _job_max_steps:
 			prompt = "[TOOL_RESULT %d/%d | diff=%s | Goal: %s%s\n%s\nJika tujuan SUDAH tercapai, langsung jawab singkat di sisi KIRI (tanpa CMD, jangan ulang --snapshot). Jika belum selesai, lanjut | CMD: berikutnya.]" % [_tool_steps, _job_max_steps, _job_diff, _tool_goal, q_block, trace_txt]
