@@ -35,8 +35,8 @@ func walk_step(dir: float, delta: float, speed := 135.0, margin := 24) -> bool:
 		return false
 	return true
 
-func evade_cursor(delta: float, can_evade: bool) -> float:
-	if not can_evade or settings_open or dragging:
+func walk(delta: float, can_walk: bool, speed := 420.0) -> float:
+	if not can_walk or settings_open or dragging:
 		evade_hover_t = 0.0
 		evading = false
 		return 0.0
@@ -65,7 +65,7 @@ func evade_cursor(delta: float, can_evade: bool) -> float:
 		dir = -1.0
 	elif dir < 0.0 and pos.x <= 10 and pos.x < scr.x - win.x - 16:
 		dir = 1.0
-	walk_step(dir, delta, 420.0, 8)
+	walk_step(dir, delta, speed, 8)
 	return dir
 
 func set_scale(new_scale: float) -> void:

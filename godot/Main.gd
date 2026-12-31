@@ -211,9 +211,11 @@ func _process(delta: float) -> void:
 		sfx_player.pitch_scale = randf_range(0.95, 1.06)
 		sfx_player.play()
 
+	var stepped := absf(cos(avatar._anim_t * 8.5)) > 0.25
+	var walk_px := get_viewport().get_visible_rect().size.y * 0.24 * (8.5 / PI) if stepped else 0.0
 	var sliding: bool = _peeking or _edge_idle >= EDGE_HIDE_DELAY
 	var can_walk := not sliding and not win_ctrl.dragging and not player.playing and not voice.recording and not input_box.has_focus() and not avatar.pose_loop and not _last_music
-	var dodge_dir := win_ctrl.evade_cursor(delta, can_walk and not panel_open)
+	var dodge_dir := win_ctrl.walk(delta, can_walk and not panel_open, walk_px)
 	if dodge_dir != 0.0:
 		var walk_dsl := "body=walk,legs=walk,arms=down"
 		if avatar.action_name != walk_dsl:
@@ -221,9 +223,8 @@ func _process(delta: float) -> void:
 			avatar.action_t = 0.0
 		avatar.walk_dir = dodge_dir
 		avatar.action_dur = avatar.action_t + 0.45
-	elif avatar.needs_window_walk():
+	elif not _peeking and avatar.needs_window_walk():
 		if can_walk:
-			var walk_px := get_viewport().get_visible_rect().size.y * 0.22 * (8.5 / PI)
 			if not win_ctrl.walk_step(avatar.walk_dir, delta, walk_px, 8):
 				avatar.walk_dir *= -1.0
 		else:
@@ -280,8 +281,6 @@ func _process(delta: float) -> void:
 		if avatar.root and not avatar.root.visible:
 			avatar.root.visible = true
 		if _peeking and not win_ctrl.dragging:
-			var stepped := absf(cos(avatar._anim_t * 8.5)) > 0.25
-			var walk_px := get_viewport().get_visible_rect().size.y * 0.24 * (8.5 / PI) if stepped else 0.0
 			_slide_x = move_toward(_slide_x, float(_home_x), walk_px * delta)
 			DisplayServer.window_set_position(Vector2i(int(round(_slide_x)), wp.y))
 			if absf(_slide_x - float(_home_x)) < 2.0:
