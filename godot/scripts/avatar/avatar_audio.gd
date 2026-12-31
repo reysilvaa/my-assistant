@@ -6,9 +6,12 @@ var bpm := 120.0
 var beat := 0.0
 var _poll_t := 0.0
 var _polling := false
+var _tempo := 1.0
 
 func tick(delta: float, music_playing: bool) -> float:
-	var tempo_mul := clampf(bpm / 120.0, 0.82, 1.22) if (music_playing and rms > 0.04) else 1.0
+	var target := clampf(bpm / 120.0, 0.82, 1.22) if (music_playing and rms > 0.04) else 1.0
+	_tempo = lerpf(_tempo, target, minf(1.0, delta * 1.5))
+	var tempo_mul := _tempo
 	beat = lerpf(beat, 0.0, minf(1.0, delta * 6.0))
 	if music_playing:
 		_poll_t += delta

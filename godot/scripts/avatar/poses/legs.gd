@@ -96,8 +96,8 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			r_lift = clampf(maxf(0.0, -w) * 1.8, 0.0, 1.0)
 			lg = [-w * 0.34 - 0.06, w * 0.34 - 0.06, maxf(0.0, w) * 0.54 + 0.10, maxf(0.0, -w) * 0.54 + 0.10, -w_lag * 0.20, w_lag * 0.20, 0.04, -0.04, 0.05, -0.05]
 
-	if str(kv.get("yaw", "")) == "spin" and not airborne:
-		var pv := sin(tt * 2.7) * k
+	if bool(st.get("spin_active", false)) and not airborne:
+		var pv := sin(float(st["spin_p"]) * TAU * 2.0) * k
 		var pvl := maxf(0.0, pv)
 		var pvr := maxf(0.0, -pv)
 		lg[0] = float(lg[0]) - 0.14 * pvl
@@ -106,6 +106,8 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		lg[3] = float(lg[3]) + 0.24 * pvr
 		lg[8] = float(lg[8]) + pv * 0.18
 		lg[9] = float(lg[9]) + pv * 0.18
+		l_lift = maxf(l_lift, 0.5 * pvl)
+		r_lift = maxf(r_lift, 0.5 * pvr)
 
 	# Independent thigh / knee / spread / turnout overrides
 	if kv.has("lleg"): lg[0] = _val(kv["lleg"], LEG_MAP, -1.40, 0.70)

@@ -341,7 +341,10 @@ func _update_root_transform(delta: float, talking: bool, update_y := true) -> vo
 		if update_y:
 			root.position.y = lerpf(root.position.y, target_y, root_dt)
 		root.position.z = lerpf(root.position.z, target_z, root_dt)
-		root.rotation.y = lerp_angle(root.rotation.y, target_yaw, min(1.0, delta * 4.0))
+		var spinning := bool(_pose_st.get("spin_active", false))
+		if spinning:
+			_pose_st["spin_lead"] = clampf(angle_difference(root.rotation.y, target_yaw), -0.7, 0.7)
+		root.rotation.y = lerp_angle(root.rotation.y, target_yaw, min(1.0, delta * (12.0 if spinning else 4.0)))
 
 func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var fast_pose := action_name.contains("selfie") or action_name.contains("clap") or action_name.contains("dance") or action_name.contains("jump") or action_name.contains("knock")
@@ -382,6 +385,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["sfx"] = ""
 	var tempo_mul := _audio.tick(delta, music_playing)
 	_anim_t += delta * tempo_mul
+	st["dt"] = delta * tempo_mul
 	st["audio_rms"] = _audio.rms
 	st["audio_bass"] = _audio.bass
 	st["audio_beat"] = _audio.beat
@@ -399,10 +403,11 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var hip_yaw: float = st["hip_yaw"]
 	var c_pitch: float = st["c_pitch"]
 	var c_roll: float = st["c_roll"]
-	var h_yaw_off: float = st["h_yaw_off"]
+	var spin_lead: float = float(st.get("spin_lead", 0.0))
+	var h_yaw_off: float = float(st["h_yaw_off"]) + spin_lead * 0.9
 	_look_bone("Hips", hip_yaw, float(st["hip_pitch"]), hip_roll, dt_core)
-	_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
-	_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
+	_look_bone("Spine", nx * 0.04 - hip_yaw * 0.35 + spin_lead * 0.3, breath * 0.6, -hip_roll * 0.5 - c_roll * 0.3, dt_core)
+	_look_bone("UpperChest", nx * 0.08 - hip_yaw * 0.25 + spin_lead * 0.4, breath + ny * 0.04 + c_pitch, c_roll - hip_roll * 0.25, dt_core)
 	_look_bone("Neck", nx * 0.10 + h_yaw_off * 0.4, ny * 0.06 + st["h_pitch"] * 0.5, c_roll * 0.4, dt_head)
 	var dt_leg: float = min(1.0, delta * (maxf(7.5, _ground.tune_leg_lerp) if fast_pose else _ground.tune_leg_lerp))
 	_ground.restore_fk_legs(skeleton, bone_ids)

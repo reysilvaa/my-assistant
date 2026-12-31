@@ -93,7 +93,11 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			"left", "side_l": st["ryaw"] = 1.57
 			"right", "side_r": st["ryaw"] = -1.57
 			"back": st["ryaw"] = 3.14
-			"spin": st["ryaw"] = fmod(tt * 1.35 + sin(tt * 1.35) * 0.25, TAU)
+			"spin":
+				if float(st.get("stage_dur", 0.0)) >= 1.2:
+					var sp: float = float(st.get("stage_p", 0.0))
+					st["spin_active"] = true; st["spin_p"] = sp
+					st["ryaw"] = TAU * (sp * sp * sp * (sp * (sp * 6.0 - 15.0) + 10.0))
 			_: st["ryaw"] = clampf(float(yv), -PI, PI)
 
 static func _sh(raw: String) -> float:

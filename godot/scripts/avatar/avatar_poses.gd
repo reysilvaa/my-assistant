@@ -11,6 +11,7 @@ const Brows := preload("res://scripts/avatar/poses/brows.gd")
 
 static func apply_pose(spec: String, t: float, action_t: float, action_dur: float, st: Dictionary) -> void:
 	st["rx"] = 0.0; st["ry"] = 0.0; st["rz"] = 0.0; st["ryaw"] = 0.0
+	st["spin_active"] = false; st["spin_p"] = 0.0; st["spin_lead"] = 0.0
 	st["eyes"] = {}; st["mouth"] = {}; st["brows"] = {}
 	var dsl := spec.strip_edges()
 	if dsl == "" or dsl == "idle":
@@ -31,8 +32,15 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	var rms: float = float(st.get("audio_rms", 0.0))
 	var bass: float = float(st.get("audio_bass", 0.0))
 	var beat: float = float(st.get("audio_beat", 0.0))
-	var tt := t * clampf(float(kv.get("speed", "1.0")), 0.50, 1.35)
+	var dt: float = float(st.get("dt", 0.0))
+	var spd_target := clampf(float(kv.get("speed", "1.0")), 0.50, 1.35)
+	var spd := lerpf(float(st.get("speed_cur", spd_target)), spd_target, minf(1.0, dt * 3.0))
+	st["speed_cur"] = spd
+	st["phase"] = float(st.get("phase", t)) + dt * spd
+	var tt: float = st["phase"]
 	var amp := clampf(float(kv.get("amp", "1.0")) * (0.85 + rms * 0.50 if rms > 0.03 else 1.0), 0.3, 1.55)
+	st["stage_p"] = clampf(local_t / stage_dur, 0.0, 1.0)
+	st["stage_dur"] = stage_dur
 	Body.apply(kv, tt, amp, ramp, st)
 	var kick := clampf(maxf(beat * 0.7, maxf(0.0, bass - 0.15)), 0.0, 1.0)
 	if kick > 0.05:
@@ -42,6 +50,12 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 		st["ry"] = float(st["ry"]) - kick * 0.016
 	Head.apply(kv, tt, amp, ramp, st)
 	Arms.apply(kv, tt, amp, ramp, local_t, stage_dur, st)
+	if bool(st["spin_active"]):
+		var flare := sin(PI * float(st["spin_p"]))
+		for key in ["la", "ra"]:
+			var arm: Array = st[key]
+			if float(arm[0]) > 0.6:
+				arm[0] = maxf(0.6, float(arm[0]) - 0.3 * flare)
 	Legs.apply(kv, tt, amp, ramp, st)
 	Eyes.apply(kv, st)
 	Mouth.apply(kv, st)
