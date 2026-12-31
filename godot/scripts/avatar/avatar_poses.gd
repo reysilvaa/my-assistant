@@ -12,6 +12,7 @@ const Brows := preload("res://scripts/avatar/poses/brows.gd")
 static func apply_pose(spec: String, t: float, action_t: float, action_dur: float, st: Dictionary) -> void:
 	st["rx"] = 0.0; st["ry"] = 0.0; st["rz"] = 0.0; st["ryaw"] = 0.0
 	st["spin_active"] = false; st["spin_p"] = 0.0; st["spin_lead"] = 0.0
+	st["reach_l"] = ""; st["reach_r"] = ""; st["reach_w"] = 0.0
 	st["eyes"] = {}; st["mouth"] = {}; st["brows"] = {}
 	var dsl := spec.strip_edges()
 	if dsl == "" or dsl == "idle":
@@ -56,6 +57,9 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 			var arm: Array = st[key]
 			if float(arm[0]) > 0.6:
 				arm[0] = maxf(0.6, float(arm[0]) - 0.3 * flare)
+	st["reach_l"] = str(kv.get("lreach", ""))
+	st["reach_r"] = str(kv.get("rreach", ""))
+	st["reach_w"] = ramp
 	Legs.apply(kv, tt, amp, ramp, st)
 	Eyes.apply(kv, st)
 	Mouth.apply(kv, st)
@@ -63,6 +67,8 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 
 	if str(kv.get("mir", "")) == "1":
 		var tmp_arm = st["la"]; st["la"] = st["ra"]; st["ra"] = tmp_arm
+		var rl: String = st["reach_l"]
+		st["reach_l"] = _mir_lm(str(st["reach_r"])); st["reach_r"] = _mir_lm(rl)
 		st["h_tilt"] = -float(st["h_tilt"]); st["h_yaw_off"] = -float(st["h_yaw_off"])
 		st["hip_roll"] = -float(st["hip_roll"]); st["c_roll"] = -float(st["c_roll"]); st["rx"] = -float(st["rx"])
 
@@ -76,3 +82,10 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 		var p := clampf(action_t / maxf(action_dur, 0.01), 0.0, 1.0)
 		if stg == 0 and p >= 0.27: st["sfx_stage"] = 1; st["sfx"] = "clap"
 		elif stg == 1 and p >= 0.56: st["sfx_stage"] = 2; st["sfx"] = "clap"
+
+static func _mir_lm(n: String) -> String:
+	if n.ends_with("_l"):
+		return n.trim_suffix("_l") + "_r"
+	if n.ends_with("_r"):
+		return n.trim_suffix("_r") + "_l"
+	return n

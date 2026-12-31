@@ -48,6 +48,10 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"walk":
 			var w := sin(tt * 8.5) * k
 			st["hip_roll"] = w * 0.05; st["c_pitch"] = 0.03; st["ry"] = -absf(w) * 0.012
+		"sleepy":
+			var nod := pow(maxf(0.0, sin(tt * 0.55)), 4.0)
+			st["c_pitch"] = (0.10 + nod * 0.08) * k; st["h_pitch"] = (0.14 + nod * 0.30) * k
+			st["h_tilt"] = sin(tt * 0.5) * 0.08 * k; st["hip_roll"] = sin(tt * 0.7) * 0.03 * k
 		"tickle":
 			var sq := sin(tt * 11.0) * k
 			st["hip_roll"] = sq * 0.09; st["c_roll"] = -sq * 0.08; st["h_tilt"] = sq * 0.14

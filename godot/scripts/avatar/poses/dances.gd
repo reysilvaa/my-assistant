@@ -267,6 +267,25 @@ const TALK_POOL: Array[String] = [
 
 static var _bags := {}
 
+# Self-care: hands reach real landmarks on her own body (see avatar_reach.gd)
+const SELF_CARE: Array[String] = [
+	"body=weight_l,rreach=scalp_r,hr=claw,head=tilt_r,eyes=squint,mouth=cat",
+	"body=weight_r,lreach=scalp_l,hl=claw,head=tilt_l,eyes=squint,mouth=pout,blush=0.3",
+	"body=sway,lreach=hair_l,hl=soft_cup,head=tilt_r,eyes=joy,mouth=smile,blush=0.3",
+	"body=sway,rreach=hair_r,hr=soft_cup,head=tilt_l,eyes=joy,mouth=smile,blush=0.3",
+	"body=lean_fwd,lreach=nape,hl=claw,head=tilt_l,eyes=squint,mouth=pout,blush=0.3",
+	"body=weight_r,rreach=chin,hr=point,head=curious,eyes=squint,mouth=smug",
+	"body=sigh,lreach=belly,hl=open,head=tilt_l,eyes=squint,mouth=pout",
+	"body=shy_sway,rreach=cheek_r,hr=soft_cup,eyes=joy,mouth=cat,blush=0.6",
+]
+
+const SLEEPY_CARE: Array[String] = [
+	"body=sleepy,rreach=eye_r,hr=soft_cup,eyes=close,mouth=o",
+	"body=sleepy,lreach=eye_l,hl=soft_cup,eyes=close,mouth=o",
+	"body=sleepy,rreach=mouth,hr=open,eyes=close,mouth=o",
+	"body=sleepy,lreach=cheek_l,hl=soft_cup,eyes=squint,mouth=smile",
+]
+
 static func idle_pool() -> Array[String]:
 	var out: Array[String] = _load_custom_dances("idle")
 	var rng := RandomNumberGenerator.new()
@@ -274,6 +293,11 @@ static func idle_pool() -> Array[String]:
 	for _i in 24:
 		var stages := 1 if rng.randf() < 0.72 else 2
 		out.append(generate_combo("idle", rng, stages))
+	out.append_array(SELF_CARE)
+	var hour: int = int(Time.get_datetime_dict_from_system()["hour"])
+	if hour >= 23 or hour < 5:
+		for _k in 2:
+			out.append_array(SLEEPY_CARE)
 	return out
 
 static func pool_for(vibe: String) -> Array[String]:

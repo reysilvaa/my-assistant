@@ -5,6 +5,7 @@ const AvatarPoses := preload("res://scripts/avatar/avatar_poses.gd")
 const AvatarRig := preload("res://scripts/avatar/avatar_rig.gd")
 const AvatarGrounding := preload("res://scripts/avatar/avatar_grounding.gd")
 const AvatarAudio := preload("res://scripts/avatar/avatar_audio.gd")
+const AvatarReach := preload("res://scripts/avatar/avatar_reach.gd")
 const DancePoses := preload("res://scripts/avatar/poses/dances.gd")
 const AvatarFace := preload("res://scripts/avatar/avatar_face.gd")
 const _FINGER_NAMES := ["Index", "Middle", "Ring", "Little", "Thumb"]
@@ -38,6 +39,7 @@ var music_vibe := "upbeat"
 var _anim_t := 0.0
 var _audio := AvatarAudio.new()
 var _ground := AvatarGrounding.new()
+var _reach := AvatarReach.new()
 var swap_state := ""
 var swap_t := 0.0
 var pending_model_path := ""
@@ -418,12 +420,15 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	var w1 := sin(t * 1.4)
 	var w2 := cos(t * 1.1)
 	var micro := 0.020 if talking else 0.008
+	_reach.restore_fk(skeleton)
 	_pose_arm("L", 1.0, st["la"], w1 * micro, w2 * micro, dt_arm)
 	_pose_arm("R", -1.0, st["ra"], w2 * micro, w1 * micro, dt_arm)
+	_reach.save_fk(skeleton)
 
 	var head_nod := sin(t * 3.2) * 0.025 if talking else 0.0
 	if head_bone != -1 and bone_rest.has(head_bone):
 		_look_bone_idx(head_bone, nx * 0.22 + h_yaw_off, ny * 0.14 + st["h_pitch"] + head_nod, st["h_tilt"], dt_head)
+	_reach.apply(delta, skeleton, bone_ids, st, float(st.get("phase", t)))
 
 func _find_rig(node: Node) -> void:
 	if node is Skeleton3D and skeleton == null:
@@ -443,6 +448,7 @@ func _cache_bone_rests() -> void:
 		return
 	finger_groups = AvatarRig.cache_bones(skeleton, bone_ids, bone_rest, bone_inv_rest)
 	_ground.reset(bone_ids, bone_rest)
+	_reach.reset(root, skeleton, bone_ids, bone_rest)
 
 func _pose_arm(side_key: String, s: float, p: Array, wa: float, wb: float, weight: float) -> void:
 	AvatarRig.pose_arm(skeleton, bone_ids, bone_rest, bone_inv_rest, finger_groups, _pose_st, _last_hand_shape, _hand_settle, side_key, s, p, wa, wb, weight)
