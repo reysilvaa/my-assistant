@@ -81,9 +81,10 @@ if ($Cmd -eq "install") {
     New-Item -ItemType Directory -Force -Path $McpDir | Out-Null
     if (-not (Test-Path $McpFile)) {
         @{ mcpServers = @{
-            browsermcp = @{ command = "npx.cmd"; args = @("-y", "@browsermcp/mcp@latest") }
-            filesystem = @{ command = "npx.cmd"; args = @("-y", "@modelcontextprotocol/server-filesystem", $env:USERPROFILE) }
-            memory     = @{ command = "npx.cmd"; args = @("-y", "@modelcontextprotocol/server-memory") }
+            browsermcp         = @{ command = "npx.cmd"; args = @("-y", "@browsermcp/mcp@latest") }
+            filesystem         = @{ command = "npx.cmd"; args = @("-y", "@modelcontextprotocol/server-filesystem", $env:USERPROFILE) }
+            memory             = @{ command = "npx.cmd"; args = @("-y", "@modelcontextprotocol/server-memory") }
+            "desktop-commander" = @{ command = "npx.cmd"; args = @("-y", "@wonderwhy-er/desktop-commander") }
         } } | ConvertTo-Json -Depth 4 | Set-Content -Path $McpFile -Encoding UTF8
         Write-Host "    Installed default MCP config: $McpFile"
     }

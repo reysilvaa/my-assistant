@@ -340,6 +340,7 @@ func _send() -> void:
 				extra_ctx += "\n[RECALLED_MEMORY]\n" + "\n".join(mem_lines)
 		if not mcp_list.is_empty():
 			var tlines := PackedStringArray()
+			var api_tools: Array = []
 			for mt in mcp_list:
 				if typeof(mt) != TYPE_DICTIONARY:
 					continue
@@ -364,8 +365,19 @@ func _send() -> void:
 				if desc != "":
 					line += " — " + desc
 				tlines.append(line)
+				api_tools.append({
+					"type": "function",
+					"function": {
+						"name": "%s__%s" % [srv, tname],
+						"description": desc,
+						"parameters": schema if (typeof(schema) == TYPE_DICTIONARY and schema.has("type")) else {"type": "object", "properties": {}},
+					},
+				})
 			if not tlines.is_empty():
 				extra_ctx += "\n[AVAILABLE_MCP_TOOLS] (prefer matching tool, incl. custom; *=required)\n" + "\n".join(tlines)
+			if not api_tools.is_empty():
+				req_dict["tools"] = api_tools
+				req_dict["tool_choice"] = "auto"
 		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
 			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
 		var body_json := JSON.stringify(req_dict)
@@ -528,6 +540,8 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 		raw_body = raw_out.substr(0, marker)
 	var text := ""
 	if code == 200:
+		var tc_name := ""
+		var tc_args := ""
 		if raw_body.find("data:") != -1:
 			var parts := PackedStringArray()
 			for line in raw_body.split("\n"):
@@ -544,6 +558,14 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 						var c = delta.get("content")
 						if c != null:
 							parts.append(str(c))
+						var tcs = delta.get("tool_calls")
+						if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0 and typeof(tcs[0]) == TYPE_DICTIONARY:
+							var fn = tcs[0].get("function", {})
+							if typeof(fn) == TYPE_DICTIONARY:
+								if fn.get("name") != null and tc_name == "":
+									tc_name = str(fn["name"])
+								if fn.get("arguments") != null:
+									tc_args += str(fn["arguments"])
 			text = "".join(parts).strip_edges()
 		else:
 			var json = JSON.parse_string(raw_body)
@@ -552,17 +574,17 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 				var raw_c = msg.get("content")
 				text = str(raw_c).strip_edges() if raw_c != null else ""
 				var tcs = msg.get("tool_calls")
-				if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0:
+				if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0 and typeof(tcs[0]) == TYPE_DICTIONARY:
 					var fn = tcs[0].get("function", {})
-					var args_parsed = JSON.parse_string(str(fn.get("arguments", "{}")))
-					if typeof(args_parsed) == TYPE_DICTIONARY:
-						var tc_say := str(args_parsed.get("say", "")).strip_edges()
-						var left := tc_say if tc_say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
-						var srv := str(args_parsed.get("server", "")).strip_edges()
-						var tname := str(args_parsed.get("tool", "")).strip_edges()
-						var targs := JSON.stringify(args_parsed.get("args", {}))
-						if srv != "" and tname != "":
-							text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, targs]
+					if typeof(fn) == TYPE_DICTIONARY:
+						tc_name = str(fn.get("name", ""))
+						tc_args = str(fn.get("arguments", "{}"))
+		if tc_name != "" and tc_name.contains("__"):
+			var sep := tc_name.find("__")
+			var srv := tc_name.substr(0, sep)
+			var tname := tc_name.substr(sep + 2)
+			var left := text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!"
+			text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, tc_args if tc_args.strip_edges() != "" else "{}"]
 	_handle_llm_result(code, text)
 
 func _handle_llm_result(code: int, text: String) -> void:

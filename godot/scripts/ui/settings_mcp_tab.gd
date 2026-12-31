@@ -7,7 +7,7 @@ const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 const _DEFAULT_MCPS := [
 	"media", "screen", "apps", "input", "telegram",
 	"clipboard", "notify", "volume", "shell",
-	"browsermcp", "filesystem", "memory",
+	"browsermcp", "filesystem", "memory", "desktop-commander",
 ]
 
 var _mcp_list: VBoxContainer
@@ -105,6 +105,7 @@ static func _default_mcp_dict() -> Dictionary:
 		"browsermcp": {"command": npx, "args": ["-y", "@browsermcp/mcp@latest"]},
 		"filesystem": {"command": npx, "args": ["-y", "@modelcontextprotocol/server-filesystem", home]},
 		"memory": {"command": npx, "args": ["-y", "@modelcontextprotocol/server-memory"]},
+		"desktop-commander": {"command": npx, "args": ["-y", "@wonderwhy-er/desktop-commander"]},
 	}
 	for name in _DEFAULT_MCPS:
 		if not servers.has(name):
