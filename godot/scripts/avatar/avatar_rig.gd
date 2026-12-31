@@ -9,7 +9,7 @@ static func cache_bones(skeleton: Skeleton3D, bone_ids: Dictionary, bone_rest: D
 		"LeftShoulder", "RightShoulder", "LeftUpperArm", "RightUpperArm",
 		"LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand",
 		"LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg",
-		"LeftFoot", "RightFoot",
+		"LeftFoot", "RightFoot", "LeftToes", "RightToes",
 	]:
 		var idx := skeleton.find_bone(bname)
 		if idx != -1:

@@ -419,10 +419,12 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	if root and not bool(st.get("airborne", false)) and bone_ids.has("LeftFoot") and bone_ids.has("RightFoot"):
 		var lf: int = bone_ids["LeftFoot"]
 		var rf: int = bone_ids["RightFoot"]
+		# ponytail: toes bone approximates sole; no per-foot IK / floor-normal alignment
+		var ids: Array = [lf, rf, bone_ids.get("LeftToes", lf), bone_ids.get("RightToes", rf)]
 		if not _rest_foot_ok:
-			_rest_foot_y = minf(skeleton.get_bone_global_rest(lf).origin.y, skeleton.get_bone_global_rest(rf).origin.y)
+			_rest_foot_y = ids.map(func(i): return skeleton.get_bone_global_rest(i).origin.y).min()
 			_rest_foot_ok = true
-		var cur_y := minf(skeleton.get_bone_global_pose(lf).origin.y, skeleton.get_bone_global_pose(rf).origin.y)
+		var cur_y: float = ids.map(func(i): return skeleton.get_bone_global_pose(i).origin.y).min()
 		var sy := skeleton.global_transform.basis.get_scale().y
 		var grounded_y := base_y + clampf((_rest_foot_y - cur_y) * sy, -model_height * 0.45, 0.0)
 		root.position.y = lerpf(root.position.y, grounded_y, minf(1.0, delta * 14.0))
