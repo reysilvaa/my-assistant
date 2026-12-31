@@ -25,9 +25,10 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var b := absf(sin(tt * 5.6)) * k
 			st["c_pitch"] = -0.02 + b * 0.04; st["ry"] = -b * 0.028; st["h_tilt"] = sin(tt * 2.8) * 0.08 * k
 		"dance":
-			var b1 := sin(tt * 3.2) * k; var b2 := sin(tt * 6.4) * k
-			st["hip_roll"] = b1 * 0.11; st["hip_yaw"] = b1 * 0.14; st["c_roll"] = -b1 * 0.07
-			st["h_tilt"] = b1 * 0.16; st["rx"] = b1 * 0.045; st["ry"] = -absf(b2) * 0.026; st["ryaw"] = b1 * 0.16
+			var b1 := sin(tt * 3.4) * k; var b2 := sin(tt * 6.8) * k
+			st["hip_roll"] = b1 * 0.18; st["hip_yaw"] = b1 * 0.22; st["hip_pitch"] = b2 * 0.14
+			st["c_roll"] = -b1 * 0.11; st["c_pitch"] = -b2 * 0.09
+			st["h_tilt"] = b1 * 0.16; st["rx"] = b1 * 0.06; st["ry"] = -absf(b2) * 0.028; st["rz"] = maxf(0.0, b2) * 0.035; st["ryaw"] = b1 * 0.18
 		"jump":
 			var jp := maxf(0.0, sin(tt * 7.8)) * k
 			st["c_pitch"] = -0.05 * k; st["ry"] = jp * 0.055; st["ryaw"] = sin(tt * 3.9) * 0.08 * k
@@ -60,7 +61,15 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"fwd": st["hip_pitch"] = 0.14 * k
 		"back": st["hip_pitch"] = -0.14 * k
 		"sway": st["hip_roll"] = sin(tt * 2.6) * 0.11 * k
-		"wiggle": st["hip_roll"] = sin(tt * 5.5) * 0.12 * k; st["hip_yaw"] = cos(tt * 5.5) * 0.16 * k
+		"wiggle":
+			var wg := sin(tt * 5.8) * k; var wg2 := cos(tt * 5.8) * k
+			st["hip_roll"] = wg * 0.19; st["hip_yaw"] = wg2 * 0.24; st["hip_pitch"] = absf(wg) * 0.13
+			st["c_roll"] = -wg * 0.11; st["c_pitch"] = -absf(wg) * 0.08
+		"pop":
+			var pp := sin(tt * 6.4) * k
+			st["hip_pitch"] = pp * 0.20; st["c_pitch"] = -pp * 0.13
+			st["hip_roll"] = sin(tt * 3.2) * 0.15 * k; st["hip_yaw"] = cos(tt * 3.2) * 0.18 * k
+			st["rz"] = maxf(0.0, pp) * 0.045
 	if kv.has("hip_roll"): st["hip_roll"] = clampf(float(kv["hip_roll"]), -0.25, 0.25)
 	if kv.has("hip_yaw"): st["hip_yaw"] = clampf(float(kv["hip_yaw"]), -0.35, 0.35)
 	if kv.has("hip_pitch"): st["hip_pitch"] = clampf(float(kv["hip_pitch"]), -0.25, 0.25)

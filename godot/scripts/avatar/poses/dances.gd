@@ -4,7 +4,7 @@ const VIBE_SLOTS := {
 	"hype": {
 		"body": ["dance", "bounce", "dance", "jump"],
 		"legs": ["step", "tiptoe", "cross", ""],
-		"hips": ["wiggle", "sway", "twist_l", "twist_r"],
+		"hips": ["wiggle", "pop", "sway", "twist_l", "twist_r"],
 		"arms": ["wave", "fist_up", "clap", "up", "wide", "heart", "shrug", "peace"],
 		"la": ["hip", "up", "point", "wave", "cheek", "salute", "beckon", "behind"],
 		"ra": ["up", "hip", "point", "wave", "cheek", "peace", "clap"],
@@ -17,7 +17,7 @@ const VIBE_SLOTS := {
 	"rock": {
 		"body": ["bounce", "dance", "lean_back", "lean_fwd"],
 		"legs": ["step", "lunge", "cross", ""],
-		"hips": ["twist_l", "twist_r", "wiggle"],
+		"hips": ["pop", "wiggle", "twist_l", "twist_r"],
 		"arms": ["wide", "fist_up", "cross", "front", "clap", "shrug"],
 		"la": ["hip", "behind", "point", "fist_up", "wide", "salute"],
 		"ra": ["fist_up", "point", "hip", "wide", "behind"],
@@ -57,7 +57,7 @@ const VIBE_SLOTS := {
 	"upbeat": {
 		"body": ["dance", "sway", "bounce", "weight_l", "weight_r", "shy_sway"],
 		"legs": ["step", "cross", "tiptoe", "curtsy", ""],
-		"hips": ["sway", "wiggle", "twist_l", "twist_r"],
+		"hips": ["wiggle", "pop", "sway", "twist_l", "twist_r"],
 		"arms": ["up", "heart", "clap", "wide", "wave", "peace", "shrug"],
 		"la": ["wave", "hip", "cheek", "peace", "point", "behind", "beckon"],
 		"ra": ["up", "wave", "peace", "hip", "cheek", "salute", "front"],
