@@ -3,6 +3,7 @@ extends Node3D
 const AppLogger := preload("res://scripts/core/logger.gd")
 const SfxFactory := preload("res://scripts/audio/sfx.gd")
 const SettingsUI := preload("res://scripts/ui/settings_ui.gd")
+const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const EnvStore := preload("res://scripts/core/env_store.gd")
 const SystemMonitor := preload("res://scripts/system/system_monitor.gd")
 const BubbleUI := preload("res://scripts/ui/bubble_ui.gd")
@@ -120,6 +121,11 @@ func _ready() -> void:
 	llm.on_stream_text = bubble_ui.update_stream
 	llm.setup(self, memory, router.on_llm_reply)
 	input_box.text_submitted.connect(_on_submit)
+	close_btn.tooltip_text = "Tutup"; UITheme.set_icon(close_btn, "close", 14)
+	quiet_btn.tooltip_text = "Quiet mode"; UITheme.set_icon(quiet_btn, "quiet", 14)
+	size_btn.tooltip_text = "Ubah ukuran"; UITheme.set_icon(size_btn, "size", 14)
+	music_btn.tooltip_text = "Play / Pause"; UITheme.set_icon(music_btn, "play", 14)
+	next_btn.tooltip_text = "Lagu berikutnya"; UITheme.set_icon(next_btn, "next", 14)
 	mic_btn.pressed.connect(_on_mic_pressed)
 	close_btn.pressed.connect(func(): get_tree().quit())
 	quiet_btn.pressed.connect(_on_quiet_toggled)
@@ -168,31 +174,24 @@ func _toggle_record() -> bool:
 	bubble_ui.show("Merekam avatar...", 3.0)
 	return true
 
-func _sync_settings_pos() -> Vector2i:
-	var scr := DisplayServer.screen_get_usable_rect()
-	var wpos := DisplayServer.window_get_position()
-	var wsize := DisplayServer.window_get_size()
-	var sw := settings_ui.win.size
-	var x := wpos.x + wsize.x + 8
-	if x + sw.x > scr.end.x:
-		x = max(scr.position.x, wpos.x - sw.x - 8)
-	return Vector2i(x, clampi(wpos.y, scr.position.y, max(scr.position.y, scr.end.y - sw.y)))
+func _sync_settings_pos() -> void:
+	settings_ui.sync_pos(DisplayServer.window_get_position(), DisplayServer.window_get_size(), DisplayServer.screen_get_usable_rect())
 
 func _toggle_settings() -> void:
 	if not settings_ui.win.visible:
-		settings_ui.win.position = _sync_settings_pos()
-		settings_ui.win.visible = true
+		_sync_settings_pos()
+		settings_ui.set_visible(true)
 		bubble_ui.hide("settings")
 	else:
-		settings_ui.win.visible = false
+		settings_ui.set_visible(false)
 	win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, bubble_ui.is_confirming())
 
 func _process(delta: float) -> void:
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	var panel_open: bool = settings_ui.win and settings_ui.win.visible
 	if panel_open:
-		var sp := _sync_settings_pos()
-		if settings_ui.win.position != sp:
-			settings_ui.win.position = sp
+		_sync_settings_pos()
 	var interactive: bool = panel_open or bubble_ui.is_confirming()
 	if interactive != _last_interactive:
 		_last_interactive = interactive
@@ -374,7 +373,7 @@ func _input(event: InputEvent) -> void:
 func _on_quiet_toggled() -> void:
 	quiet_mode = not quiet_mode
 	AppLogger.write("STATE", "quiet_mode=%s" % str(quiet_mode))
-	quiet_btn.text = "Z" if quiet_mode else "Q"
+	UITheme.set_icon(quiet_btn, "awake" if quiet_mode else "quiet", 14)
 	if quiet_mode:
 		avatar.trigger_pose("body=lean_fwd,la=down,ra=shush,hr=point,head=tilt_r", 3.0)
 	bubble_ui.show("Quiet mode aktif (aku diam dulu ya)" if quiet_mode else "Quiet mode mati (aku temenin lagi!)", 4.0)

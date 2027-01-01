@@ -12,6 +12,50 @@ const SHADOW := Color(0.0, 0.0, 0.0, 0.45)        # Deep soft shadow
 const CYAN := Color(0.96, 0.73, 0.26, 0.95)       # Gold focus/accent
 const YELLOW := Color(0.98, 0.80, 0.36, 0.96)     # Hover bright gold
 const DANGER := Color(0.88, 0.32, 0.38, 0.94)     # Recording / delete rose
+const GOLD := Color(0.90, 0.82, 0.64, 1.0)        # Warm header gold
+const PILL_CREAM := Color(0.88, 0.85, 0.78, 0.96) # Setting row cream
+const PILL_RIGHT := Color(0.82, 0.78, 0.69, 0.96) # Inline control tint
+const DARK_INK := Color(0.20, 0.23, 0.30, 1.0)    # Text on cream pill
+
+const ICONS := {
+	"close": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+	"quiet": '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+	"awake": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>',
+	"size":  '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+	"gear":  '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+	"play":  '<polygon points="6 4 20 12 6 20 6 4"/>',
+	"next":  '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+	"mic":   '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
+}
+
+static var _theme: Theme
+static var _icon_cache := {}
+
+static func app_theme() -> Theme:
+	if _theme == null:
+		_theme = Theme.new()
+		var sf := SystemFont.new()
+		sf.font_names = PackedStringArray(["Plus Jakarta Sans", "Nunito", "Segoe UI", "Inter", "Noto Sans"])
+		sf.font_weight = 600
+		sf.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+		_theme.default_font = sf
+		_theme.default_font_size = 13
+	return _theme
+
+static func set_icon(b: Button, key: String, sz := 15, color := "#FAF5EB") -> void:
+	var ck := "%s_%d_%s" % [key, sz, color]
+	if not _icon_cache.has(ck):
+		var d: String = ICONS.get(key, "")
+		if d == "":
+			return
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % [sz, sz, color, d]
+		var img := Image.new()
+		if img.load_svg_from_string(svg) != OK:
+			return
+		_icon_cache[ck] = ImageTexture.create_from_image(img)
+	b.icon = _icon_cache[ck]
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.text = ""
 
 static func box(bg: Color, border: Color, radius := 18, pad := 10, bw := 1, shadow := 0, _skew_x := 0.0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -96,7 +140,9 @@ static func style_btn(b: Button, primary := false, min_h := 36) -> void:
 static func style_icon_btn(b: Button) -> void:
 	var dark_txt := Color(0.08, 0.09, 0.14, 1.0)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_stylebox_override("normal", box(BG_SOLID, BORDER, 99, 2, 1, 3))
+	var norm := box(BG_SOLID, BORDER, 99, 2, 1, 3)
+	b.add_theme_stylebox_override("normal", norm)
+	b.add_theme_stylebox_override("focus", norm)
 	b.add_theme_stylebox_override("hover", box(YELLOW, CYAN, 99, 2, 1, 5))
 	b.add_theme_stylebox_override("pressed", box(CYAN, Color(0, 0, 0, 0), 99, 2, 0, 0))
 	b.add_theme_color_override("font_color", INK)

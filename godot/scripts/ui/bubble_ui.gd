@@ -32,9 +32,7 @@ func setup(p_panel: PanelContainer, p_label: Label, p_input: LineEdit, p_mic: Bu
 	_style()
 
 func _style() -> void:
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.04, 0.05, 0.09, 0.56)
-	bg.set_corner_radius_all(12)
+	var bg := UITheme.box(UITheme.BG, UITheme.BORDER, 14, 0, 1)
 	bg.content_margin_left = 12
 	bg.content_margin_right = 12
 	bg.content_margin_top = 6
@@ -42,20 +40,15 @@ func _style() -> void:
 	bubble_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bubble_panel.add_theme_stylebox_override("panel", bg)
 	bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bubble_label.add_theme_color_override("font_color", Color(1.0, 0.98, 0.94, 1.0))
-	bubble_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
-	bubble_label.add_theme_constant_override("outline_size", 4)
-	bubble_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.65))
+	bubble_label.add_theme_color_override("font_color", UITheme.INK)
+	bubble_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.72))
+	bubble_label.add_theme_constant_override("outline_size", 1)
+	bubble_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.50))
 	bubble_label.add_theme_constant_override("shadow_offset_x", 0)
-	bubble_label.add_theme_constant_override("shadow_offset_y", 2)
+	bubble_label.add_theme_constant_override("shadow_offset_y", 1)
 	UITheme.style_input(input_box, 0)
-	UITheme.style_btn(mic_btn, true, 0)
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#141724" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>'
-	var img := Image.new()
-	if img.load_svg_from_string(svg) == OK:
-		mic_btn.icon = ImageTexture.create_from_image(img)
-		mic_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		mic_btn.text = ""
+	UITheme.style_btn(mic_btn, false, 0)
+	UITheme.set_icon(mic_btn, "mic", 18)
 	var parent_box := bubble_label.get_parent()
 	if parent_box is PanelContainer and parent_box.get_node_or_null("SpeakerVBox") == null:
 		var vbox := VBoxContainer.new()
@@ -303,12 +296,8 @@ func _update_tail() -> void:
 func update_mic(recording: bool, _tiny: bool) -> void:
 	var btn := mic_btn.get_theme_stylebox("normal") as StyleBoxFlat
 	mic_btn.text = ""
-	if recording:
-		if btn:
-			btn.bg_color = UITheme.DANGER
-	else:
-		if btn:
-			btn.bg_color = UITheme.CYAN
+	if btn:
+		btn.bg_color = UITheme.DANGER if recording else Color(0.10, 0.12, 0.18, 0.50)
 
 func apply_resize(w: float, win_ctrl: WindowController, btns: Array[Button], size_btn: Button, recording: bool) -> void:
 	var s := clampf(w / 400.0, 0.32, 1.2)

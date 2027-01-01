@@ -67,14 +67,27 @@ func discover_models_async() -> void:
 		return
 	_discovering = true
 	var specs: Array[Dictionary] = []
-	for s in SOURCES:
-		var k := _pick_key(s["key_env"])
+	var c_url := _load_env("LLM_BASE_URL").strip_edges().trim_suffix("/")
+	var c_key := _load_env("LLM_API_KEY").strip_edges()
+	var c_type := _load_env("LLM_PROVIDER_TYPE").strip_edges().to_lower()
+	if c_url != "" or c_key != "":
+		var base := c_url if c_url != "" else ("https://api.anthropic.com/v1" if c_type == "anthropic" else SOURCES[0]["base"])
+		var k := c_key if c_key != "" else _pick_key(SOURCES[0]["key_env"])
+		var fb := ["claude-sonnet-4-20250514", "claude-3-5-haiku-latest"] if c_type == "anthropic" else ([_load_env("LLM_MODEL").strip_edges()] if _load_env("LLM_MODEL").strip_edges() != "" else [])
 		if k != "":
-			specs.append({"base": s["base"], "key_env": s["key_env"], "key": k, "fallback": s.get("fallback", [])})
+			specs.append({"base": base, "key_env": "LLM_API_KEY" if c_key != "" else SOURCES[0]["key_env"], "key": k, "fallback": fb, "ptype": c_type})
+	if specs.is_empty():
+		for s in SOURCES:
+			var k := _pick_key(s["key_env"])
+			if k != "":
+				specs.append({"base": s["base"], "key_env": s["key_env"], "key": k, "fallback": s.get("fallback", []), "ptype": c_type})
 	WorkerThreadPool.add_task(func():
 		var buckets: Array = []
 		for sp in specs:
-			var res := _http_request(HTTPClient.METHOD_GET, sp["base"] + "/models", sp["key"], "", -1, 8000)
+			var ptype: String = str(sp.get("ptype", "openai"))
+			var ep_suffix := "/messages" if ptype == "anthropic" else "/chat/completions"
+			var chat_url: String = sp["base"] if (sp["base"].ends_with("/chat/completions") or sp["base"].ends_with("/messages")) else (sp["base"] + ep_suffix)
+			var res := _http_request(HTTPClient.METHOD_GET, sp["base"] + "/models", sp["key"], "", -1, 8000, ptype)
 			var fast: Array[String] = []
 			var rest: Array[String] = []
 			if int(res["code"]) == 200:
@@ -92,18 +105,19 @@ func discover_models_async() -> void:
 								break
 						if skip:
 							continue
-						if low.contains("flash") or low.contains("free"):
+						if low.contains("flash") or low.contains("free") or low.contains("haiku"):
 							fast.append(mid)
 						else:
 							rest.append(mid)
 			var b: Array[Dictionary] = []
 			for mid in fast:
-				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid, "fast": true})
+				b.append({"url": chat_url, "key_env": sp["key_env"], "model": mid, "fast": true, "ptype": ptype})
 			for mid in rest:
-				b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": mid, "fast": false})
+				b.append({"url": chat_url, "key_env": sp["key_env"], "model": mid, "fast": false, "ptype": ptype})
 			if b.is_empty():
 				for fb in sp["fallback"]:
-					b.append({"url": sp["base"] + "/chat/completions", "key_env": sp["key_env"], "model": str(fb), "fast": true})
+					if str(fb) != "":
+						b.append({"url": chat_url, "key_env": sp["key_env"], "model": str(fb), "fast": true, "ptype": ptype})
 			if not b.is_empty():
 				buckets.append(b)
 		# Interleave across providers so failover hits a different host immediately
@@ -387,8 +401,10 @@ func _send() -> void:
 				req_dict["tool_choice"] = "auto"
 		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
 			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
-		var body_json := JSON.stringify(req_dict)
-		var stream_res := _http_request(HTTPClient.METHOD_POST, req_url, key, body_json, my_seq, 35000)
+		var ptype := _load_env("LLM_PROVIDER_TYPE").strip_edges().to_lower()
+		var payload_dict := _to_anthropic_req(req_dict) if ptype == "anthropic" else req_dict
+		var body_json := JSON.stringify(payload_dict)
+		var stream_res := _http_request(HTTPClient.METHOD_POST, req_url, key, body_json, my_seq, 35000, ptype)
 		call_deferred("_on_stream_done", str(stream_res["body"]) + "\n__HTTP:" + str(stream_res["code"]), my_seq)
 	)
 
@@ -419,15 +435,90 @@ static func _extract_sse_delta(line: String) -> String:
 	if payload == "" or payload == "[DONE]":
 		return ""
 	var chunk = JSON.parse_string(payload)
-	if typeof(chunk) == TYPE_DICTIONARY and chunk.has("choices") and chunk["choices"].size() > 0:
-		var delta = chunk["choices"][0].get("delta")
-		if typeof(delta) == TYPE_DICTIONARY:
-			var c = delta.get("content")
-			if c != null:
-				return str(c)
+	if typeof(chunk) == TYPE_DICTIONARY:
+		if chunk.has("choices") and chunk["choices"].size() > 0:
+			var delta = chunk["choices"][0].get("delta")
+			if typeof(delta) == TYPE_DICTIONARY and delta.get("content") != null:
+				return str(delta.get("content"))
+		elif str(chunk.get("type", "")) == "content_block_delta":
+			var d = chunk.get("delta")
+			if typeof(d) == TYPE_DICTIONARY and d.get("text") != null:
+				return str(d.get("text"))
 	return ""
 
-func _http_request(method: int, url: String, key: String, body_json := "", my_seq := -1, hdr_timeout_ms := 18000) -> Dictionary:
+static func _to_anthropic_req(req: Dictionary) -> Dictionary:
+	var sys_txt := ""
+	var msgs: Array = []
+	for m in req.get("messages", []):
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		if str(m.get("role", "")) == "system":
+			sys_txt += str(m.get("content", "")) + "\n"
+		else:
+			msgs.append({"role": m.get("role", "user"), "content": m.get("content", "")})
+	var out := {"model": req.get("model", ""), "max_tokens": int(req.get("max_tokens", 512)), "messages": msgs, "stream": bool(req.get("stream", true))}
+	if sys_txt.strip_edges() != "":
+		out["system"] = sys_txt.strip_edges()
+	return out
+
+func _build_headers(key: String, is_stream: bool, has_body: bool, ptype: String) -> PackedStringArray:
+	var headers := PackedStringArray([
+		"Accept: " + ("text/event-stream" if is_stream else "application/json"),
+		"User-Agent: anime-assist/1.0",
+		"Connection: close",
+	])
+	if ptype == "anthropic":
+		headers.append("x-api-key: " + key)
+		headers.append("anthropic-version: 2023-06-01")
+	elif key != "":
+		headers.append("Authorization: Bearer " + key)
+	if has_body:
+		headers.append("Content-Type: application/json")
+	var extra := _load_env("LLM_HEADERS").strip_edges()
+	if extra.begins_with("{"):
+		var d = JSON.parse_string(extra)
+		if typeof(d) == TYPE_DICTIONARY:
+			for k in d.keys():
+				headers.append("%s: %s" % [str(k).strip_edges(), str(d[k]).strip_edges()])
+	elif extra != "":
+		for pair in extra.replace("\n", ";").split(";", false):
+			var p := pair.strip_edges()
+			if p.contains(":"):
+				headers.append(p)
+	return headers
+
+func _curl_request(method: int, url: String, headers: PackedStringArray, body_json: String, timeout_ms: int) -> Dictionary:
+	var args := PackedStringArray(["-sS", "--max-time", str(maxi(5, timeout_ms / 1000)), "-w", "\n__CODE:%{http_code}"])
+	if method == HTTPClient.METHOD_POST:
+		args.append_array(PackedStringArray(["-X", "POST"]))
+	for h in headers:
+		args.append_array(PackedStringArray(["-H", h]))
+	var tmp := ""
+	if body_json != "":
+		tmp = Executor.run_dir().path_join("waifu_llm_%d.json" % Time.get_ticks_usec())
+		var f := FileAccess.open(tmp, FileAccess.WRITE)
+		if f:
+			f.store_string(body_json)
+			f.close()
+		args.append_array(PackedStringArray(["--data-binary", "@" + tmp]))
+	args.append(url)
+	var out := []
+	OS.execute("curl", args, out)
+	if tmp != "" and FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(tmp)
+	var raw := "".join(out)
+	var idx := raw.rfind("\n__CODE:")
+	if idx == -1:
+		return {"code": 0, "body": raw}
+	return {"code": int(raw.substr(idx + 8).strip_edges()), "body": raw.substr(0, idx)}
+
+func _http_request(method: int, url: String, key: String, body_json := "", my_seq := -1, hdr_timeout_ms := 18000, ptype := "") -> Dictionary:
+	if ptype == "":
+		ptype = _load_env("LLM_PROVIDER_TYPE").strip_edges().to_lower()
+	var is_stream := my_seq != -1
+	var headers := _build_headers(key, is_stream, body_json != "", ptype)
+	if ptype == "curl":
+		return _curl_request(method, url, headers, body_json, hdr_timeout_ms)
 	var u := _parse_url(url)
 	var client := HTTPClient.new()
 	var tls := TLSOptions.client() if u["tls"] else null
@@ -447,15 +538,6 @@ func _http_request(method: int, url: String, key: String, body_json := "", my_se
 		AppLogger.write("HTTP", "conn_status=%d host=%s" % [client.get_status(), str(u["host"])])
 		client.close()
 		return {"code": 0, "body": ""}
-	var is_stream := my_seq != -1
-	var headers := PackedStringArray([
-		"Authorization: Bearer " + key,
-		"Accept: " + ("text/event-stream" if is_stream else "application/json"),
-		"User-Agent: anime-assist/1.0",
-		"Connection: close",
-	])
-	if body_json != "":
-		headers.append("Content-Type: application/json")
 	var req_err := client.request(method, str(u["path"]), headers, body_json)
 	if req_err != OK:
 		AppLogger.write("HTTP", "req_err=%d host=%s" % [req_err, str(u["host"])])
