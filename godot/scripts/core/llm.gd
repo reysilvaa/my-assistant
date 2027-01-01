@@ -156,6 +156,9 @@ func _pick_start_idx(effort: String) -> int:
 	return sticky_idx
 
 func ask(prompt: String, effort := "") -> void:
+	var ov := EnvStore.get_var("LLM_THINKING", "").strip_edges().to_lower()
+	if ov != "":
+		effort = ov
 	pending_prompt = prompt
 	retry_hint = ""
 	pending_image_b64 = ""
@@ -167,6 +170,9 @@ func ask(prompt: String, effort := "") -> void:
 	_send()
 
 func ask_with_image(prompt: String, img_path: String, effort := "") -> void:
+	var ov := EnvStore.get_var("LLM_THINKING", "").strip_edges().to_lower()
+	if ov != "":
+		effort = ov
 	pending_prompt = prompt
 	retry_hint = ""
 	pending_image_b64 = ""

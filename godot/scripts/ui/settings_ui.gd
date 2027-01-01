@@ -47,7 +47,7 @@ func build(
 	win.transparent = true
 	win.transparent_bg = true
 	win.always_on_top = true
-	win.size = Vector2i(320, 520)
+	win.size = Vector2i(320, 620)
 	win.close_requested.connect(on_toggle)
 	root_ui.add_child(win)
 
@@ -156,6 +156,34 @@ func build(
 	)
 	_tab_general.add_child(vol)
 
+	_tab_general.add_child(_field_label("Thinking Level"))
+	var think_opt := OptionButton.new()
+	_style_input(think_opt)
+	var thinks := [["Auto (default)", ""], ["Off (none)", "none"], ["Low", "low"], ["Medium", "medium"], ["High", "high"]]
+	var cur_think := _read_env("LLM_THINKING", "")
+	for i in thinks.size():
+		think_opt.add_item(thinks[i][0])
+		if thinks[i][1] == cur_think:
+			think_opt.selected = i
+	think_opt.item_selected.connect(func(idx: int):
+		_save_env("LLM_THINKING", thinks[idx][1])
+	)
+	_tab_general.add_child(think_opt)
+
+	_tab_general.add_child(_field_label("Max FPS"))
+	var fps_opt := OptionButton.new()
+	_style_input(fps_opt)
+	var fps_opts := [["Auto (default)", ""], ["30 FPS", "30"], ["60 FPS", "60"], ["90 FPS", "90"], ["120 FPS", "120"]]
+	var cur_fps := _read_env("WAIFU_FPS", "")
+	for i in fps_opts.size():
+		fps_opt.add_item(fps_opts[i][0])
+		if fps_opts[i][1] == cur_fps:
+			fps_opt.selected = i
+	fps_opt.item_selected.connect(func(idx: int):
+		_save_env("WAIFU_FPS", fps_opts[idx][1])
+	)
+	_tab_general.add_child(fps_opt)
+
 	_tab_general.add_child(_field_label("Suara (restart)"))
 	var voice_opt := OptionButton.new()
 	_style_input(voice_opt)
@@ -225,6 +253,22 @@ func build(
 			UITheme.style_btn(rec_btn, is_rec, 32)
 		)
 		act_row.add_child(rec_btn)
+
+	var reset_btn := _btn("Revert to Default")
+	reset_btn.pressed.connect(func():
+		_save_env("LLM_MODEL", "")
+		_save_env("LLM_THINKING", "")
+		_save_env("WAIFU_FPS", "")
+		_save_env("VOICEVOX_STYLE", "0")
+		_save_env("WAIFU_BROWSER", "")
+		_model_opt.selected = 0
+		think_opt.selected = 0
+		fps_opt.selected = 0
+		voice_opt.selected = 0
+		br_edit.text = ""
+		vol.value = 1.0
+	)
+	_tab_general.add_child(reset_btn)
 
 	# --- Tab 2: MCP ---
 	_tab_mcp = VBoxContainer.new()

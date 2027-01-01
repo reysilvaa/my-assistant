@@ -3,6 +3,7 @@ extends Node3D
 const AppLogger := preload("res://scripts/core/logger.gd")
 const SfxFactory := preload("res://scripts/audio/sfx.gd")
 const SettingsUI := preload("res://scripts/ui/settings_ui.gd")
+const EnvStore := preload("res://scripts/core/env_store.gd")
 const SystemMonitor := preload("res://scripts/system/system_monitor.gd")
 const BubbleUI := preload("res://scripts/ui/bubble_ui.gd")
 const TtsPlayer := preload("res://scripts/audio/tts_player.gd")
@@ -197,7 +198,10 @@ func _process(delta: float) -> void:
 		_last_interactive = interactive
 		win_ctrl.update_passthrough(get_viewport().get_visible_rect().size, interactive)
 	var model_vis: bool = avatar.root == null or avatar.root.visible
-	Engine.max_fps = sys_mon.active_fps if (model_vis and (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or panel_open)) else sys_mon.idle_fps
+	var ov_fps := int(EnvStore.get_var("WAIFU_FPS", "0"))
+	var a_fps := ov_fps if ov_fps > 0 else sys_mon.active_fps
+	var i_fps := clampi(ov_fps / 5, 8, 24) if ov_fps > 0 else sys_mon.idle_fps
+	Engine.max_fps = a_fps if (model_vis and (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or panel_open)) else i_fps
 	if model_vis:
 		avatar.update(delta, get_viewport(), player.playing)
 	if avatar.action_name != _last_action or avatar.active_mood != _last_mood:
