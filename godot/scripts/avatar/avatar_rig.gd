@@ -136,7 +136,7 @@ static func two_bone_ik(skeleton: Skeleton3D, up_i: int, lo_i: int, end_i: int, 
 	if a < 0.001 or b < 0.001:
 		return
 	var to_t := target - p_up
-	var d := clampf(to_t.length(), absf(a - b) + 0.005, (a + b) * 0.998)
+	var d := clampf(to_t.length(), absf(a - b) + 0.005, (a + b) * 0.985)
 	var dir_t := to_t.normalized()
 	var off := bend_dir - dir_t * bend_dir.dot(dir_t)
 	if off.length_squared() < 1e-6:

@@ -12,7 +12,7 @@ func tick(delta: float, music_playing: bool) -> float:
 	var target := clampf(bpm / 120.0, 0.65, 1.55) if (music_playing and rms > 0.04) else 1.0
 	_tempo = lerpf(_tempo, target, minf(1.0, delta * 3.0))
 	var tempo_mul := _tempo
-	beat = lerpf(beat, 0.0, minf(1.0, delta * 9.0))
+	beat = lerpf(beat, 0.0, minf(1.0, delta * 5.0))
 	if music_playing:
 		_poll_t += delta
 		if _poll_t >= 0.08 and not _polling:
@@ -52,9 +52,9 @@ func _poll_http() -> void:
 					body.append_array(hc.read_response_body_chunk())
 				var parts := body.get_string_from_utf8().strip_edges().split(" ", false)
 				if parts.size() >= 4:
-					rms = lerpf(rms, clampf(float(parts[0]), 0.0, 1.0), 0.75)
-					bass = lerpf(bass, clampf(float(parts[1]), 0.0, 1.0), 0.85)
-					bpm = lerpf(bpm, clampf(float(parts[2]), 65.0, 200.0), 0.45)
-					beat = maxf(beat * 0.55, clampf(float(parts[3]), 0.0, 1.0))
+					rms = lerpf(rms, clampf(float(parts[0]), 0.0, 1.0), 0.50)
+					bass = lerpf(bass, clampf(float(parts[1]), 0.0, 1.0), 0.45)
+					bpm = lerpf(bpm, clampf(float(parts[2]), 65.0, 200.0), 0.35)
+					beat = maxf(beat * 0.65, clampf(float(parts[3]), 0.0, 1.0))
 	hc.close()
 	_polling = false
