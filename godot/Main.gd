@@ -169,6 +169,10 @@ func _exit_tree() -> void:
 	tts_player.set_duck(false, true)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
+	if OS.get_name() == "Windows":
+		OS.execute("powershell", PackedStringArray(["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*piper_daemon.py*' -or $_.CommandLine -like '*sysd.exe*' -or $_.CommandLine -like '*discord-voice*bot.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"]))
+	else:
+		OS.execute("pkill", PackedStringArray(["-f", "piper_daemon\\.py|scripts/system/sysd|discord-voice/bot\\.mjs"]))
 
 func _toggle_record() -> bool:
 	if _rec_pid != -1:
