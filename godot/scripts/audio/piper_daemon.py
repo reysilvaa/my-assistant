@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from prosody import MOOD_PROSODY, shape_mora_contour
 
 _CORES = os.cpu_count() or 4
-CPU_THREADS = max(2, min(8, _CORES if _CORES <= 6 else _CORES - 2))
+CPU_THREADS = max(2, min(4, _CORES // 2 if _CORES >= 4 else _CORES))
 os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", str(CPU_THREADS))
 
@@ -22,6 +22,15 @@ HOME = os.path.expanduser("~")
 CACHE_BASE = os.environ.get("XDG_CACHE_HOME") or os.environ.get("LOCALAPPDATA") or os.path.join(HOME, ".cache")
 CACHE_DIR = os.path.join(CACHE_BASE, "anime-assist", "tts")
 os.makedirs(CACHE_DIR, exist_ok=True)
+try:
+    _wavs = sorted(glob.glob(os.path.join(CACHE_DIR, "*.wav")), key=os.path.getmtime)
+    _sz = sum(os.path.getsize(p) for p in _wavs)
+    while _sz > 30 * 1024 * 1024 and _wavs:
+        _p = _wavs.pop(0)
+        _sz -= os.path.getsize(_p)
+        os.remove(_p)
+except OSError:
+    pass
 SYNTH_LOCK = threading.Lock()
 
 DEFAULT_STYLE = int(os.environ.get("VOICEVOX_STYLE", "0"))  # 0=Metan Sweet

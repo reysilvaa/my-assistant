@@ -227,7 +227,8 @@ func _process(delta: float) -> void:
 	var ov_fps := int(EnvStore.get_var("WAIFU_FPS", "0"))
 	var a_fps := ov_fps if ov_fps > 0 else sys_mon.active_fps
 	var i_fps := clampi(ov_fps / 5, 8, 24) if ov_fps > 0 else sys_mon.idle_fps
-	Engine.max_fps = a_fps if (model_vis and (player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.is_moving() or panel_open)) else i_fps
+	var high_motion := player.playing or win_ctrl.dragging or avatar.react_timer > 0.0 or avatar.music_playing or panel_open
+	Engine.max_fps = a_fps if (model_vis and high_motion) else (mini(24, a_fps) if (model_vis and avatar.is_moving()) else i_fps)
 	if model_vis:
 		avatar.update(delta, get_viewport(), player.playing)
 	if avatar.action_name != _last_action or avatar.active_mood != _last_mood:

@@ -15,7 +15,7 @@ func tick(delta: float, music_playing: bool) -> float:
 	beat = lerpf(beat, 0.0, minf(1.0, delta * 9.0))
 	if music_playing:
 		_poll_t += delta
-		if _poll_t >= 0.05 and not _polling:
+		if _poll_t >= 0.08 and not _polling:
 			_poll_t = 0.0
 			_polling = true
 			WorkerThreadPool.add_task(_poll_http)
