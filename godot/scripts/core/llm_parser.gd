@@ -54,6 +54,10 @@ static func strip_think(s: String) -> String:
 	out = _rx_promo.sub(out, "", true)
 	return out.strip_edges()
 
+static func strip_cjk(s: String) -> String:
+	_ensure_rx()
+	return _rx_cjk.sub(s, "", true).strip_edges()
+
 static func has_bad_lang_or_format(text: String) -> bool:
 	_ensure_rx()
 	return _rx_cjk.search(text.split("|")[0]) != null or text.find("|") == -1
@@ -140,6 +144,7 @@ static func parse_reply(text: String) -> Dictionary:
 			display = main_text.substr(0, m.get_start()).strip_edges()
 			tts = main_text.substr(m.get_start()).strip_edges()
 
+	display = strip_cjk(display)
 	return {"display": display, "tts": tts, "cmd": run_cmd, "pose": extra_pose, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
 
 static func _pop_tag(text: String, tag: String) -> Array:

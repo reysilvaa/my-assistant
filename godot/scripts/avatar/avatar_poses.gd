@@ -47,15 +47,15 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	Body.apply(kv, tt, amp, ramp, st)
 	var kick := clampf(maxf(beat * 0.95, maxf(0.0, bass - 0.10) * 1.15), 0.0, 1.0)
 	if kick > 0.04:
-		var side_sign := 1.0 if sin(tt * 4.4) >= 0.0 else -1.0
-		st["hip_pitch"] = clampf(float(st["hip_pitch"]) + kick * 0.16, -0.25, 0.28)
-		st["hip_roll"] = clampf(float(st["hip_roll"]) + side_sign * kick * 0.12, -0.28, 0.28)
-		st["c_pitch"] = clampf(float(st["c_pitch"]) - kick * 0.10, -0.25, 0.55)
-		st["c_roll"] = clampf(float(st["c_roll"]) - side_sign * kick * 0.08, -0.25, 0.25)
-		st["h_pitch"] = float(st["h_pitch"]) + kick * 0.14
-		st["sh_l"] = clampf(float(st["sh_l"]) + kick * 0.14, -0.15, 0.35)
-		st["sh_r"] = clampf(float(st["sh_r"]) + kick * 0.14, -0.15, 0.35)
-		st["ry"] = float(st["ry"]) - kick * 0.042
+		var side_sway := sin(tt * 4.4)
+		st["hip_pitch"] = clampf(float(st["hip_pitch"]) + kick * 0.14, -0.25, 0.28)
+		st["hip_roll"] = clampf(float(st["hip_roll"]) + side_sway * kick * 0.12, -0.28, 0.28)
+		st["c_pitch"] = clampf(float(st["c_pitch"]) - kick * 0.09, -0.25, 0.55)
+		st["c_roll"] = clampf(float(st["c_roll"]) - side_sway * kick * 0.08, -0.25, 0.25)
+		st["h_pitch"] = float(st["h_pitch"]) + kick * 0.12
+		st["sh_l"] = clampf(float(st["sh_l"]) + kick * 0.12, -0.15, 0.35)
+		st["sh_r"] = clampf(float(st["sh_r"]) + kick * 0.12, -0.15, 0.35)
+		st["ry"] = float(st["ry"]) - kick * 0.036
 	Head.apply(kv, tt, amp, ramp, st)
 	Arms.apply(kv, tt, amp, ramp, local_t, stage_dur, st)
 	if kick > 0.05:

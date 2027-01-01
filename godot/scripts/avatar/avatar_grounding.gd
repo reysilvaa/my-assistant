@@ -15,7 +15,7 @@ var _ik_blend := 1.0
 var _rest_foot_ok := false
 
 # ponytail: closed-loop self-tuner (no LLM/code-rewrite loop); persists to user://motion_tune.json
-var tune_ground_lerp := 24.0
+var tune_ground_lerp := 14.0
 var tune_leg_lerp := 6.5
 var _tune_t := 0.0
 var _tune_y_err := 0.0
@@ -182,7 +182,7 @@ func _load_motion_tune() -> void:
 		return
 	var d = JSON.parse_string(f.get_as_text())
 	if typeof(d) == TYPE_DICTIONARY:
-		tune_ground_lerp = clampf(float(d.get("ground_lerp", 24.0)), 18.0, 34.0)
+		tune_ground_lerp = clampf(float(d.get("ground_lerp", 14.0)), 12.0, 20.0)
 		tune_leg_lerp = clampf(float(d.get("leg_lerp", 6.5)), 6.0, 9.5)
 
 func _save_motion_tune() -> void:

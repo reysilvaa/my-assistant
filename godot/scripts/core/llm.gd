@@ -508,7 +508,7 @@ func _http_request(method: int, url: String, key: String, body_json := "", my_se
 							clean = ""
 						if clean != "":
 							var sep := clean.find("|")
-							var disp := (clean.substr(0, sep) if sep != -1 else clean).strip_edges()
+							var disp := LLMParser.strip_cjk(clean.substr(0, sep) if sep != -1 else clean)
 							if disp != "" and disp != last_emit and (disp.length() - last_emit.length() >= 8 or sep != -1):
 								last_emit = disp
 								call_deferred("_emit_stream_text", disp, my_seq)

@@ -98,7 +98,7 @@ func ask(prompt: String) -> void:
 	if prompt.begins_with("[TOOL_RESULT"):
 		if not bubble_ui.bubble_panel.visible:
 			bubble_ui.show("...", 15.0)
-		llm.ask(prompt, _job_effort)
+		llm.ask(prompt, _job_effort if _job_effort != "" and _job_effort != "none" else "low")
 		return
 	if prompt.begins_with("[CMD_RETRY:"):
 		if not bubble_ui.bubble_panel.visible:
@@ -121,6 +121,11 @@ func ask(prompt: String) -> void:
 	if not avatar.pose_loop:
 		avatar.trigger_pose("body=weight_l,la=front,ra=chin,hr=soft_cup,head=curious", 8.0)
 	_reset_turn_state(prompt)
+	var lp := prompt.to_lower()
+	for kw in ["banding", "perbandingan", "analisa", "analisis", "jelaskan", "kenapa", "perbedaan", "compare", "review", "debug", "refactor", "arsitektur"]:
+		if lp.contains(kw):
+			_job_effort = "medium"
+			break
 	var tone_note := _build_tone_note(prompt)
 	var low_p := prompt.strip_edges().to_lower()
 	if observer.last_error_ctx != "" and (low_p == "gas" or low_p == "fix" or low_p == "perbaiki"):

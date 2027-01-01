@@ -37,7 +37,7 @@ static func _post_json(path: String, payload: Dictionary, timeout_s := "20") -> 
 		http_code = int(raw.substr(marker + 8).strip_edges())
 		raw = raw.substr(0, marker)
 	var ok := code == 0 and http_code >= 200 and http_code < 300
-	return {"ok": ok, "code": http_code if http_code > 0 else code, "output": raw.strip_edges().left(2400)}
+	return {"ok": ok, "code": http_code if http_code > 0 else code, "output": raw.strip_edges().left(12000)}
 
 static func memory_search(query: String, limit := 8, kind := "") -> Array:
 	var url := "/memory/search?q=%s&limit=%d" % [query.strip_edges().uri_encode(), limit]
@@ -63,4 +63,16 @@ static func mcp_tools() -> Array:
 	return parsed["tools"] if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("tools")) == TYPE_ARRAY else []
 
 static func mcp_call(server: String, tool: String, tool_args: Dictionary) -> Dictionary:
-	return _post_json("/mcp/call", {"server": server, "tool": tool, "args": tool_args}, "20")
+	var r := _post_json("/mcp/call", {"server": server, "tool": tool, "args": tool_args}, "20")
+	var raw := str(r.get("output", ""))
+	var parsed = JSON.parse_string(raw)
+	if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("content")) == TYPE_ARRAY:
+		var parts := PackedStringArray()
+		for item in parsed["content"]:
+			if typeof(item) == TYPE_DICTIONARY and item.has("text"):
+				parts.append(str(item["text"]))
+		if not parts.is_empty():
+			r["output"] = "\n".join(parts).strip_edges().left(4000)
+		if bool(parsed.get("isError", false)):
+			r["ok"] = false
+	return r
