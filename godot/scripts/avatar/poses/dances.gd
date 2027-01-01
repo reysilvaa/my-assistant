@@ -70,17 +70,17 @@ const VIBE_SLOTS := {
 		"speed": [0.98, 1.18], "amp": [0.92, 1.12],
 	},
 	"idle": {
-		"body": ["weight_l", "weight_r", "sway", "shy_sway", "lean_back", "lean_fwd", "sigh", "bow", "peek"],
-		"legs": ["cross", "curtsy", "", ""],
+		"body": ["weight_l", "weight_r", "sway", "shy_sway", "sigh"],
+		"legs": ["cross", "", "", ""],
 		"hips": ["sway"],
-		"arms": ["front", "behind", "hip", "cross", "heart", "hug", "cheek", "shrug", "stretch", "praying", "cover", "wave"],
-		"la": ["hip", "behind", "down", "front", "heart", "cheek", "glass"],
-		"ra": ["cheek", "chin", "wave", "salute", "shush", "hand_mouth", "beckon", "scratch", "knock", "peace", "point"],
-		"hand": ["soft_cup", "open", "peace", "ok", "gun", "heart"],
-		"head": ["tilt_l", "tilt_r", "curious", "nod", "proud", "away", "up", "down"],
-		"eyes": ["joy", "squint", "wink_l", "wink_r", "close", "wide"],
-		"mouth": ["smile", "cat", "smug", "pout", "o", "grin", "fang"],
-		"speed": [0.62, 0.88], "amp": [0.60, 0.88],
+		"arms": ["behind", "hip", "front", "down", "cheek"],
+		"la": ["hip", "behind", "down", "front"],
+		"ra": ["down", "cheek", "chin", "behind", "hip"],
+		"hand": ["soft_cup", "open"],
+		"head": ["tilt_l", "tilt_r", "curious", "away", "up"],
+		"eyes": ["joy", "squint", "wink_l", "wink_r"],
+		"mouth": ["smile", "cat", "smug"],
+		"speed": [0.45, 0.65], "amp": [0.45, 0.68],
 	},
 }
 
@@ -232,9 +232,10 @@ static func idle_pool() -> Array[String]:
 	var out: Array[String] = _load_custom_dances("idle")
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	for _i in 24:
-		var stages := 1 if rng.randf() < 0.72 else 2
-		out.append(generate_combo("idle", rng, stages))
+	for _i in 10:
+		out.append("idle")
+	for _i in 10:
+		out.append(generate_combo("idle", rng, 1))
 	out.append_array(SELF_CARE)
 	var hour: int = int(Time.get_datetime_dict_from_system()["hour"])
 	if hour >= 23 or hour < 5:

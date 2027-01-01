@@ -9,15 +9,25 @@ const CmdRunner := preload("res://scripts/core/cmd_runner.gd")
 signal music_dance_requested()
 
 const COMMENT_ANGLES := [
-	"empati hangat singkat yang peka sama suasana/lagu/aktivitas user (pernyataan hangat, tanpa bertanya)",
-	"inisiatif DJ spontan: pilih/ganti lagu baru sesuai jam & mood pakai | CMD: mcp:media:{\"action\":\"youtube\",\"arg\":\"<lagu baru>\"} atau ganti pose joget",
-	"godaan usil/playful ringan soal kecepatan ketikan, gerak kursor, atau iseng ketuk kaca pakai | CMD: pose:body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock",
-	"inisiatif perhatian penjaga rumah: kalau sudah larut/lama fokus boleh kirim notifikasi | CMD: mcp:notify:{\"title\":\"Chelsea\",\"body\":\"...\"} atau | CMD: mcp:apps:{\"flag\":\"--minimize-all\"} biar user minum air & istirahat mata",
-	"inisiatif bersih-bersih laptop: kalau RAM tinggi/tab numpuk boleh cek | CMD: free -h atau rapikan tab/app boros (JANGAN tutup Antigravity atau Callin?)",
-	"inisiatif rasa ingin tahu: boleh cari 1 fakta unik/cuaca/info menarik pakai | CMD: mcp:browser:{\"action\":\"search\",\"arg\":\"<topik>\"} (tab auto-close) atau beri reaksi segar soal aktivitas di Flow",
-	"ekspresi hangat/manja/kaget spontan yang selaras sama perasaan user saat ini (tanpa bertanya)",
+	"get-to-know-you: tanya 1 hal personal santai tentang Kakak yang belum ada di [USER_PROFILE] (hobi, makanan favorit, mimpi, film, kebiasaan, atau kenangan seru) biar makin kenal — boleh pakai | CHOICES:",
+	"fun knowledge / trivia: bagikan 1 fakta unik & menarik dari sains, sejarah, luar angkasa, musik, psikologi, atau budaya Jepang secara ceria (TIDAK usah bahas layar)",
+	"would-you-rather / imajinasi polos: lempar 1 pertanyaan lucu atau pilihan seru (mis. 'lebih pilih X atau Y?') pakai | CHOICES: <opt1> / <opt2> (TIDAK usah bahas layar)",
+	"perhatian hangat sesuai jam & suasana: ingatkan minum air, peregangan, atau tanya kabar/mood Kakak hari ini dengan hangat",
+	"godaan usil/playful ringan atau iseng ketuk kaca pakai | CMD: pose:body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock",
+	"reaksi segar & singkat soal musik, aktivitas layar, atau cuaca/suasana hari ini (jangan klise)",
 ]
 
+const TOPIC_SEEDS := [
+	"antariksa & planet", "hewan unik", "makanan & jajanan", "mimpi & imajinasi",
+	"musik & lirik", "psikologi unik", "mitologi & legenda", "teknologi masa depan",
+	"film & anime", "kebiasaan sehari-hari", "teka-teki lucu", "sejarah aneh",
+	"game klasik", "kopi/teh/minuman", "jalan-jalan & tempat impian", "fakta tubuh manusia",
+	"bahasa & kata unik", "superpower khayalan",
+]
+
+var _rng := RandomNumberGenerator.new()
+var _angle_bag: Array[int] = []
+var _topic_bag: Array[int] = []
 var remote := RemoteBridge.new()
 
 const MAX_TOOL_STEPS := 8
@@ -186,14 +196,25 @@ func poll_telegram(delta: float) -> void:
 func _reply_remote(display: String, tts_text := "", mood := "happy", leave_vc := false) -> void:
 	remote.reply(display, tts_text, mood, leave_vc)
 
+func _pick_bag(bag: Array[int], size: int) -> int:
+	if bag.is_empty():
+		_rng.randomize()
+		for i in size:
+			bag.append(i)
+		for i in range(size - 1, 0, -1):
+			var j := _rng.randi() % (i + 1)
+			var tmp := bag[i]; bag[i] = bag[j]; bag[j] = tmp
+	return bag.pop_back()
+
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
 		return
 	if last_ai_ms > 0 and Time.get_ticks_msec() - last_ai_ms < 30000:
 		return
 	memory.ignored_count += 1
-	var angle: String = COMMENT_ANGLES[angle_idx % COMMENT_ANGLES.size()]
-	angle_idx += 1
+	var angle: String = COMMENT_ANGLES[_pick_bag(_angle_bag, COMMENT_ANGLES.size())]
+	var topic: String = TOPIC_SEEDS[_pick_bag(_topic_bag, TOPIC_SEEDS.size())]
+	angle += " (tema segar: %s)" % topic
 	if memory.ignored_count >= 3:
 		var m := "sad" if memory.ignored_count >= 5 else "angry"
 		memory.update_bot_state(-3, m)

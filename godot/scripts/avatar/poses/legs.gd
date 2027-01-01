@@ -33,7 +33,9 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 	var l_lift := 0.0
 	var r_lift := 0.0
 	var leg_mode: String = str(kv.get("legs", ""))
-	if leg_mode == "" and body_mode in ["close", "peek", "selfie"]:
+	if leg_mode == "" and bool(st.get("root_moving", false)):
+		leg_mode = "walk"
+	elif leg_mode == "" and body_mode in ["close", "peek", "selfie"]:
 		leg_mode = "step"
 	match leg_mode:
 		"sit":

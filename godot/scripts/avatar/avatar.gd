@@ -105,7 +105,7 @@ func _pick_action(talking: bool) -> void:
 	elif action_name.contains("sfx=") or action_name.contains("body=jump"):
 		action_dur = 2.6
 	else:
-		action_dur = rng.randf_range(4.0, 7.0)
+		action_dur = rng.randf_range(6.5, 11.0) if (not talking and not music_playing) else rng.randf_range(4.0, 7.0)
 
 func is_moving() -> bool:
 	return swap_state != "" or action_name != "idle"
@@ -421,6 +421,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	st["audio_bass"] = _audio.bass
 	st["audio_beat"] = _audio.beat
 	var eff_action := "body=walk,legs=walk,arms=down" if swap_state != "" else action_name
+	st["root_moving"] = root != null and Vector2(root.position.x - (base_x + float(st["rx"]) * model_height), root.position.z - float(st["rz"]) * model_height).length() > model_height * 0.04
 	AvatarPoses.apply_pose(eff_action, _anim_t, action_t, action_dur, st)
 	_sfx_stage = st["sfx_stage"]
 	if st["sfx"] != "":
@@ -444,7 +445,7 @@ func _update_skeleton(delta: float, viewport: Viewport, talking: bool) -> void:
 	_ground.restore_fk_legs(skeleton, bone_ids)
 	_pose_legs(st["legs"], dt_leg)
 	_ground.save_fk_legs(skeleton, bone_ids)
-	_ground.apply(delta, root, skeleton, bone_ids, bone_inv_rest, st, base_y, model_height, airborne, needs_window_walk(), swap_state != "")
+	_ground.apply(delta, root, skeleton, bone_ids, bone_inv_rest, st, base_y, model_height, airborne, needs_window_walk() or bool(st.get("root_moving", false)), swap_state != "")
 
 	var w1 := sin(t * 1.4)
 	var w2 := cos(t * 1.1)
