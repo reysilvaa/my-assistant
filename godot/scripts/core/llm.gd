@@ -580,7 +580,7 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 						if c != null:
 							parts.append(str(c))
 						var tcs = delta.get("tool_calls")
-						if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0 and typeof(tcs[0]) == TYPE_DICTIONARY:
+						if typeof(tcs) == TYPE_ARRAY and tcs.size() > 0 and typeof(tcs[0]) == TYPE_DICTIONARY and int(tcs[0].get("index", 0)) == 0:
 							var fn = tcs[0].get("function", {})
 							if typeof(fn) == TYPE_DICTIONARY:
 								if fn.get("name") != null and tc_name == "":
