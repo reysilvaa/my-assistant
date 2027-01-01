@@ -628,9 +628,9 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 		code = int(raw_out.substr(marker + 8).strip_edges())
 		raw_body = raw_out.substr(0, marker)
 	var text := ""
+	var tc_name := ""
+	var tc_args := ""
 	if code == 200:
-		var tc_name := ""
-		var tc_args := ""
 		if raw_body.find("data:") != -1:
 			var parts := PackedStringArray()
 			for line in raw_body.split("\n"):
@@ -685,8 +685,11 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 			var tname := tc_name.substr(sep + 2)
 			var left := text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!"
 			text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, tc_args if tc_args.strip_edges() != "" else "{}"]
+		elif tc_name != "":
+			var left := text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!"
+			text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s" % [left, tc_name, tc_args if tc_args.strip_edges() != "" else "{}"]
 	if code == 200 and text == "":
-		AppLogger.write("LLM_EMPTY", "raw=%s" % raw_body.replace("\n", " ").left(280))
+		AppLogger.write("LLM_EMPTY", "tc=%s args=%s raw=%s" % [tc_name, tc_args.left(120), raw_body.replace("\n", " ").left(200)])
 	_handle_llm_result(code, text)
 
 func _handle_llm_result(code: int, text: String) -> void:
