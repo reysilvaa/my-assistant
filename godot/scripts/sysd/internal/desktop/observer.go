@@ -56,6 +56,12 @@ func MusicPlaying() (string, int) {
 			}
 			if strings.Contains(line, "playback_") && strings.Contains(line, "[active]") {
 				if !strings.Contains(app, "godot") && !strings.Contains(app, "desktop waifu") && !strings.Contains(app, "chelsea") && !strings.Contains(app, "piper") && !strings.Contains(app, "speech") {
+					meterMu.Lock()
+					silent := meterRunning && meterRMS < 0.005
+					meterMu.Unlock()
+					if silent {
+						return "0", 0
+					}
 					return "1|" + detectMusicVibe(), 0
 				}
 			}

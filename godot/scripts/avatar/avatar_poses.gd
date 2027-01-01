@@ -41,18 +41,27 @@ static func apply_pose(spec: String, t: float, action_t: float, action_dur: floa
 	st["speed_cur"] = spd
 	st["phase"] = float(st.get("phase", t)) + dt * spd
 	var tt: float = st["phase"]
-	var amp := clampf(float(kv.get("amp", "1.0")) * (0.85 + rms * 0.50 if rms > 0.03 else 1.0), 0.3, 1.55)
+	var amp := clampf(float(kv.get("amp", "1.0")) * (0.75 + rms * 0.85 if rms > 0.03 else 1.0), 0.3, 1.75)
 	st["stage_p"] = clampf(local_t / stage_dur, 0.0, 1.0)
 	st["stage_dur"] = stage_dur
 	Body.apply(kv, tt, amp, ramp, st)
-	var kick := clampf(maxf(beat * 0.7, maxf(0.0, bass - 0.15)), 0.0, 1.0)
-	if kick > 0.05:
-		st["hip_pitch"] = clampf(float(st["hip_pitch"]) + kick * 0.08, -0.25, 0.28)
-		st["c_pitch"] = clampf(float(st["c_pitch"]) - kick * 0.05, -0.25, 0.55)
-		st["h_pitch"] = float(st["h_pitch"]) + kick * 0.07
-		st["ry"] = float(st["ry"]) - kick * 0.016
+	var kick := clampf(maxf(beat * 0.95, maxf(0.0, bass - 0.10) * 1.15), 0.0, 1.0)
+	if kick > 0.04:
+		var side_sign := 1.0 if sin(tt * 4.4) >= 0.0 else -1.0
+		st["hip_pitch"] = clampf(float(st["hip_pitch"]) + kick * 0.16, -0.25, 0.28)
+		st["hip_roll"] = clampf(float(st["hip_roll"]) + side_sign * kick * 0.12, -0.28, 0.28)
+		st["c_pitch"] = clampf(float(st["c_pitch"]) - kick * 0.10, -0.25, 0.55)
+		st["c_roll"] = clampf(float(st["c_roll"]) - side_sign * kick * 0.08, -0.25, 0.25)
+		st["h_pitch"] = float(st["h_pitch"]) + kick * 0.14
+		st["sh_l"] = clampf(float(st["sh_l"]) + kick * 0.14, -0.15, 0.35)
+		st["sh_r"] = clampf(float(st["sh_r"]) + kick * 0.14, -0.15, 0.35)
+		st["ry"] = float(st["ry"]) - kick * 0.042
 	Head.apply(kv, tt, amp, ramp, st)
 	Arms.apply(kv, tt, amp, ramp, local_t, stage_dur, st)
+	if kick > 0.05:
+		for key in ["la", "ra"]:
+			var arm: Array = st[key]
+			arm[0] = clampf(float(arm[0]) - kick * 0.16, -0.45, 1.35)
 	if bool(st["spin_active"]):
 		var flare := sin(PI * float(st["spin_p"]))
 		for key in ["la", "ra"]:

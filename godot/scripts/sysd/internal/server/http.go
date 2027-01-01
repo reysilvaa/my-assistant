@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -48,8 +49,8 @@ func RunObserve(args []string) (string, int) {
 	}
 	switch args[0] {
 	case "--screenshot":
-		out := ""
-		if len(args) > 1 {
+		out := filepath.Join(os.TempDir(), "waifu_screen.jpg")
+		if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
 			out = args[1]
 		}
 		return desktop.Screenshot(out)

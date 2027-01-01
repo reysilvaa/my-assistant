@@ -81,8 +81,8 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var ph := sin(tt * 6.8)
 			var sp := maxf(0.0, ph) * k
 			var sp2 := maxf(0.0, -ph) * k
-			l_lift = clampf(sp * 1.4, 0.0, 1.0)
-			r_lift = clampf(sp2 * 1.4, 0.0, 1.0)
+			l_lift = clampf(sp * 0.35, 0.0, 0.35)
+			r_lift = clampf(sp2 * 0.35, 0.0, 0.35)
 			var stance_bend := 0.16 + beat_dip * 0.45
 			lg = [
 				-0.22 * sp - 0.06,

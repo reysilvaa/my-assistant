@@ -118,8 +118,11 @@ func set_music_playing(playing: bool, vibe := "upbeat") -> void:
 		music_vibe = vibe
 	if music_playing and not pose_locked and active_mood not in ["angry", "sad"]:
 		_pick_action(false)
-	elif not music_playing and (action_name.contains("dance") or action_name.contains("sway") or action_name.contains("bounce")):
-		_pick_action(false)
+	elif not music_playing:
+		pose_loop = false
+		pose_locked = false
+		if action_name.contains("dance") or action_name.contains("sway") or action_name.contains("bounce") or action_name.contains("hips="):
+			_pick_action(false)
 
 func needs_window_walk() -> bool:
 	return action_name.contains("body=walk") and walk_dir != 0.0

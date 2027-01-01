@@ -272,7 +272,11 @@ func on_llm_reply(res: Dictionary) -> void:
 			_clap_then_run_async(cmd.trim_suffix("&").strip_edges())
 		else:
 			run_in_bg = true
-	if cmd == "" or cmd.find("pose:") == -1:
+	var extra_pose := CmdRunner.sanitize_pose_token(str(res.get("pose", "")))
+	if extra_pose != "":
+		var is_d := extra_pose.contains("body=dance") or extra_pose.contains("body=bounce") or extra_pose.contains("body=sway")
+		avatar.trigger_pose(extra_pose, 4.5 if is_d else 3.2, is_d)
+	if (cmd == "" or cmd.find("pose:") == -1) and extra_pose == "":
 		avatar.release_pose_loop()
 
 	var tts_speed := 1.18 if mood == "angry" else 0.94

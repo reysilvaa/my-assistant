@@ -92,9 +92,16 @@ static func parse_reply(text: String) -> Dictionary:
 			main_text = main_text.substr(0, cmd_idx).strip_edges().trim_suffix("|").strip_edges()
 
 	run_cmd = run_cmd.split("\n")[0].strip_edges()
+	var extra_pose := ""
 	var next_cmd_idx := run_cmd.find("| CMD:")
 	if next_cmd_idx != -1:
-		run_cmd = run_cmd.substr(0, next_cmd_idx).strip_edges()
+		var first_cmd := run_cmd.substr(0, next_cmd_idx).strip_edges()
+		var second_cmd := run_cmd.substr(next_cmd_idx + 6).strip_edges()
+		if first_cmd.begins_with("pose:") and second_cmd != "" and not second_cmd.begins_with("pose:"):
+			extra_pose = first_cmd.substr(5).strip_edges()
+			run_cmd = second_cmd
+		else:
+			run_cmd = first_cmd
 	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
 		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
 	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):
@@ -133,7 +140,7 @@ static func parse_reply(text: String) -> Dictionary:
 			display = main_text.substr(0, m.get_start()).strip_edges()
 			tts = main_text.substr(m.get_start()).strip_edges()
 
-	return {"display": display, "tts": tts, "cmd": run_cmd, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
+	return {"display": display, "tts": tts, "cmd": run_cmd, "pose": extra_pose, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
 
 static func _pop_tag(text: String, tag: String) -> Array:
 	var idx := text.find(tag)

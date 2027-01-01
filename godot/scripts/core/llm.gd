@@ -46,6 +46,8 @@ var on_stream_text: Callable
 var _key_rot := {}
 var _mcp_cache: Array = []
 var _mcp_cache_ms := 0
+var _profile_cache := ""
+var _profile_cache_ms := 0
 
 func setup(parent_node: Node, mem: MemoryStore, callback: Callable) -> void:
 	memory = mem
@@ -352,6 +354,16 @@ func _send() -> void:
 		var skip_mem := q_prompt.begins_with("[TOOL_RESULT") or q_prompt.begins_with("[SYSTEM:")
 		var recalled := [] if skip_mem else SysdAPI.memory_search(q_prompt)
 		var extra_ctx := ""
+		if _profile_cache_ms == 0 or t_now - _profile_cache_ms > 60000:
+			var plines := PackedStringArray()
+			for kind in ["fact", "lesson"]:
+				for h in SysdAPI.memory_search("", 6 if kind == "fact" else 4, kind):
+					if typeof(h) == TYPE_DICTIONARY and str(h.get("text", "")) != "":
+						plines.append("- [%s] %s" % [kind, str(h["text"])])
+			_profile_cache = ("\n[USER_PROFILE]\n" + "\n".join(plines)) if not plines.is_empty() else ""
+			_profile_cache_ms = t_now
+		if _profile_cache != "":
+			extra_ctx += _profile_cache
 		if not recalled.is_empty():
 			var mem_lines := PackedStringArray()
 			for h in recalled:
@@ -674,11 +686,19 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 						tc_args = str(fn.get("arguments", "{}"))
 		if tc_name == "mcp_call":
 			var a = JSON.parse_string(tc_args)
-			if typeof(a) == TYPE_DICTIONARY and str(a.get("server", "")) != "" and str(a.get("tool", "")) != "":
-				var say := str(a.get("say", "")).strip_edges()
-				var left := say if say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
-				var args_json := JSON.stringify(a.get("args", {})) if typeof(a.get("args", {})) == TYPE_DICTIONARY else "{}"
-				text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, str(a["server"]), str(a["tool"]), args_json]
+			if typeof(a) == TYPE_DICTIONARY:
+				var srv := str(a.get("server", "")).strip_edges()
+				var tname := str(a.get("tool", "")).strip_edges()
+				var targs: Variant = a.get("args", {})
+				if srv == "" and typeof(targs) == TYPE_DICTIONARY and targs.has("commands"):
+					srv = "browsermcp"; tname = "browser"
+				if tname == "" and srv != "":
+					tname = "browser" if srv == "browsermcp" else srv
+				if srv != "" and tname != "":
+					var say := str(a.get("say", "")).strip_edges()
+					var left := say if say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
+					var args_json := JSON.stringify(targs) if typeof(targs) == TYPE_DICTIONARY else "{}"
+					text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, args_json]
 		elif tc_name != "" and tc_name.contains("__"):
 			var sep := tc_name.find("__")
 			var srv := tc_name.substr(0, sep)

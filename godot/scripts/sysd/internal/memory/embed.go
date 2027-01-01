@@ -27,7 +27,7 @@ func EmbedText(text string) []float32 {
 	tok := strings.TrimSpace(os.Getenv("CF_API_TOKEN"))
 	text = strings.TrimSpace(text)
 	if acct == "" || tok == "" || text == "" {
-		return nil
+		return localTrigramVec(text)
 	}
 	payload, err := json.Marshal(map[string]any{"text": []string{text}})
 	if err != nil {
@@ -42,17 +42,36 @@ func EmbedText(text string) []float32 {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := cfHTTP.Do(req)
 	if err != nil {
-		return nil
+		return localTrigramVec(text)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil
+		return localTrigramVec(text)
 	}
 	var out cfEmbedResp
 	if json.NewDecoder(resp.Body).Decode(&out) != nil || !out.Success || len(out.Result.Data) == 0 {
-		return nil
+		return localTrigramVec(text)
 	}
 	return out.Result.Data[0]
+}
+
+// localTrigramVec builds a 64-dim hashed char-trigram vector for zero-dep local fuzzy/semantic recall.
+func localTrigramVec(text string) []float32 {
+	s := " " + strings.ToLower(strings.TrimSpace(text)) + " "
+	r := []rune(s)
+	if len(r) < 3 {
+		return nil
+	}
+	vec := make([]float32, 64)
+	for i := 0; i+3 <= len(r); i++ {
+		h := uint32(2166136261)
+		for j := 0; j < 3; j++ {
+			h ^= uint32(r[i+j])
+			h *= 16777619
+		}
+		vec[h&63] += 1.0
+	}
+	return vec
 }
 
 func cosine(a, b []float32) float64 {
