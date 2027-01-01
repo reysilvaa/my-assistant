@@ -24,6 +24,7 @@ var (
 	iidIAudioSessionCtrl2   = guid{0xBFB7FF88, 0x7239, 0x4FC9, [8]byte{0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D}}
 	iidISimpleAudioVolume   = guid{0x87CE5498, 0x68D6, 0x44E5, [8]byte{0x92, 0x15, 0x6D, 0xA4, 0x7E, 0xF8, 0x83, 0xD8}}
 	iidIAudioMeterInfo      = guid{0xC02216F6, 0x8C67, 0x4B5B, [8]byte{0x9D, 0x00, 0xD0, 0x08, 0xE7, 0x3E, 0x00, 0x64}}
+	iidIAudioEndpointVolume = guid{0x5CDF2C82, 0x841E, 0x4546, [8]byte{0x97, 0x22, 0x0C, 0xF7, 0x40, 0x78, 0x22, 0x9A}}
 
 	duckMu    sync.Mutex
 	duckTimer *time.Timer
@@ -204,4 +205,73 @@ func AudioLevel() (string, int) {
 		peak = 1
 	}
 	return fmt.Sprintf("%.2f", peak), 0
+}
+
+func withEndpointVol(fn func(epv uintptr) error) error {
+	hr, _, _ := procCoInitializeEx.Call(0, 0)
+	if hr == 0 || hr == 1 {
+		defer procCoUninitialize.Call()
+	}
+	var enumerator, device, epv uintptr
+	if r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidMMDeviceEnumerator)), 0, 23, uintptr(unsafe.Pointer(&iidIMMDeviceEnumerator)), uintptr(unsafe.Pointer(&enumerator))); r != 0 || enumerator == 0 {
+		return fmt.Errorf("wasapi enumerator failed")
+	}
+	defer comRelease(enumerator)
+	if r, _, _ := syscall.SyscallN(vtbl(enumerator, 4), enumerator, 0, 0, uintptr(unsafe.Pointer(&device))); r != 0 || device == 0 {
+		return fmt.Errorf("wasapi default device failed")
+	}
+	defer comRelease(device)
+	if r, _, _ := syscall.SyscallN(vtbl(device, 3), device, uintptr(unsafe.Pointer(&iidIAudioEndpointVolume)), 23, 0, uintptr(unsafe.Pointer(&epv))); r != 0 || epv == 0 {
+		return fmt.Errorf("wasapi endpoint volume failed")
+	}
+	defer comRelease(epv)
+	return fn(epv)
+}
+
+func GetMasterVolume() (string, error) {
+	var out string
+	err := withEndpointVol(func(epv uintptr) error {
+		var lvl float32
+		var muted int32
+		if r, _, _ := syscall.SyscallN(vtbl(epv, 9), epv, uintptr(unsafe.Pointer(&lvl))); r != 0 {
+			return fmt.Errorf("get volume failed")
+		}
+		syscall.SyscallN(vtbl(epv, 15), epv, uintptr(unsafe.Pointer(&muted)))
+		out = fmt.Sprintf("Volume: %.2f", lvl)
+		if muted != 0 {
+			out += " [MUTED]"
+		}
+		return nil
+	})
+	return out, err
+}
+
+func SetMasterVolume(pct int) error {
+	if pct > 100 {
+		pct = 100
+	}
+	lvl := float32(pct) / 100.0
+	return withEndpointVol(func(epv uintptr) error {
+		if r, _, _ := syscall.SyscallN(vtbl(epv, 7), epv, uintptr(*(*uint32)(unsafe.Pointer(&lvl))), 0); r != 0 {
+			return fmt.Errorf("set volume failed")
+		}
+		return nil
+	})
+}
+
+func ToggleMasterMute() error {
+	return withEndpointVol(func(epv uintptr) error {
+		var muted int32
+		if r, _, _ := syscall.SyscallN(vtbl(epv, 15), epv, uintptr(unsafe.Pointer(&muted))); r != 0 {
+			return fmt.Errorf("get mute failed")
+		}
+		next := uintptr(1)
+		if muted != 0 {
+			next = 0
+		}
+		if r, _, _ := syscall.SyscallN(vtbl(epv, 14), epv, next, 0); r != 0 {
+			return fmt.Errorf("set mute failed")
+		}
+		return nil
+	})
 }

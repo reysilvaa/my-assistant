@@ -142,7 +142,7 @@ static func is_safe_autonomous_cmd(cmd: String) -> bool:
 	var first_tok := c.split(" ", false, 1)[0]
 	if c.begins_with("pactl set-sink-") or c.begins_with("notify-send "):
 		return true
-	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
+	for ro in ["free -h", "df -h", "uptime", "sensors", "acpi", "Get-Date", "systeminfo", "gh repo list", "gh pr list", "gh issue list", "gh search ", "git status", "git diff", "git log", "git branch", "git show"]:
 		if c == ro or c.begins_with(ro + " ") or (ro.ends_with(" ") and c.begins_with(ro)):
 			return true
 	return false

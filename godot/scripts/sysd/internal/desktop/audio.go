@@ -267,3 +267,19 @@ func AudioLevel() (string, int) {
 	meterMu.Unlock()
 	return fmt.Sprintf("%.2f %.2f %.0f %.2f", rms, bass, bpm, beat), 0
 }
+
+func GetMasterVolume() (string, error) {
+	out, err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Output()
+	if err != nil {
+		return "", fmt.Errorf("wpctl unavailable")
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+func SetMasterVolume(pct int) error {
+	return exec.Command("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", fmt.Sprintf("%d%%", pct)).Run()
+}
+
+func ToggleMasterMute() error {
+	return exec.Command("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle").Run()
+}

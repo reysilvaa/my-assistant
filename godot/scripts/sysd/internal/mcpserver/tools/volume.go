@@ -2,10 +2,10 @@ package tools
 
 import (
 	"fmt"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
+
+	"sysd/internal/desktop"
 )
 
 func init() {
@@ -21,18 +21,15 @@ func init() {
 			"required": []string{"action"},
 		},
 	}, func(args map[string]any, _, _ Runner) (string, bool) {
-		act := strings.ToLower(ArgStr(args, "action"))
-		if runtime.GOOS == "windows" {
-			return "volume control requires Linux wpctl/pactl", true
-		}
-		switch act {
+		switch strings.ToLower(ArgStr(args, "action")) {
 		case "get":
-			if out, err := exec.Command("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@").Output(); err == nil {
-				return strings.TrimSpace(string(out)), false
+			out, err := desktop.GetMasterVolume()
+			if err != nil {
+				return err.Error(), true
 			}
-			return "wpctl unavailable", true
+			return out, false
 		case "mute":
-			if err := exec.Command("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle").Run(); err != nil {
+			if err := desktop.ToggleMasterMute(); err != nil {
 				return err.Error(), true
 			}
 			return "toggled mute", false
@@ -41,7 +38,7 @@ func init() {
 			if err != nil || lvl < 0 || lvl > 150 {
 				return "invalid level (0-150)", true
 			}
-			if err := exec.Command("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", fmt.Sprintf("%d%%", lvl)).Run(); err != nil {
+			if err := desktop.SetMasterVolume(lvl); err != nil {
 				return err.Error(), true
 			}
 			return fmt.Sprintf("volume %d%%", lvl), false

@@ -23,6 +23,15 @@ func poll_ptt(delta: float, on_trigger: Callable) -> void:
 
 func start_daemon() -> void:
 	if OS.get_name() == "Windows":
+		var tcp := StreamPeerTCP.new()
+		if tcp.connect_to_host("127.0.0.1", 5055) == OK:
+			for _i in 10:
+				tcp.poll()
+				if tcp.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+					tcp.disconnect_from_host()
+					return
+				OS.delay_msec(10)
+			tcp.disconnect_from_host()
 		var home := OS.get_environment("USERPROFILE")
 		var vv_py := home + "/.local/share/voicevox_core/venv/Scripts/python.exe"
 		var pipx_py := home + "/.local/share/pipx/venvs/piper-tts/Scripts/python.exe"
