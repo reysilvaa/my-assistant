@@ -14,14 +14,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from prosody import MOOD_PROSODY, shape_mora_contour
 
 _CORES = os.cpu_count() or 4
-CPU_THREADS = 2 if _CORES <= 4 else (3 if _CORES <= 8 else 4)
+CPU_THREADS = max(2, min(8, _CORES if _CORES <= 6 else _CORES - 2))
 os.environ.setdefault("OMP_NUM_THREADS", str(CPU_THREADS))
 os.environ.setdefault("OPENBLAS_NUM_THREADS", str(CPU_THREADS))
-try:
-    if hasattr(os, "nice"):
-        os.nice(2)
-except OSError:
-    pass
 
 HOME = os.path.expanduser("~")
 CACHE_BASE = os.environ.get("XDG_CACHE_HOME") or os.environ.get("LOCALAPPDATA") or os.path.join(HOME, ".cache")

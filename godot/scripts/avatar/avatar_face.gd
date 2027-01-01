@@ -39,9 +39,21 @@ var micro_expr := ""
 var micro_t := 0.0
 var micro_dur := 0.0
 var next_micro := 6.5
+var _spec: AudioEffectSpectrumAnalyzerInstance
 
 func _init() -> void:
 	reset()
+	_ensure_spectrum()
+
+func _ensure_spectrum() -> void:
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectSpectrumAnalyzer:
+			_spec = AudioServer.get_bus_effect_instance(0, i)
+			return
+	var fx := AudioEffectSpectrumAnalyzer.new()
+	fx.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_512
+	AudioServer.add_bus_effect(0, fx)
+	_spec = AudioServer.get_bus_effect_instance(0, AudioServer.get_bus_effect_count(0) - 1)
 
 func reset() -> void:
 	for entry in BLEND_ALIASES:
@@ -117,13 +129,21 @@ func update(delta: float, t: float, active_mood: String, action_name: String, re
 		_set_blend(mood_key, target_m, delta * 8.0)
 
 	var talk_vol := clampf(db_to_linear(AudioServer.get_bus_peak_volume_left_db(0, 0)) * 3.5, 0.0, 1.0) if is_playing else 0.0
-	var vowels := {
-		"a": talk_vol * (0.65 + 0.35 * maxf(0.0, sin(t * 11.0))),
-		"i": talk_vol * 0.45 * maxf(0.0, sin(t * 9.3 + 1.4)),
-		"u": talk_vol * 0.42 * maxf(0.0, sin(t * 8.1 + 2.7)),
-		"e": talk_vol * 0.48 * maxf(0.0, sin(t * 10.4 + 4.1)),
-		"o": talk_vol * 0.50 * maxf(0.0, sin(t * 7.6 + 5.2)),
-	}
+	var vowels := {"a": 0.0, "i": 0.0, "u": 0.0, "e": 0.0, "o": 0.0}
+	if talk_vol > 0.02 and _spec != null:
+		var b_u := _spec.get_magnitude_for_frequency_range(250.0, 550.0).length()
+		var b_o := _spec.get_magnitude_for_frequency_range(550.0, 850.0).length()
+		var b_a := _spec.get_magnitude_for_frequency_range(850.0, 1350.0).length()
+		var b_e := _spec.get_magnitude_for_frequency_range(1350.0, 2300.0).length()
+		var b_i := _spec.get_magnitude_for_frequency_range(2300.0, 3600.0).length()
+		var tot := maxf(0.0001, b_u + b_o + b_a + b_e + b_i)
+		vowels = {
+			"a": clampf(talk_vol * (b_a / tot) * 2.4, 0.0, 1.0),
+			"i": clampf(talk_vol * (b_i / tot) * 2.2, 0.0, 1.0),
+			"u": clampf(talk_vol * (b_u / tot) * 1.9, 0.0, 1.0),
+			"e": clampf(talk_vol * (b_e / tot) * 2.2, 0.0, 1.0),
+			"o": clampf(talk_vol * (b_o / tot) * 2.1, 0.0, 1.0),
+		}
 	var cheeky_w := micro_env if micro_expr == "cheeky" else 0.0
 	var wink_w := micro_env if micro_expr in ["wink_l", "wink_r"] else 0.0
 	var pout_w := micro_env if micro_expr == "pout" else 0.0

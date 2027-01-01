@@ -42,6 +42,8 @@ func speak(tts_text: String, style_id := 0, speed := 0.94, mood := "happy") -> v
 	if on_chunk_start.is_valid():
 		on_chunk_start.call(0, _chunks.size(), 0.0)
 	_fetch_chunk(0, seq)
+	if _chunks.size() > 1:
+		_fetch_chunk(1, seq)
 
 func _fetch_chunk(idx: int, my_seq: int) -> void:
 	if my_seq != seq or idx >= _chunks.size() or _fetched.has(idx):
@@ -123,21 +125,21 @@ func _split_chunks(txt: String) -> Array[String]:
 	var out: Array[String] = []
 	while s != "":
 		var first := out.is_empty()
-		var max_len := 24 if first else 38
+		var max_len := 10 if first else 38
 		var min_sep := 2 if first else 12
-		var max_sep := 24 if first else 44
+		var max_sep := 18 if first else 44
 		if s.length() <= max_len:
 			out.append(s)
 			break
 		var cut := -1
-		for sep in ["！", "？", "。", "、"]:
+		for sep in ["！", "？", "。", "、", "!", "?", ".", ",", "\n"]:
 			var idx := s.find(sep, min_sep)
 			if idx != -1 and idx <= max_sep and (cut == -1 or idx < cut):
 				cut = idx
 		if cut == -1:
-			var comma := s.rfind("、", 38)
-			if comma >= 10:
-				cut = comma
+			var sp := s.rfind(" ", max_len)
+			if sp >= min_sep:
+				cut = sp
 		if cut == -1:
 			if s.length() <= 38:
 				out.append(s)
