@@ -322,13 +322,14 @@ func apply_resize(w: float, win_ctrl: WindowController, btns: Array[Button], siz
 
 	var bsz := 20.0 if tiny else 26.0
 	var bpad := 4.0 if tiny else 10.0
+	var top_y := 24.0 if tiny else 88.0
 	var bgap := 22.0 if tiny else 30.0
 	for i in btns.size():
 		UITheme.style_icon_btn(btns[i])
 		btns[i].offset_left = -(bpad + bsz)
 		btns[i].offset_right = -bpad
-		btns[i].offset_top = bpad + i * bgap
-		btns[i].offset_bottom = bpad + i * bgap + bsz
+		btns[i].offset_top = top_y + i * bgap
+		btns[i].offset_bottom = top_y + i * bgap + bsz
 		btns[i].add_theme_font_size_override("font_size", 10 if tiny else 13)
 
 	bottom_bar.offset_left = 4.0 if tiny else 12.0
@@ -341,10 +342,3 @@ func apply_resize(w: float, win_ctrl: WindowController, btns: Array[Button], siz
 	update_mic(recording, tiny)
 	input_box.add_theme_font_size_override("font_size", 10 if tiny else 13)
 	input_box.placeholder_text = "Chat..." if tiny else "Tanya Chelsea... (Enter)"
-
-	if win_ctrl.is_tiny:
-		size_btn.text = "+"
-	elif win_ctrl.is_mini:
-		size_btn.text = "v"
-	else:
-		size_btn.text = "-"

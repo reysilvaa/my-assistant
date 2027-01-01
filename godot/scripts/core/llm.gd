@@ -655,6 +655,10 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 									tc_name = str(fn["name"])
 								if fn.get("arguments") != null:
 									tc_args += str(fn["arguments"])
+				elif typeof(chunk) == TYPE_DICTIONARY and str(chunk.get("type", "")) == "content_block_delta":
+					var d = chunk.get("delta")
+					if typeof(d) == TYPE_DICTIONARY and d.get("text") != null:
+						parts.append(str(d.get("text")))
 			text = "".join(parts).strip_edges()
 		else:
 			var json = JSON.parse_string(raw_body)
@@ -668,12 +672,21 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 					if typeof(fn) == TYPE_DICTIONARY:
 						tc_name = str(fn.get("name", ""))
 						tc_args = str(fn.get("arguments", "{}"))
-		if tc_name != "" and tc_name.contains("__"):
+		if tc_name == "mcp_call":
+			var a = JSON.parse_string(tc_args)
+			if typeof(a) == TYPE_DICTIONARY and str(a.get("server", "")) != "" and str(a.get("tool", "")) != "":
+				var say := str(a.get("say", "")).strip_edges()
+				var left := say if say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
+				var args_json := JSON.stringify(a.get("args", {})) if typeof(a.get("args", {})) == TYPE_DICTIONARY else "{}"
+				text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, str(a["server"]), str(a["tool"]), args_json]
+		elif tc_name != "" and tc_name.contains("__"):
 			var sep := tc_name.find("__")
 			var srv := tc_name.substr(0, sep)
 			var tname := tc_name.substr(sep + 2)
 			var left := text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!"
 			text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, tc_args if tc_args.strip_edges() != "" else "{}"]
+	if code == 200 and text == "":
+		AppLogger.write("LLM_EMPTY", "raw=%s" % raw_body.replace("\n", " ").left(280))
 	_handle_llm_result(code, text)
 
 func _handle_llm_result(code: int, text: String) -> void:

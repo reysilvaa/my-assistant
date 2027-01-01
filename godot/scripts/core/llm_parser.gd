@@ -60,6 +60,8 @@ static func has_bad_lang_or_format(text: String) -> bool:
 
 static func promised_cmd(s: String) -> bool:
 	_ensure_rx()
+	if s.contains("CHOICES:") or s.contains("?"):
+		return false
 	return _rx_promised_cmd.search(s) != null
 
 static func parse_reply(text: String) -> Dictionary:

@@ -28,6 +28,8 @@ var cmd_retries := 0
 var _tool_steps := 0
 var _tool_goal := ""
 var _tool_trace: Array[String] = []
+var _goal_seq := 0
+var _ran_cmds := {}
 var _job_diff := "simple"
 var _job_effort := ""
 var _job_max_steps := MAX_TOOL_STEPS
@@ -140,6 +142,8 @@ func queue_followup(msg: String) -> void:
 		pending_followups.append(msg)
 
 func _reset_turn_state(prompt: String) -> void:
+	_goal_seq += 1
+	_ran_cmds.clear()
 	pending_followups.clear()
 	cmd_retries = 0
 	_tool_steps = 0
@@ -318,6 +322,12 @@ func _parse_mcp(cmd: String) -> Dictionary:
 	return CmdRunner.parse_mcp(cmd)
 
 func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
+	var my_seq := _goal_seq
+	var norm_cmd := cmd.strip_edges()
+	if _ran_cmds.has(norm_cmd):
+		AppLogger.write("CMD_SKIP", "duplicate=%s" % norm_cmd.left(120))
+		_on_cmd_result(cmd, true, 0, "(Perintah ini SUDAH dieksekusi sebelumnya di sesi ini — jangan ulangi, langsung lanjut step berikutnya atau jawab user)", true, my_seq)
+		return
 	var is_selfie := cmd.contains("--tg-selfie")
 	var wants_summon := cmd.contains("mcp:media:") or cmd.contains("mcp:browser:") or cmd.contains("--open")
 	var is_yt := cmd.contains("\"youtube\"")
@@ -425,10 +435,16 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 		Executor.observe(PackedStringArray(["--summon-window"]))
 	)
 
-func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false) -> void:
+func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false, req_seq := -1) -> void:
+	var start_seq := _goal_seq
 	if release_busy:
 		busy = false
 		_drain_ask_queue()
+	if _goal_seq != start_seq or (req_seq != -1 and req_seq != _goal_seq):
+		AppLogger.write("CMD_DROP", "stale seq=%d cur=%d cmd=%s" % [req_seq, _goal_seq, cmd.left(80)])
+		return
+	if ok:
+		_ran_cmds[cmd.strip_edges()] = true
 	var prompt := ""
 	if not ok:
 		SysdAPI.memory_save_async("tool_log", ("CMD gagal (%d): %s -> %s" % [code, cmd.left(80), out.left(80)]).strip_edges(), "cmd_fail")

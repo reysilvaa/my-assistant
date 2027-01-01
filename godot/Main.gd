@@ -24,6 +24,9 @@ const SysdAPI := preload("res://scripts/core/sysd_api.gd")
 @onready var size_btn: Button = $UI/Root/SizeBtn
 @onready var music_btn: Button = $UI/Root/MusicBtn
 @onready var next_btn: Button = $UI/Root/NextBtn
+var _hud_btn: Button
+var _rec_btn: Button
+var _hud_collapsed := false
 
 var avatar := AvatarController.new()
 var memory := MemoryStore.new()
@@ -121,10 +124,34 @@ func _ready() -> void:
 	llm.on_stream_text = bubble_ui.update_stream
 	llm.setup(self, memory, router.on_llm_reply)
 	input_box.text_submitted.connect(_on_submit)
+	_hud_btn = Button.new()
+	_hud_btn.anchor_left = 1.0; _hud_btn.anchor_right = 1.0; _hud_btn.z_index = 2
+	_hud_btn.tooltip_text = "Collapse / Expand tombol"
+	UITheme.style_icon_btn(_hud_btn)
+	UITheme.set_icon(_hud_btn, "chev_u", 14)
+	_hud_btn.pressed.connect(func():
+		_hud_collapsed = not _hud_collapsed
+		UITheme.set_icon(_hud_btn, "chev_d" if _hud_collapsed else "chev_u", 14)
+	)
+	$UI/Root.add_child(_hud_btn)
+	_rec_btn = Button.new()
+	_rec_btn.anchor_left = 1.0; _rec_btn.anchor_right = 1.0; _rec_btn.z_index = 2
+	_rec_btn.tooltip_text = "Rekam avatar"
+	UITheme.style_icon_btn(_rec_btn)
+	UITheme.set_icon(_rec_btn, "rec", 14)
+	_rec_btn.pressed.connect(func():
+		var is_rec := _toggle_record()
+		UITheme.set_icon(_rec_btn, "stop" if is_rec else "rec", 14)
+		_rec_btn.tooltip_text = "Stop rekam" if is_rec else "Rekam avatar"
+		var sb := _rec_btn.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb:
+			sb.bg_color = UITheme.DANGER if is_rec else UITheme.BG_SOLID
+	)
+	$UI/Root.add_child(_rec_btn)
 	close_btn.tooltip_text = "Tutup"; UITheme.set_icon(close_btn, "close", 14)
-	quiet_btn.tooltip_text = "Quiet mode"; UITheme.set_icon(quiet_btn, "quiet", 14)
+	quiet_btn.tooltip_text = "Mode diam (aktif)"; UITheme.set_icon(quiet_btn, "bell", 14)
 	size_btn.tooltip_text = "Ubah ukuran"; UITheme.set_icon(size_btn, "size", 14)
-	music_btn.tooltip_text = "Play / Pause"; UITheme.set_icon(music_btn, "play", 14)
+	music_btn.tooltip_text = "Pause / Play"; UITheme.set_icon(music_btn, "pause", 14)
 	next_btn.tooltip_text = "Lagu berikutnya"; UITheme.set_icon(next_btn, "next", 14)
 	mic_btn.pressed.connect(_on_mic_pressed)
 	close_btn.pressed.connect(func(): get_tree().quit())
@@ -262,14 +289,18 @@ func _process(delta: float) -> void:
 	_ui_fade = lerpf(_ui_fade, want_a, clampf(delta * 8.0, 0.0, 1.0))
 	bottom_bar.modulate.a = _ui_fade
 	bottom_bar.visible = _ui_fade > 0.03
-	for b in [close_btn, quiet_btn, size_btn, settings_ui.button]:
+	if _hud_btn:
+		_hud_btn.modulate.a = 1.0 if panel_open else _ui_fade
+		_hud_btn.visible = _hud_btn.modulate.a > 0.03
+	var show_hud := not _hud_collapsed or panel_open
+	for b in [close_btn, quiet_btn, size_btn, settings_ui.button, _rec_btn]:
 		if b:
-			b.modulate.a = 1.0 if panel_open else _ui_fade
-			b.visible = b.modulate.a > 0.03
+			b.modulate.a = (1.0 if panel_open else _ui_fade) if show_hud else 0.0
+			b.visible = show_hud and b.modulate.a > 0.03
 	for mb in [music_btn, next_btn]:
 		if mb:
-			mb.modulate.a = _ui_fade if _last_music else 0.0
-			mb.visible = _last_music and _ui_fade > 0.03
+			mb.modulate.a = _ui_fade if (_last_music and not _hud_collapsed) else 0.0
+			mb.visible = _last_music and not _hud_collapsed and _ui_fade > 0.03
 
 	# Edge walk-in / walk-out: hide model + UI completely when idle, walk back in on any trigger
 	var awake := triggered or _last_music or win_ctrl.dragging
@@ -373,7 +404,8 @@ func _input(event: InputEvent) -> void:
 func _on_quiet_toggled() -> void:
 	quiet_mode = not quiet_mode
 	AppLogger.write("STATE", "quiet_mode=%s" % str(quiet_mode))
-	UITheme.set_icon(quiet_btn, "awake" if quiet_mode else "quiet", 14)
+	UITheme.set_icon(quiet_btn, "bell_off" if quiet_mode else "bell", 14)
+	quiet_btn.tooltip_text = "Mode diam: ON" if quiet_mode else "Mode diam: OFF"
 	if quiet_mode:
 		avatar.trigger_pose("body=lean_fwd,la=down,ra=shush,hr=point,head=tilt_r", 3.0)
 	bubble_ui.show("Quiet mode aktif (aku diam dulu ya)" if quiet_mode else "Quiet mode mati (aku temenin lagi!)", 4.0)
@@ -383,7 +415,7 @@ func _on_size_toggled() -> void:
 	_on_viewport_resized()
 
 func _on_viewport_resized() -> void:
-	var btns: Array[Button] = [close_btn, quiet_btn, size_btn, settings_ui.button, music_btn, next_btn]
+	var btns: Array[Button] = [_hud_btn, close_btn, quiet_btn, size_btn, settings_ui.button, _rec_btn, music_btn, next_btn]
 	bubble_ui.apply_resize(get_viewport().get_visible_rect().size.x, win_ctrl, btns, size_btn, voice.recording)
 
 func _on_submit(text: String) -> void:

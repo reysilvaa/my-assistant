@@ -73,20 +73,24 @@ static func pose_arm(skeleton: Skeleton3D, bone_ids: Dictionary, bone_rest: Dict
 			* Quaternion((inv * Vector3.RIGHT).normalized(), -w_twist)
 		skeleton.set_bone_pose_rotation(h_idx, skeleton.get_bone_pose_rotation(h_idx).slerp(q_h, weight))
 
-	if last_shape[side_key] != shape_name:
-		last_shape[side_key] = shape_name
-		hand_settle[side_key] = 14
-	if hand_settle[side_key] > 0:
-		hand_settle[side_key] -= 1
-		var curls: Array = AvatarPoses.Fingers.resolve(shape_name)
-		for fi in _FINGER_NAMES.size():
-			var c: float = curls[fi]
-			var axis := Vector3.UP if fi == 4 else Vector3.BACK
-			var scale := 0.55 if fi == 4 else 1.0
-			for b_idx in finger_groups[side_key][_FINGER_NAMES[fi]]:
-				var inv: Basis = bone_inv_rest[b_idx]
-				var q_f: Quaternion = bone_rest[b_idx] * Quaternion((inv * axis).normalized(), -s * c * scale)
-				skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, weight))
+	var curls: Array = AvatarPoses.Fingers.resolve(shape_name)
+	var phal_w := [0.78, 1.18, 0.88]
+	var splays := [0.09, 0.02, -0.05, -0.12, 0.0]
+	var f_w := minf(1.0, weight * 1.6)
+	for fi in _FINGER_NAMES.size():
+		var c: float = clampf(float(curls[fi]) + wa * (0.5 + fi * 0.18), 0.0, 0.98)
+		var bones: Array = finger_groups[side_key][_FINGER_NAMES[fi]]
+		for ji in bones.size():
+			var b_idx: int = bones[ji]
+			var inv: Basis = bone_inv_rest[b_idx]
+			var pw: float = phal_w[mini(ji, 2)]
+			var q_f: Quaternion
+			if fi == 4:
+				q_f = bone_rest[b_idx] * Quaternion((inv * Vector3.UP).normalized(), -s * c * 0.55 * pw) * Quaternion((inv * Vector3.BACK).normalized(), -s * c * 0.28 * pw)
+			else:
+				var splay: float = splays[fi] * (1.0 - c) if ji == 0 else 0.0
+				q_f = bone_rest[b_idx] * Quaternion((inv * Vector3.UP).normalized(), s * splay) * Quaternion((inv * Vector3.BACK).normalized(), -s * c * pw)
+			skeleton.set_bone_pose_rotation(b_idx, skeleton.get_bone_pose_rotation(b_idx).slerp(q_f, f_w))
 
 static func pose_legs(skeleton: Skeleton3D, bone_ids: Dictionary, bone_rest: Dictionary, bone_inv_rest: Dictionary, p: Array, weight: float) -> void:
 	var lr: float = float(p[6]) if p.size() > 6 else 0.0
