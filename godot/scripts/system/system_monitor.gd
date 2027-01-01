@@ -113,8 +113,16 @@ func tick(delta: float, can_poll_music: bool) -> void:
 		perf_poll_t = 0.0
 		_check_perf()
 
+var _music_hits := 0
+
 func _emit_music_state(playing: bool, vibe: String) -> void:
 	music_polling = false
+	if playing:
+		_music_hits += 1
+		if _music_hits < 2:
+			return
+	else:
+		_music_hits = 0
 	music_state_changed.emit(playing, vibe)
 
 func try_parse_timer(text: String) -> String:

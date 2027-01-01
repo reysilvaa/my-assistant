@@ -55,7 +55,14 @@ func MusicPlaying() (string, int) {
 				continue
 			}
 			if strings.Contains(line, "playback_") && strings.Contains(line, "[active]") {
-				if !strings.Contains(app, "godot") && !strings.Contains(app, "desktop waifu") && !strings.Contains(app, "chelsea") && !strings.Contains(app, "piper") && !strings.Contains(app, "speech") {
+				ignored := false
+				for _, skip := range []string{"godot", "desktop waifu", "chelsea", "piper", "speech", "telegram", "discord", "whatsapp", "canberra", "notify"} {
+					if strings.Contains(app, skip) {
+						ignored = true
+						break
+					}
+				}
+				if !ignored {
 					meterMu.Lock()
 					silent := meterRunning && meterRMS < 0.005
 					meterMu.Unlock()
