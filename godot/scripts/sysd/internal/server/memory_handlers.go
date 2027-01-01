@@ -91,3 +91,34 @@ func handleMemorySearch(w http.ResponseWriter, r *http.Request) {
 	hits := s.Search(r.URL.Query().Get("q"), limit, r.URL.Query().Get("kind"))
 	writeJSON(w, http.StatusOK, map[string]any{"hits": hits})
 }
+
+func handleMemoryDelete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete && r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if !checkAuth(w, r) {
+		return
+	}
+	var req struct {
+		Text string `json:"text"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Text) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "text is required"})
+		return
+	}
+	s := getMemStore()
+	if s == nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "memory store unavailable"})
+		return
+	}
+	deleted, err := s.Delete(req.Text)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to delete memory"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+}

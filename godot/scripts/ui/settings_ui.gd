@@ -3,6 +3,7 @@ extends RefCounted
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
 const EnvStore := preload("res://scripts/core/env_store.gd")
 const SettingsMcpTab := preload("res://scripts/ui/settings_mcp_tab.gd")
+const SettingsMemTab := preload("res://scripts/ui/settings_mem_tab.gd")
 
 var win: Window
 var nav_win: Window
@@ -14,8 +15,9 @@ var _breadcrumb: Label
 var _section_title: Label
 var _nav_btns: Array[Button] = []
 var _pages: Array[Control] = []
-var _page_names: Array[String] = ["Avatar", "AI & Model", "Audio & Display", "System & MCP"]
+var _page_names: Array[String] = ["Avatar", "AI & Model", "Audio & Display", "Memory", "System & MCP"]
 var _mcp_tab := SettingsMcpTab.new()
+var _mem_tab := SettingsMemTab.new()
 
 func build(
 	root_ui: Control,
@@ -210,7 +212,14 @@ func build(
 	)
 	_pages.append(p_av)
 
-	# Page 3: System & MCP
+	# Page 3: Memory Manager
+	var p_mem := _make_page()
+	p_mem.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content_col.add_child(p_mem)
+	_mem_tab.build(p_mem, _pill_row, _danger_btn)
+	_pages.append(p_mem)
+
+	# Page 4: System & MCP
 	var p_sys := _make_page()
 	p_sys.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_col.add_child(p_sys)
@@ -289,6 +298,8 @@ func set_models(models: Array) -> void:
 func _switch_tab(idx: int) -> void:
 	_breadcrumb.text = "Settings / " + _page_names[idx]
 	_section_title.text = _page_names[idx]
+	if _page_names[idx] == "Memory":
+		_mem_tab.refresh()
 	for i in _pages.size():
 		_pages[i].visible = (i == idx)
 	UITheme.pop_in(_pages[idx])

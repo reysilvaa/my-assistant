@@ -46,6 +46,43 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
+func (s *Store) Delete(text string) (bool, error) {
+	low := strings.ToLower(strings.TrimSpace(text))
+	if low == "" {
+		return false, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.rows[:0]
+	removed := false
+	for _, r := range s.rows {
+		if strings.ToLower(strings.TrimSpace(r.Text)) == low {
+			removed = true
+			continue
+		}
+		kept = append(kept, r)
+	}
+	if !removed {
+		return false, nil
+	}
+	s.rows = kept
+	var b strings.Builder
+	for _, r := range s.rows {
+		if raw, err := json.Marshal(r); err == nil {
+			b.Write(raw)
+			b.WriteByte('\n')
+		}
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(b.String()), 0600); err != nil {
+		return false, err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Store) Save(kind, text, tags string) error {
 	text = strings.TrimSpace(text)
 	if text == "" {

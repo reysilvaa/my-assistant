@@ -52,6 +52,12 @@ static func memory_save_async(kind: String, text: String, tags := "") -> void:
 		return
 	WorkerThreadPool.add_task(func(): _post_json("/memory/save", {"kind": kind, "text": clean, "tags": tags}, "2"))
 
+static func memory_delete(text: String) -> bool:
+	var clean := text.strip_edges()
+	if clean == "":
+		return false
+	return bool(_post_json("/memory/delete", {"text": clean}, "2").get("ok", false))
+
 static func mcp_tools() -> Array:
 	var parsed = _get_json("/mcp/tools")
 	return parsed["tools"] if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("tools")) == TYPE_ARRAY else []

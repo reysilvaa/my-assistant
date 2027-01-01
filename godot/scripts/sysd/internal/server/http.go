@@ -119,6 +119,7 @@ func StartDaemon(addr string) error {
 	mux.HandleFunc("/mcp/call", handleMCPCall)
 	mux.HandleFunc("/memory/save", handleMemorySave)
 	mux.HandleFunc("/memory/search", handleMemorySearch)
+	mux.HandleFunc("/memory/delete", handleMemoryDelete)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           mux,

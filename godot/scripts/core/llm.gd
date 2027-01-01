@@ -10,6 +10,7 @@ const LLMParser := preload("res://scripts/core/llm_parser.gd")
 const LLMTasks := preload("res://scripts/core/llm_tasks.gd")
 const LLMModelStats := preload("res://scripts/core/llm_model_stats.gd")
 const LLMMemorySync := preload("res://scripts/core/llm_memory_sync.gd")
+const LLMHttp := preload("res://scripts/core/llm_http.gd")
 
 const FALLBACK_PROMPT := "You are a desktop anime assistant. Reply in 1 line: CASUAL_INDONESIAN | NATURAL_JAPANESE"
 
@@ -43,6 +44,7 @@ var _mstats := LLMModelStats.new()
 var _probe_timer: Timer
 var on_reply: Callable
 var on_stream_text: Callable
+var on_prewarm_tts: Callable
 var _key_rot := {}
 var _mcp_cache: Array = []
 var _mcp_cache_ms := 0
@@ -414,7 +416,7 @@ func _send() -> void:
 		if extra_ctx != "" and req_dict["messages"].size() > 0 and req_dict["messages"][0].get("role") == "system":
 			req_dict["messages"][0]["content"] = str(req_dict["messages"][0]["content"]) + extra_ctx
 		var ptype := _load_env("LLM_PROVIDER_TYPE").strip_edges().to_lower()
-		var payload_dict := _to_anthropic_req(req_dict) if ptype == "anthropic" else req_dict
+		var payload_dict := LLMHttp.to_anthropic_req(req_dict) if ptype == "anthropic" else req_dict
 		var body_json := JSON.stringify(payload_dict)
 		var stream_res := _http_request(HTTPClient.METHOD_POST, req_url, key, body_json, my_seq, 35000, ptype)
 		call_deferred("_on_stream_done", str(stream_res["body"]) + "\n__HTTP:" + str(stream_res["code"]), my_seq)
@@ -425,113 +427,19 @@ func _emit_stream_text(txt: String, my_seq: int) -> void:
 		return
 	on_stream_text.call(txt)
 
-static func _parse_url(url: String) -> Dictionary:
-	var use_tls := url.begins_with("https://")
-	var rest := url.substr(8 if use_tls else (7 if url.begins_with("http://") else 0))
-	var slash := rest.find("/")
-	var host_port := rest if slash == -1 else rest.substr(0, slash)
-	var path := "/" if slash == -1 else rest.substr(slash)
-	var port := 443 if use_tls else 80
-	var host := host_port
-	var colon := host_port.rfind(":")
-	if colon != -1:
-		host = host_port.substr(0, colon)
-		port = int(host_port.substr(colon + 1))
-	return {"tls": use_tls, "host": host, "port": port, "path": path}
-
-static func _extract_sse_delta(line: String) -> String:
-	var s := line.strip_edges()
-	if not s.begins_with("data:"):
-		return ""
-	var payload := s.substr(5).strip_edges()
-	if payload == "" or payload == "[DONE]":
-		return ""
-	var chunk = JSON.parse_string(payload)
-	if typeof(chunk) == TYPE_DICTIONARY:
-		if chunk.has("choices") and chunk["choices"].size() > 0:
-			var delta = chunk["choices"][0].get("delta")
-			if typeof(delta) == TYPE_DICTIONARY and delta.get("content") != null:
-				return str(delta.get("content"))
-		elif str(chunk.get("type", "")) == "content_block_delta":
-			var d = chunk.get("delta")
-			if typeof(d) == TYPE_DICTIONARY and d.get("text") != null:
-				return str(d.get("text"))
-	return ""
-
-static func _to_anthropic_req(req: Dictionary) -> Dictionary:
-	var sys_txt := ""
-	var msgs: Array = []
-	for m in req.get("messages", []):
-		if typeof(m) != TYPE_DICTIONARY:
-			continue
-		if str(m.get("role", "")) == "system":
-			sys_txt += str(m.get("content", "")) + "\n"
-		else:
-			msgs.append({"role": m.get("role", "user"), "content": m.get("content", "")})
-	var out := {"model": req.get("model", ""), "max_tokens": int(req.get("max_tokens", 512)), "messages": msgs, "stream": bool(req.get("stream", true))}
-	if sys_txt.strip_edges() != "":
-		out["system"] = sys_txt.strip_edges()
-	return out
-
-func _build_headers(key: String, is_stream: bool, has_body: bool, ptype: String) -> PackedStringArray:
-	var headers := PackedStringArray([
-		"Accept: " + ("text/event-stream" if is_stream else "application/json"),
-		"User-Agent: anime-assist/1.0",
-		"Connection: close",
-	])
-	if ptype == "anthropic":
-		headers.append("x-api-key: " + key)
-		headers.append("anthropic-version: 2023-06-01")
-	elif key != "":
-		headers.append("Authorization: Bearer " + key)
-	if has_body:
-		headers.append("Content-Type: application/json")
-	var extra := _load_env("LLM_HEADERS").strip_edges()
-	if extra.begins_with("{"):
-		var d = JSON.parse_string(extra)
-		if typeof(d) == TYPE_DICTIONARY:
-			for k in d.keys():
-				headers.append("%s: %s" % [str(k).strip_edges(), str(d[k]).strip_edges()])
-	elif extra != "":
-		for pair in extra.replace("\n", ";").split(";", false):
-			var p := pair.strip_edges()
-			if p.contains(":"):
-				headers.append(p)
-	return headers
-
-func _curl_request(method: int, url: String, headers: PackedStringArray, body_json: String, timeout_ms: int) -> Dictionary:
-	var args := PackedStringArray(["-sS", "--max-time", str(maxi(5, timeout_ms / 1000)), "-w", "\n__CODE:%{http_code}"])
-	if method == HTTPClient.METHOD_POST:
-		args.append_array(PackedStringArray(["-X", "POST"]))
-	for h in headers:
-		args.append_array(PackedStringArray(["-H", h]))
-	var tmp := ""
-	if body_json != "":
-		tmp = Executor.run_dir().path_join("waifu_llm_%d.json" % Time.get_ticks_usec())
-		var f := FileAccess.open(tmp, FileAccess.WRITE)
-		if f:
-			f.store_string(body_json)
-			f.close()
-		args.append_array(PackedStringArray(["--data-binary", "@" + tmp]))
-	args.append(url)
-	var out := []
-	OS.execute("curl", args, out)
-	if tmp != "" and FileAccess.file_exists(tmp):
-		DirAccess.remove_absolute(tmp)
-	var raw := "".join(out)
-	var idx := raw.rfind("\n__CODE:")
-	if idx == -1:
-		return {"code": 0, "body": raw}
-	return {"code": int(raw.substr(idx + 8).strip_edges()), "body": raw.substr(0, idx)}
+func _emit_prewarm_tts(jp: String, my_seq: int) -> void:
+	if my_seq != _req_seq or not on_prewarm_tts.is_valid():
+		return
+	on_prewarm_tts.call(jp)
 
 func _http_request(method: int, url: String, key: String, body_json := "", my_seq := -1, hdr_timeout_ms := 18000, ptype := "") -> Dictionary:
 	if ptype == "":
 		ptype = _load_env("LLM_PROVIDER_TYPE").strip_edges().to_lower()
 	var is_stream := my_seq != -1
-	var headers := _build_headers(key, is_stream, body_json != "", ptype)
+	var headers := LLMHttp.build_headers(key, is_stream, body_json != "", ptype)
 	if ptype == "curl":
-		return _curl_request(method, url, headers, body_json, hdr_timeout_ms)
-	var u := _parse_url(url)
+		return LLMHttp.curl_request(method, url, headers, body_json, hdr_timeout_ms)
+	var u := LLMHttp.parse_url(url)
 	var client := HTTPClient.new()
 	var tls := TLSOptions.client() if u["tls"] else null
 	var err := client.connect_to_host(str(u["host"]), int(u["port"]), tls)
@@ -572,6 +480,7 @@ func _http_request(method: int, url: String, key: String, body_json := "", my_se
 	var sse_buf := ""
 	var acc_text := ""
 	var last_emit := ""
+	var prewarmed := false
 	var last_chunk_ms := Time.get_ticks_msec()
 	var start_ms := last_chunk_ms
 	while client.get_status() == HTTPClient.STATUS_BODY:
@@ -588,7 +497,7 @@ func _http_request(method: int, url: String, key: String, body_json := "", my_se
 				while nl != -1:
 					var line := sse_buf.substr(0, nl)
 					sse_buf = sse_buf.substr(nl + 1)
-					var piece := _extract_sse_delta(line)
+					var piece := LLMHttp.extract_sse_delta(line)
 					if piece != "":
 						acc_text += piece
 						var clean := acc_text
@@ -603,6 +512,17 @@ func _http_request(method: int, url: String, key: String, body_json := "", my_se
 							if disp != "" and disp != last_emit and (disp.length() - last_emit.length() >= 8 or sep != -1):
 								last_emit = disp
 								call_deferred("_emit_stream_text", disp, my_seq)
+							if not prewarmed and sep != -1 and on_prewarm_tts.is_valid():
+								var jp := clean.substr(sep + 1).strip_edges()
+								var p2 := jp.find("|")
+								if p2 != -1:
+									jp = jp.substr(0, p2).strip_edges()
+								for mark in ["、", "！", "？", "。"]:
+									var mi := jp.find(mark, 2)
+									if mi != -1 and mi <= 18:
+										prewarmed = true
+										call_deferred("_emit_prewarm_tts", jp.substr(0, mi + 1), my_seq)
+										break
 					nl = sse_buf.find("\n")
 		else:
 			var now := Time.get_ticks_msec()
