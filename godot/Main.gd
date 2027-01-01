@@ -193,7 +193,7 @@ func _toggle_record() -> bool:
 	else:
 		var disp := OS.get_environment("DISPLAY")
 		if disp == "": disp = ":0.0"
-		args = PackedStringArray(["-y", "-f", "x11grab", "-framerate", "24", "-video_size", "%dx%d" % [w, h], "-i", "%s+%d,%d" % [disp, wp.x, wp.y], "-c:v", "libx264", "-pix_fmt", "yuv420p", _rec_out])
+		args = PackedStringArray(["-y", "-f", "x11grab", "-framerate", "24", "-video_size", "%dx%d" % [w, h], "-i", "%s+%d,%d" % [disp, wp.x, wp.y], "-f", "pulse", "-i", "@DEFAULT_MONITOR@", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", _rec_out])
 	_rec_pid = OS.create_process("ffmpeg", args)
 	if _rec_pid == -1:
 		bubble_ui.show("Gagal rekam (ffmpeg belum terinstall).", 4.0)
