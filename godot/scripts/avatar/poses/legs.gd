@@ -60,11 +60,6 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 			var sw := sin(tt * 3.0) * k
 			var lag := sin(tt * 3.0 - 0.65) * k
 			lg = [-0.88, -0.88, 0.96 + sw * 0.36, 0.96 - sw * 0.36, 0.26 + lag * 0.18, 0.26 - lag * 0.18, 0.09, -0.09, 0.07, -0.07]
-		"hover":
-			airborne = true
-			var b := sin(tt * 2.1) * k
-			var lag := sin(tt * 2.1 - 0.65) * k
-			lg = [-0.26 + b * 0.09, -0.48 - b * 0.09, 0.68 + lag * 0.08, 0.94 - lag * 0.08, 0.34 + lag * 0.12, 0.38 - lag * 0.12, 0.08, -0.10, 0.09, -0.11]
 		"cross":
 			lg = [-0.16 * k, 0.06 * k, 0.28 * k, 0.08 * k, 0.0, 0.0, -0.16 * k, 0.07 * k, -0.14 * k, -0.06 * k]
 		"tiptoe":
@@ -163,7 +158,7 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		var flat_r := clampf(-(hp + float(lg[1]) + float(lg[3])), -0.65, 0.65)
 		lg[4] = lerpf(float(lg[4]), flat_l, lg_w)
 		lg[5] = lerpf(float(lg[5]), flat_r, rg_w)
-	st["airborne"] = airborne or (body_mode in ["sit", "float", "jump", "selfie"])
+	st["airborne"] = airborne or (body_mode in ["sit", "jump", "selfie"])
 
 	var fb: String = str(kv.get("feet", ""))
 	if fb != "":

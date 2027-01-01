@@ -170,6 +170,7 @@ func _exit_tree() -> void:
 	tts_player.set_duck(false, true)
 	if voice.recording:
 		voice.stop_and_transcribe_async(func(_t): pass)
+	SysdAPI.mcp_call("browsermcp", "browser", {"commands": "tab close"}, "2")
 	if OS.get_name() == "Windows":
 		OS.execute("powershell", PackedStringArray(["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*piper_daemon.py*' -or $_.CommandLine -like '*sysd.exe*' -or $_.CommandLine -like '*discord-voice*bot.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"]))
 	else:

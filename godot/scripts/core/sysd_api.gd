@@ -62,8 +62,8 @@ static func mcp_tools() -> Array:
 	var parsed = _get_json("/mcp/tools")
 	return parsed["tools"] if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("tools")) == TYPE_ARRAY else []
 
-static func mcp_call(server: String, tool: String, tool_args: Dictionary) -> Dictionary:
-	var r := _post_json("/mcp/call", {"server": server, "tool": tool, "args": tool_args}, "20")
+static func mcp_call(server: String, tool: String, tool_args: Dictionary, timeout_s := "20") -> Dictionary:
+	var r := _post_json("/mcp/call", {"server": server, "tool": tool, "args": tool_args}, timeout_s)
 	var raw := str(r.get("output", ""))
 	var parsed = JSON.parse_string(raw)
 	if typeof(parsed) == TYPE_DICTIONARY and typeof(parsed.get("content")) == TYPE_ARRAY:

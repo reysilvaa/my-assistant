@@ -32,10 +32,6 @@ static func apply(kv: Dictionary, tt: float, amp: float, ramp: float, st: Dictio
 		"jump":
 			var jp := maxf(0.0, sin(tt * 7.8)) * k
 			st["c_pitch"] = -0.05 * k; st["ry"] = jp * 0.055; st["ryaw"] = sin(tt * 3.9) * 0.08 * k
-		"float":
-			var bob := sin(tt * 2.1) * k
-			st["hip_roll"] = sin(tt * 1.1) * 0.05 * k; st["c_pitch"] = 0.06 + bob * 0.03
-			st["ry"] = 0.07 + bob * 0.025
 		"sit":
 			st["c_pitch"] = 0.05 * k; st["ry"] = -0.08 * ramp
 		"peek":
