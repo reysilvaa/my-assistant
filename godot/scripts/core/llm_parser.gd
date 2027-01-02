@@ -97,21 +97,20 @@ static func parse_reply(text: String) -> Dictionary:
 
 	run_cmd = run_cmd.split("\n")[0].strip_edges()
 	var extra_pose := ""
-	var next_cmd_idx := run_cmd.find("| CMD:")
-	if next_cmd_idx != -1:
-		var first_cmd := run_cmd.substr(0, next_cmd_idx).strip_edges()
-		var second_cmd := run_cmd.substr(next_cmd_idx + 6).strip_edges()
-		if first_cmd.begins_with("pose:") and second_cmd != "" and not second_cmd.begins_with("pose:"):
-			extra_pose = first_cmd.substr(5).strip_edges()
-			run_cmd = second_cmd
-		else:
-			run_cmd = first_cmd
-	if run_cmd.begins_with("`") and run_cmd.ends_with("`") and run_cmd.length() >= 2:
-		run_cmd = run_cmd.trim_prefix("`").trim_suffix("`").strip_edges()
-	if run_cmd.begins_with("<") and run_cmd.ends_with(">"):
-		run_cmd = ""
-	if run_cmd.begins_with("mcp:") and run_cmd.rfind("}") != -1:
-		run_cmd = run_cmd.substr(0, run_cmd.rfind("}") + 1)
+	var cmds: Array[String] = []
+	for part in run_cmd.split("| CMD:"):
+		var c := part.strip_edges()
+		if c.begins_with("`") and c.ends_with("`") and c.length() >= 2:
+			c = c.trim_prefix("`").trim_suffix("`").strip_edges()
+		if c == "" or (c.begins_with("<") and c.ends_with(">")):
+			continue
+		if c.begins_with("mcp:") and c.rfind("}") != -1:
+			c = c.substr(0, c.rfind("}") + 1)
+		if c.begins_with("pose:") and extra_pose == "":
+			extra_pose = c.substr(5).strip_edges()
+		elif cmds.size() < 4:
+			cmds.append(c)
+	run_cmd = cmds[0] if not cmds.is_empty() else ""
 
 	var ch_res := _pop_tag(main_text, "CHOICES:")
 	var choices_raw: String = ch_res[0]; main_text = ch_res[1]
@@ -145,7 +144,7 @@ static func parse_reply(text: String) -> Dictionary:
 			tts = main_text.substr(m.get_start()).strip_edges()
 
 	display = strip_cjk(display)
-	return {"display": display, "tts": tts, "cmd": run_cmd, "pose": extra_pose, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
+	return {"display": display, "tts": tts, "cmd": run_cmd, "cmds": cmds, "pose": extra_pose, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
 
 static func _pop_tag(text: String, tag: String) -> Array:
 	var idx := text.find(tag)

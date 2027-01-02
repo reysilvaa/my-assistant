@@ -218,6 +218,12 @@ func _pick_bag(bag: Array[int], size: int) -> int:
 func on_screen_context(ctx: String, quiet_mode: bool, recording: bool) -> void:
 	if quiet_mode or busy or player.playing or recording:
 		return
+	if ctx.contains("Alert: terdeteksi error/crash") and observer.last_error_ctx != "":
+		bubble_ui.show("Eh, ada error di layar! Mau aku bantu fix?", 10.0)
+		bubble_ui.show_choices(["Fix", "Ignore"], func(picked: String):
+			if picked == "Fix": ask("fix")
+		)
+		return
 	if last_ai_ms > 0 and Time.get_ticks_msec() - last_ai_ms < 30000:
 		return
 	memory.ignored_count += 1
@@ -333,6 +339,10 @@ func on_llm_reply(res: Dictionary) -> void:
 		tts_player.speak(res["tts"], 0, tts_speed, mood)
 
 	if run_in_bg:
+		var cmds: Array = res.get("cmds", [])
+		if cmds.size() > 1 and cmds.all(func(c): return not Executor.is_dangerous(str(c)) and LLMTasks.classify_risk("mcp_call" if str(c).begins_with("mcp:") else "run_cmd", str(c)) != "confirm"):
+			_run_bg_cmds_parallel(cmds, defer_remote)
+			return
 		var risk := LLMTasks.classify_risk("mcp_call" if cmd.begins_with("mcp:") else "run_cmd", cmd)
 		if risk == "confirm" and not cmd.contains("--tg-selfie") and not defer_remote:
 			busy = true
@@ -354,6 +364,29 @@ func _drain_ask_queue() -> void:
 
 func _parse_mcp(cmd: String) -> Dictionary:
 	return CmdRunner.parse_mcp(cmd)
+
+func _run_bg_cmds_parallel(cmds: Array, deferred_remote := false) -> void:
+	var my_seq := _goal_seq
+	var state := {"done": 0, "ok": true, "out": PackedStringArray(), "mu": Mutex.new()}
+	var total := cmds.size()
+	for raw_c in cmds:
+		var c := str(raw_c)
+		var mcp := _parse_mcp(c)
+		WorkerThreadPool.add_task(func():
+			var r := SysdAPI.mcp_call(str(mcp["server"]), str(mcp["tool"]), mcp["args"])
+			var m: Mutex = state["mu"]
+			m.lock()
+			if not r["ok"]:
+				state["ok"] = false
+			state["out"].append("[%s] %s" % [c.left(60), str(r["output"]).left(1500)])
+			state["done"] = int(state["done"]) + 1
+			var finished: bool = int(state["done"]) == total
+			var joined := "\n".join(state["out"]) if finished else ""
+			var all_ok: bool = bool(state["ok"])
+			m.unlock()
+			if finished:
+				Callable(self, "_on_cmd_result").call_deferred(" | ".join(cmds), all_ok, 0 if all_ok else 1, joined, deferred_remote, my_seq)
+		)
 
 func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferred_remote := false) -> void:
 	var my_seq := _goal_seq

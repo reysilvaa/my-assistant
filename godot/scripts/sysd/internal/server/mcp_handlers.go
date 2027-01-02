@@ -120,7 +120,16 @@ func handleMCPCall(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := c.CallTool(req.Tool, req.Args)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		out := map[string]any{"error": err.Error()}
+		if tools, lerr := c.ListTools(req.Server); lerr == nil {
+			for _, t := range tools {
+				if t.Name == req.Tool && len(t.InputSchema) > 0 {
+					out["schema"] = t.InputSchema
+					break
+				}
+			}
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, out)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
