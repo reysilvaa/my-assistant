@@ -37,6 +37,7 @@ const MAX_TOOL_STEPS := 8
 var busy := false
 var pending_followups: Array[String] = []
 var cmd_retries := 0
+var _last_failed_cmd := ""
 var _tool_steps := 0
 var _tool_goal := ""
 var _tool_trace: Array[String] = []
@@ -163,6 +164,7 @@ func _reset_turn_state(prompt: String) -> void:
 	_ran_cmds.clear()
 	pending_followups.clear()
 	cmd_retries = 0
+	_last_failed_cmd = ""
 	_tool_steps = 0
 	_tool_goal = prompt.left(200)
 	_tool_trace.clear()
@@ -392,7 +394,15 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 			if is_yt:
 				call_deferred("_emit_music_dance")
 		if not r["ok"] or (r["output"] != "" and _needs_explanation(cmd)):
-			Callable(self, "_on_cmd_result").call_deferred(cmd, bool(r["ok"]), int(r.get("code", -1)), str(r["output"]), deferred_remote)
+			var fix_hint := ""
+			if not r["ok"]:
+				var hints := PackedStringArray()
+				for h in SysdAPI.memory_search(cmd.left(80), 2, "lesson"):
+					if typeof(h) == TYPE_DICTIONARY and str(h.get("text", "")).strip_edges() != "":
+						hints.append(str(h.get("text", "")).strip_edges().left(100))
+				if not hints.is_empty():
+					fix_hint = " | Past fix: " + "; ".join(hints)
+			Callable(self, "_on_cmd_result").call_deferred(cmd, bool(r["ok"]), int(r.get("code", -1)), str(r["output"]), deferred_remote, my_seq, fix_hint)
 		elif deferred_remote:
 			Callable(self, "_finish_deferred_remote").call_deferred(str(reply.get("display", "")), str(reply.get("tts", "")), str(reply.get("mood", "happy")), leave_vc)
 	)
@@ -467,7 +477,7 @@ func _clap_then_run_async(bg_cmd: String) -> void:
 		Executor.observe(PackedStringArray(["--summon-window"]))
 	)
 
-func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false, req_seq := -1) -> void:
+func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy := false, req_seq := -1, fix_hint := "") -> void:
 	var start_seq := _goal_seq
 	if release_busy:
 		busy = false
@@ -477,13 +487,17 @@ func _on_cmd_result(cmd: String, ok: bool, code: int, out: String, release_busy 
 		return
 	if ok:
 		_ran_cmds[cmd.strip_edges()] = true
+		if _last_failed_cmd != "" and _last_failed_cmd != cmd.strip_edges():
+			SysdAPI.memory_save_async("lesson", ("Fix tool: %s -> %s" % [_last_failed_cmd.left(60), cmd.left(80)]).strip_edges(), "tool_fix")
+			_last_failed_cmd = ""
 	var prompt := ""
 	if not ok:
+		_last_failed_cmd = cmd.strip_edges()
 		SysdAPI.memory_save_async("tool_log", ("CMD gagal (%d): %s -> %s" % [code, cmd.left(80), out.left(80)]).strip_edges(), "cmd_fail")
 	if not ok and cmd_retries < 1:
 		cmd_retries += 1
 		var err_txt := out if out != "" else "(tanpa output)"
-		prompt = "[CMD_RETRY: Perintah '%s' gagal (exit=%d): %s. Perbaiki dengan | CMD: alternatif yang tepat, atau jelaskan singkat jika tidak bisa.]" % [cmd, code, err_txt]
+		prompt = "[CMD_RETRY: Perintah '%s' gagal (exit=%d): %s%s. Perbaiki dengan | CMD: alternatif yang tepat, atau jelaskan singkat jika tidak bisa.]" % [cmd, code, err_txt, fix_hint]
 	elif not ok:
 		var err_txt := out if out != "" else "(tanpa output)"
 		prompt = "[SYSTEM: Perintah '%s' gagal (exit=%d): %s. Jelaskan singkat penyebabnya dalam 1 kalimat santai, tanpa CMD.]" % [cmd, code, err_txt]

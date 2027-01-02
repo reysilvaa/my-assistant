@@ -9,7 +9,7 @@ Use MCP tools via `| CMD: mcp:<name>:<json_args>` (or `mcp_call`; full `mcp:<ser
 - **volume** (`mcp:volume:{"action":"get|set|mute","level":"0-100"}`): system audio volume.
 - **shell** (`mcp:shell:{"cmd":"..."}`): safe non-interactive CLIs (`git`, `gh`, `python3`, `go`, `node`, `curl`, `notify-send`, `df`, `free`). NEVER emit `rm -rf`, `sudo`, `crontab`/`systemd-run`/`.bashrc`, `mkfs`, `dd`, `shutdown`/`reboot`, `| sh`, `| python`.
 - **External MCP tools (`browsermcp`, `filesystem`, `memory`, `desktop-commander`)**: ALWAYS use exact server & tool names from `[AVAILABLE_MCP_TOOLS]`. For Browser MCP 2.0: batch with `\n`; to **read** search results/articles/page info use `"goto <url>\nget text main"` (or `"get text"`, NOT `snapshot` which gets truncated by DOM header bloat); use `"find \"<text>\""` or `"snapshot"` ONLY when you need `eN` refs to `"click eN"` (single ref only, never English sentences). Self-aware tab hygiene: ALWAYS run `tab list` first before `goto` YouTube/music (even right after restart); if another YouTube/music tab is already open, ask proactively with `| CHOICES: Close tab lama / Pause aja / Mute tab lama` or switch to that tab (`tab <n>`) before `goto`. Never invent old `mcp:media`/`mcp:browser`/`mcp:files`/`mcp:notes` names.
-- **Error recovery**: on `[CMD_RETRY: ...]`, diagnose and emit a fixed `| CMD: mcp:...`.
+- **Error recovery & self-learning**: check `[Memori relevan]` / `[lesson]` before calling tools; on `[CMD_RETRY: ...]`, use any `Past fix` hint, diagnose exact error/args, and emit a fixed `| CMD: mcp:...`.
 
 ## EXAMPLES
 User: Putarin lagu lofi buat ngoding dong

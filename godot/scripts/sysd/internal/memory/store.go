@@ -37,10 +37,17 @@ func Open(path string) (*Store, error) {
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
+	idx := map[string]int{}
 	for sc.Scan() {
 		var e Entry
 		if json.Unmarshal(sc.Bytes(), &e) == nil && e.Text != "" {
-			s.rows = append(s.rows, e)
+			key := e.Kind + "\x00" + strings.ToLower(e.Text)
+			if i, ok := idx[key]; ok {
+				s.rows[i] = e
+			} else {
+				idx[key] = len(s.rows)
+				s.rows = append(s.rows, e)
+			}
 		}
 	}
 	return s, nil
@@ -105,9 +112,12 @@ func (s *Store) Save(kind, text, tags string) error {
 			if tags != "" {
 				s.rows[i].Tags = tags
 			}
-			return nil
+			e = s.rows[i]
+			goto appendRow
 		}
 	}
+	s.rows = append(s.rows, e)
+appendRow:
 	b, err := json.Marshal(e)
 	if err != nil {
 		return err
@@ -117,11 +127,8 @@ func (s *Store) Save(kind, text, tags string) error {
 		return err
 	}
 	defer f.Close()
-	if _, err := f.Write(append(b, '\n')); err != nil {
-		return err
-	}
-	s.rows = append(s.rows, e)
-	return nil
+	_, err = f.Write(append(b, '\n'))
+	return err
 }
 
 func (s *Store) Search(query string, limit int, kind ...string) []Entry {
@@ -140,6 +147,7 @@ func (s *Store) Search(query string, limit int, kind ...string) []Entry {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now().Unix()
 	type scored struct {
 		idx   int
 		score int
@@ -149,8 +157,15 @@ func (s *Store) Search(query string, limit int, kind ...string) []Entry {
 		if wantKind != "" && r.Kind != wantKind {
 			continue
 		}
+		ageDays := (now - r.Timestamp) / 86400
+		recency := 0
+		if ageDays < 7 {
+			recency = 4
+		} else if ageDays < 30 {
+			recency = 2
+		}
 		if len(toks) == 0 {
-			out = append(out, scored{i, 10 + r.Hits})
+			out = append(out, scored{i, 10 + r.Hits + recency})
 			continue
 		}
 		hay := strings.ToLower(r.Text + " " + r.Tags + " " + r.Kind)
@@ -168,7 +183,7 @@ func (s *Store) Search(query string, limit int, kind ...string) []Entry {
 				}
 			}
 			if sc > 0 || sim > 0 {
-				out = append(out, scored{i, sc*10 + sim + r.Hits})
+				out = append(out, scored{i, sc*10 + sim + r.Hits + recency})
 			}
 		}
 	}
