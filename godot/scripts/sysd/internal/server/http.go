@@ -108,6 +108,21 @@ func StartDaemon(addr string) error {
 		os.Exit(0)
 	}()
 	go startTelegramBridge()
+	go func() {
+		_ = getMemStore()
+		if cfg, err := loadMergedMCPConfig(); err == nil {
+			for name, sc := range cfg.Servers {
+				if sc.Disabled {
+					continue
+				}
+				go func(n string) {
+					if c, err := loadMCPClient(n); err == nil {
+						_, _ = listToolsCached(n, c)
+					}
+				}(name)
+			}
+		}
+	}()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

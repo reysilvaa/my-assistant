@@ -81,6 +81,9 @@ func Serve(r io.Reader, w io.Writer, scope string, runBrowse, runObserve Runner)
 	if scope != "" && scope != "all" {
 		srvName = "chelsea-" + scope
 	}
+	if scope == "" || scope == "all" || scope == "desktop" {
+		go tools.WarmOCR()
+	}
 
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -111,8 +114,12 @@ func Serve(r io.Reader, w io.Writer, scope string, runBrowse, runObserve Runner)
 			}
 			_ = json.Unmarshal(req.Params, &p)
 			if scope != "" && scope != "all" && !scopeAllows(scope, p.Name) {
+				valid := make([]string, 0, len(allowed))
+				for _, t := range allowed {
+					valid = append(valid, t["name"].(string))
+				}
 				resp.Result = map[string]any{
-					"content": []map[string]any{{"type": "text", "text": "tool not enabled in scope: " + scope}},
+					"content": []map[string]any{{"type": "text", "text": "tool '" + p.Name + "' not in scope '" + scope + "'; valid tools: " + strings.Join(valid, ", ")}},
 					"isError": true,
 				}
 				break

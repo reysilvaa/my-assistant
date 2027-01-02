@@ -143,7 +143,7 @@ static func parse_reply(text: String) -> Dictionary:
 			display = main_text.substr(0, m.get_start()).strip_edges()
 			tts = main_text.substr(m.get_start()).strip_edges()
 
-	display = strip_cjk(display)
+	display = strip_cjk(display).replace("`", "")
 	return {"display": display, "tts": tts, "cmd": run_cmd, "cmds": cmds, "pose": extra_pose, "mood": mood, "fact": fact, "feel": feel, "learn": learn, "choices": choices_raw}
 
 static func _pop_tag(text: String, tag: String) -> Array:

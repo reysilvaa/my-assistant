@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -139,7 +141,19 @@ func handleMCPCall(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := loadMCPClient(req.Server)
 	if err != nil {
-		http.Error(w, "mcp server not found", http.StatusNotFound)
+		var names []string
+		if cfg, cerr := loadMergedMCPConfig(); cerr == nil {
+			for k, v := range cfg.Servers {
+				if !v.Disabled {
+					names = append(names, k)
+				}
+			}
+			sort.Strings(names)
+		}
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error":         "mcp server '" + req.Server + "' not found",
+			"valid_servers": strings.Join(names, ", "),
+		})
 		return
 	}
 	res, err := c.CallTool(req.Tool, req.Args)

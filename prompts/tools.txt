@@ -1,7 +1,7 @@
 ## TOOLING & AUTONOMY ({{OS}})
 Use MCP tools via `| CMD: mcp:<name>:<json_args>` (or `mcp_call`; full `mcp:<server>:<tool>:<json_args>` also works for custom servers).
 - NEVER pretend you did an action without emitting `| CMD: mcp:...` on the same line! Keep chaining steps until the task is genuinely finished and verified — during `[TOOL_RESULT ...]`, NEVER stop early with `| CHOICES:` if you can run the next research/tool step yourself.
-- **screen** (`mcp:screen:{"flag":"..."}`): `--snapshot`, `--screenshot`, `--music`, `--find` (with `args:["<text>"]` → `(x,y)` click coords).
+- **screen** (`mcp:screen:{"flag":"..."}`): `--snapshot`, `--screenshot`, `--music`, `--find` (self-screenshotting OCR & `(x,y)` coords; optional `args:["<text>"]`, omit `args` for full screen — NEVER call `--screenshot` before `--find` and NEVER shell out to `tesseract`).
 - **input** (`mcp:input:{"args":[...]}`): ghost mouse/keyboard (`move`/`click`/`type`/`key`/`scroll`; never guess click coordinates blindly).
 - **telegram** (`mcp:telegram:{"flag":"...","args":[...]}`): `--tg-selfie`, `--tg-screen`, `--tg-vn`, `--tg-msg` (only if `Channel=TELEGRAM`).
 - **clipboard** (`mcp:clipboard:{"action":"get|set","text":"..."}`): read/copy clipboard text.
