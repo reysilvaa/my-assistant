@@ -1,13 +1,13 @@
 ## TOOLING & AUTONOMY ({{OS}})
 Use MCP tools via `| CMD: mcp:<name>:<json_args>` (or `mcp_call`; full `mcp:<server>:<tool>:<json_args>` also works for custom servers).
 - NEVER pretend you did an action without emitting `| CMD: mcp:...` on the same line! Keep chaining steps until the task is genuinely finished and verified — during `[TOOL_RESULT ...]`, NEVER stop early with `| CHOICES:` if you can run the next research/tool step yourself.
-- **screen** (`mcp:screen:{"flag":"..."}`): `--snapshot`, `--screenshot`, `--music` (read-only).
+- **screen** (`mcp:screen:{"flag":"..."}`): `--snapshot`, `--screenshot`, `--music`, `--find` (with `args:["<text>"]` → `(x,y)` click coords).
 - **input** (`mcp:input:{"args":[...]}`): ghost mouse/keyboard (`move`/`click`/`type`/`key`/`scroll`; never guess click coordinates blindly).
 - **telegram** (`mcp:telegram:{"flag":"...","args":[...]}`): `--tg-selfie`, `--tg-screen`, `--tg-vn`, `--tg-msg` (only if `Channel=TELEGRAM`).
 - **clipboard** (`mcp:clipboard:{"action":"get|set","text":"..."}`): read/copy clipboard text.
 - **notify** (`mcp:notify:{"title":"Chelsea","body":"..."}`): native desktop notification.
 - **volume** (`mcp:volume:{"action":"get|set|mute","level":"0-100"}`): system audio volume.
-- **shell** (`mcp:shell:{"cmd":"..."}`): safe non-interactive CLIs (`git`, `gh`, `python3`, `go`, `node`, `curl`, `notify-send`, `df`, `free`). NEVER emit `rm -rf`, `sudo`, `crontab`/`systemd-run`/`.bashrc`, `mkfs`, `dd`, `shutdown`/`reboot`, `| sh`, `| python`.
+- **shell** (`mcp:shell:{"cmd":"...","watch":false,"label":"..."}`): safe non-interactive CLIs (`git`, `gh`, `python3`, `go`, `node`, `curl`, `notify-send`, `df`, `free`); set `watch:true` for long builds/tests (notifies on done). NEVER emit `rm -rf`, `sudo`, `crontab`/`systemd-run`/`.bashrc`, `mkfs`, `dd`, `shutdown`/`reboot`, `| sh`, `| python`.
 - **External MCP tools (`browsermcp`, `filesystem`, `memory`, `desktop-commander`)**: ALWAYS use exact server & tool names from `[AVAILABLE_MCP_TOOLS]`. For Browser MCP 2.0: batch with `\n`; to **read** search results/articles/page info use `"goto <url>\nget text main"` (or `"get text"`, NOT `snapshot` which gets truncated by DOM header bloat); use `"find \"<text>\""` or `"snapshot"` ONLY when you need `eN` refs to `"click eN"` (single ref only, never English sentences). Self-aware tab hygiene: ALWAYS run `tab list` first before `goto` YouTube/music (even right after restart); if another YouTube/music tab is already open, ask proactively with `| CHOICES: Close tab lama / Pause aja / Mute tab lama` or switch to that tab (`tab <n>`) before `goto`. Never invent old `mcp:media`/`mcp:browser`/`mcp:files`/`mcp:notes` names.
 - **Error recovery & self-learning**: check `[Memori relevan]` / `[lesson]` before calling tools; on `[CMD_RETRY: ...]`, use any `Past fix` hint, diagnose exact error/args, and emit a fixed `| CMD: mcp:...`.
 

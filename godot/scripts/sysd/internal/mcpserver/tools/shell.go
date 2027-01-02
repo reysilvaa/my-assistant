@@ -29,11 +29,13 @@ func scrubbedEnv() []string {
 func init() {
 	Register(map[string]any{
 		"name":        "shell",
-		"description": "Run a non-interactive shell command (15s timeout, secrets scrubbed).",
+		"description": "Run a non-interactive shell command (15s timeout, secrets scrubbed; set watch=true for async long jobs with desktop notify).",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"cmd": map[string]any{"type": "string", "description": "Command to execute"},
+				"cmd":   map[string]any{"type": "string", "description": "Command to execute"},
+				"watch": map[string]any{"type": "boolean", "description": "Run async (10m timeout) and notify on completion"},
+				"label": map[string]any{"type": "string", "description": "Short label for watch notification"},
 			},
 			"required": []string{"cmd"},
 		},
@@ -41,6 +43,37 @@ func init() {
 		cmdStr := ArgStr(args, "cmd")
 		if cmdStr == "" {
 			return "missing cmd", true
+		}
+		if w, _ := args["watch"].(bool); w {
+			label := ArgStr(args, "label")
+			if label == "" {
+				label = cmdStr
+				if len(label) > 40 {
+					label = label[:40]
+				}
+			}
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+				defer cancel()
+				c := exec.CommandContext(ctx, "bash", "-c", cmdStr)
+				if runtime.GOOS == "windows" {
+					c = exec.CommandContext(ctx, "powershell", "-NoProfile", "-Command", cmdStr)
+				}
+				c.Env = scrubbedEnv()
+				b, err := c.CombinedOutput()
+				tail := strings.TrimSpace(string(b))
+				if len(tail) > 160 {
+					tail = tail[len(tail)-160:]
+				}
+				status := "✓"
+				if err != nil {
+					status = "✗"
+				}
+				if runtime.GOOS != "windows" {
+					_ = exec.Command("notify-send", "Chelsea: "+label+" "+status, tail).Run()
+				}
+			}()
+			return "Watching in background: " + label, false
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

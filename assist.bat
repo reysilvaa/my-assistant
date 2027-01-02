@@ -57,7 +57,7 @@ if ($Cmd -eq "install") {
 
     Write-Host "==> [3/5] Install faster-whisper, sounddevice, edge-tts & VOICEVOX"
     if (Test-Path $PiperPy) {
-        & $PiperPy -m pip install --quiet faster-whisper sounddevice edge-tts
+        & $PiperPy -m pip install --quiet faster-whisper sounddevice edge-tts rapidocr-onnxruntime
         & $PiperPy -m pip install --quiet "https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-0.17.1-cp310-abi3-win_amd64.whl"
     }
     $VvAssets = Join-Path $env:USERPROFILE ".local\share\voicevox_core\assets"

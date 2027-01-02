@@ -430,9 +430,11 @@ func _run_bg_cmd(cmd: String, reply: Dictionary = {}, leave_vc := false, deferre
 			var fix_hint := ""
 			if not r["ok"]:
 				var hints := PackedStringArray()
-				for h in SysdAPI.memory_search(cmd.left(80), 2, "lesson"):
-					if typeof(h) == TYPE_DICTIONARY and str(h.get("text", "")).strip_edges() != "":
+				for h in SysdAPI.memory_search(cmd.left(80), 4, "lesson"):
+					if typeof(h) == TYPE_DICTIONARY and str(h.get("tags", "")) == "tool_fix" and str(h.get("text", "")).strip_edges() != "":
 						hints.append(str(h.get("text", "")).strip_edges().left(100))
+						if hints.size() >= 2:
+							break
 				if not hints.is_empty():
 					fix_hint = " | Past fix: " + "; ".join(hints)
 			Callable(self, "_on_cmd_result").call_deferred(cmd, bool(r["ok"]), int(r.get("code", -1)), str(r["output"]), deferred_remote, my_seq, fix_hint)

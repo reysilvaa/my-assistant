@@ -9,7 +9,7 @@ case "$CMD" in
     touch "${XDG_RUNTIME_DIR:-/tmp}/waifu_ptt_trigger"
     ;;
   show)
-    touch "${XDG_RUNTIME_DIR:-/tmp}/chelsea_show_trigger"
+    touch "${XDG_RUNTIME_DIR:-/tmp}/chelsea_show_trigger"P
     ;;
   install)
     BIN_DIR="$HOME/.local/bin"
@@ -46,7 +46,7 @@ case "$CMD" in
     else
       echo "    piper-tts already installed"
     fi
-    pipx inject piper-tts pyopenjtalk >/dev/null 2>&1 || pipx inject piper-tts pyopenjtalk
+    pipx inject piper-tts pyopenjtalk rapidocr-onnxruntime >/dev/null 2>&1 || pipx inject piper-tts pyopenjtalk rapidocr-onnxruntime
 
     PIPER_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/ja/ja_JP/hi_fi_captain/medium"
     if [ ! -f "$PIPER_DIR/ja_JP-hi_fi_captain-medium.onnx" ]; then
