@@ -43,7 +43,7 @@ static func recover_dsml_cmd(s: String) -> String:
 	var before := s.substr(0, s.find("<")).strip_edges()
 	if before.contains("|"):
 		return before + " | CMD: " + cmd
-	return "Lanjut gali data berikutnya ya! | つぎのデータもみるぞ！ | MOOD: serious | CMD: " + cmd
+	return "Chelsea lanjut cek data berikutnya ya! | つぎの でーた も みるね！ | MOOD: serious | CMD: " + cmd
 
 static func strip_think(s: String) -> String:
 	_ensure_rx()

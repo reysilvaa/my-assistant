@@ -618,16 +618,16 @@ func _on_stream_done(raw_out: String, my_seq: int) -> void:
 					var say := str(a.get("say", "")).strip_edges()
 					var left := say if say != "" else (text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!")
 					var args_json := JSON.stringify(targs) if typeof(targs) == TYPE_DICTIONARY else "{}"
-					text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, args_json]
+					text = "%s | よしっ、つーる つかうね！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, args_json]
 		elif tc_name != "" and tc_name.contains("__"):
 			var sep := tc_name.find("__")
 			var srv := tc_name.substr(0, sep)
 			var tname := tc_name.substr(sep + 2)
 			var left := text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!"
-			text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, tc_args if tc_args.strip_edges() != "" else "{}"]
+			text = "%s | よしっ、つーる つかうね！ | CMD: mcp:%s:%s:%s" % [left, srv, tname, tc_args if tc_args.strip_edges() != "" else "{}"]
 		elif tc_name != "":
 			var left := text.split("|")[0].strip_edges() if text != "" else "Siap, aku proses dulu ya!"
-			text = "%s | よし、ツールを使うぞ！ | CMD: mcp:%s:%s" % [left, tc_name, tc_args if tc_args.strip_edges() != "" else "{}"]
+			text = "%s | よしっ、つーる つかうね！ | CMD: mcp:%s:%s" % [left, tc_name, tc_args if tc_args.strip_edges() != "" else "{}"]
 	if code == 200 and text == "":
 		AppLogger.write("LLM_EMPTY", "tc=%s args=%s raw=%s" % [tc_name, tc_args.left(120), raw_body.replace("\n", " ").left(200)])
 	_handle_llm_result(code, text)

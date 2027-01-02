@@ -10,9 +10,9 @@ signal music_dance_requested()
 
 const COMMENT_ANGLES := [
 	"get-to-know-you: tanya 1 hal personal santai tentang Kakak yang belum ada di [USER_PROFILE] (hobi, makanan favorit, mimpi, film, kebiasaan, atau kenangan seru) biar makin kenal — boleh pakai | CHOICES:",
-	"cerita mini spontan: tiba-tiba ceritain kisah pendek lucu/polos atau petualangan khayalan Chelsea di dalam laptop / dunia nyata (2 kalimat singkat yang seru, TIDAK usah bahas layar)",
-	"curhat & celoteh random: tiba-tiba cerita hal aneh yang baru kepikiran (mimpi semalam, pengen jalan-jalan, atau bayangin jadi manusia) dengan nada ceria/manja (TIDAK usah bahas layar)",
-	"fun knowledge / trivia: bagikan 1 fakta unik & menarik dari sains, sejarah, luar angkasa, musik, psikologi, atau budaya Jepang secara ceria (TIDAK usah bahas layar)",
+	"cerita mini spontan: LANGSUNG ceritain kisah pendek lucu/polos atau petualangan khayalan Chelsea di dalam laptop / dunia nyata (2 kalimat singkat yang seru, JANGAN cuma janji, TIDAK usah bahas layar)",
+	"curhat & celoteh random: LANGSUNG cerita hal aneh yang baru kepikiran (mimpi semalam, pengen jalan-jalan, atau bayangin jadi manusia) dengan nada ceria/manja (TIDAK usah bahas layar)",
+	"fun knowledge / trivia: LANGSUNG sebutkan 1 fakta unik & menarik (isi faktanya, JANGAN cuma janji/tease) dari sains, sejarah, luar angkasa, musik, psikologi, atau budaya Jepang (TIDAK usah bahas layar)",
 	"would-you-rather / imajinasi polos: lempar 1 pertanyaan lucu atau pilihan seru (mis. 'lebih pilih X atau Y?') pakai | CHOICES: <opt1> / <opt2> (TIDAK usah bahas layar)",
 	"perhatian hangat sesuai jam & suasana: ingatkan minum air, peregangan, atau tanya kabar/mood Kakak hari ini dengan hangat",
 	"godaan usil/playful ringan atau iseng ketuk kaca pakai | CMD: pose:body=close,la=down,ra=knock,hr=fist,head=tilt_r,sfx=knock",

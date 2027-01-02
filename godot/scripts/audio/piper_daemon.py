@@ -44,9 +44,9 @@ VV_ASSETS = os.environ.get("VOICEVOX_ASSETS", os.path.join(DATA_BASE, "voicevox_
 PREWARM_PHRASES = [
     "えへへ！",
     "おいおい！",
-    "了解だぞ！",
+    "りょうかいだよ！",
     "ちょっと待ってな！",
-    "オイラに任せろ！",
+    "チェルシーにまかせて！",
     "むっ！",
     "すげー！",
     "やったな！",
