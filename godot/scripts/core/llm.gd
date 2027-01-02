@@ -294,7 +294,7 @@ func _send() -> void:
 		while _attempts < providers.size():
 			var cand: Dictionary = providers[model_idx % providers.size()]
 			var has_key := _load_env(cand["key_env"]) != ""
-			var cooling := int(_mstats.cooldown.get(cand["model"], 0)) > now_ms
+			var cooling := int(_mstats.cooldown.get(cand["model"], 0)) > int(Time.get_unix_time_from_system())
 			if has_key and not cooling:
 				break
 			model_idx = (model_idx + 1) % providers.size()

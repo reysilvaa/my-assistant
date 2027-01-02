@@ -33,8 +33,8 @@ func record(model: String, ok: bool, http_code: int, providers: Array) -> void:
 	else:
 		st["fail"] = int(st["fail"]) + 1
 		st["streak_fail"] = int(st["streak_fail"]) + 1
-		if int(st["streak_fail"]) >= 2 or http_code == 0 or http_code >= 500:
-			cooldown[model] = Time.get_ticks_msec() + 300000
+		if int(st["streak_fail"]) >= 2 or http_code == 0 or http_code == 429 or http_code >= 500:
+			cooldown[model] = int(Time.get_unix_time_from_system()) + 300
 	stats[model] = st
 	sort_providers(providers)
 	save_disk()
@@ -71,5 +71,5 @@ func on_probe_done(model: String, ok: bool, providers: Array) -> void:
 		sort_providers(providers)
 		AppLogger.write("MODEL_PROBE", "recovered=%s" % model)
 	else:
-		cooldown[model] = Time.get_ticks_msec() + 300000
+		cooldown[model] = int(Time.get_unix_time_from_system()) + 300
 	save_disk()

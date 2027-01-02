@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"sysd/internal/mcp"
 )
@@ -15,10 +16,33 @@ type mcpCallReq struct {
 	Args   map[string]any `json:"args"`
 }
 
+type cachedTools struct {
+	tools []mcp.Tool
+	exp   time.Time
+}
+
 var (
-	mcpMu      sync.Mutex
-	mcpClients = map[string]*mcp.Client{}
+	mcpMu         sync.Mutex
+	mcpClients    = map[string]*mcp.Client{}
+	mcpToolsCache = map[string]cachedTools{}
 )
+
+func listToolsCached(name string, c *mcp.Client) ([]mcp.Tool, error) {
+	mcpMu.Lock()
+	if ct, ok := mcpToolsCache[name]; ok && time.Now().Before(ct.exp) {
+		mcpMu.Unlock()
+		return ct.tools, nil
+	}
+	mcpMu.Unlock()
+	tools, err := c.ListTools(name)
+	if err != nil {
+		return nil, err
+	}
+	mcpMu.Lock()
+	mcpToolsCache[name] = cachedTools{tools: tools, exp: time.Now().Add(60 * time.Second)}
+	mcpMu.Unlock()
+	return tools, nil
+}
 
 func closeMCPClients() {
 	mcpMu.Lock()
@@ -89,7 +113,7 @@ func handleMCPTools(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		if tools, err := c.ListTools(name); err == nil {
+		if tools, err := listToolsCached(name, c); err == nil {
 			all = append(all, tools...)
 		}
 	}
@@ -121,7 +145,7 @@ func handleMCPCall(w http.ResponseWriter, r *http.Request) {
 	res, err := c.CallTool(req.Tool, req.Args)
 	if err != nil {
 		out := map[string]any{"error": err.Error()}
-		if tools, lerr := c.ListTools(req.Server); lerr == nil {
+		if tools, lerr := listToolsCached(req.Server, c); lerr == nil {
 			for _, t := range tools {
 				if t.Name == req.Tool && len(t.InputSchema) > 0 {
 					out["schema"] = t.InputSchema
